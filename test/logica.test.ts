@@ -129,6 +129,9 @@ test('acciones: rechaza números malos y guarda los buenos', async () => {
   await assert.rejects(ent.accion('metas', { rol: 'TOP', metas: { csMin: '' } }));
   await ent.accion('metas', { rol: 'TOP', metas: { csMin: '8.5' } });
   assert.equal(almacen.datos.ajustes.metas.TOP.csMin, 8.5);
+  const aj = { avisoOro: 1300, derrotas: 2, carpeta: '', overlay: 'on', opacidad: '40', opacidadTab: '90' };
+  await ent.accion('ajustes', aj); assert.equal(almacen.datos.ajustes.opacidad, 40);
+  await assert.rejects(ent.accion('ajustes', { ...aj, opacidad: 0 }));
   await ent.accion('nota', { mio: 266, rival: 122, texto: ' ojo ' }); assert.equal(almacen.datos.notas['266:122'], 'ojo');
   await ent.accion('nota', { mio: 266, rival: 122, texto: '' }); assert.equal('266:122' in almacen.datos.notas, false);
 });

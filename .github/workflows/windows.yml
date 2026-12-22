@@ -35,6 +35,7 @@ jobs:
           if ($p.HasExited) { throw "Se ha cerrado sola con código $($p.ExitCode)" }
           if ($p.MainWindowTitle -ne 'Atomic Elo') { throw "Ventana inesperada: '$($p.MainWindowTitle)'" }
           Stop-Process $p
+          ./probar-overlay.ps1 $app.FullName
 
       - name: Publicar
         if: github.ref == 'refs/heads/main'

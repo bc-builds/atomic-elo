@@ -24,7 +24,8 @@ y ábrelo. GitHub lo compila, lo prueba y lo publica con cada cambio en `main`.
 
 Abre el cliente del LoL y las partidas entran solas. Si no lo encuentra, elige su carpeta en Ajustes.
 
-**Overlay:** pon el juego en «Sin bordes». `Ctrl+Shift+L` lo oculta y `Ctrl+Shift+M` lo mueve.
+**Overlay:** pon el juego en «Sin bordes». Es semitransparente, los clics lo atraviesan y al mantener Tab
+se ve entero (las dos opacidades se cambian en Ajustes). `Ctrl+Shift+L` lo oculta y `Ctrl+Shift+M` lo mueve.
 
 Los datos están en `%APPDATA%/Atomic Elo/datos.json`. Copia ese archivo para tener una copia de seguridad.
 

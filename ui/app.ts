@@ -15,7 +15,7 @@ const ANIMOS = ['', 'Fatal', 'Mal', 'Normal', 'Bien', 'Genial'];
 
 let e: Estado;
 let vista: Vista = 'inicio', rol: MiRol | null = null, cola = 'solo', metrica: Metrica = 'csMin', abierta: number | null = null;
-let dMio = 0, dRival = 0, sucio = false, pendiente = false, moviendo = false;
+let dMio = 0, dRival = 0, sucio = false, pendiente = false;
 const abiertos = new Set<string>();
 let dibujos: ((el: HTMLElement) => void)[] = [];
 
@@ -167,11 +167,13 @@ function ajustes() {
     <div class="grupo"><button class="accion lleno">Guardar metas</button>${boton('usarMias', r, 'Usar mis medias al ganar')}</div></form></section>
   <section class="panel"><h2>App</h2><form data-form="ajustes">
     <label class="marca"><input type="checkbox" name="overlay" ${a.overlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
+    <label>Opacidad del overlay (%)<input name="opacidad" type="number" min="15" max="100" required value="${a.opacidad}"></label>
+    <label>Opacidad con Tab apretado (%)<input name="opacidadTab" type="number" min="15" max="100" required value="${a.opacidadTab}"></label>
     <label>Resaltar el oro sin gastar a partir de<input name="avisoOro" type="number" min="100" max="10000" required value="${a.avisoOro}"></label>
     <label>Avisarme de parar tras estas derrotas seguidas<input name="derrotas" type="number" min="1" max="10" required value="${a.derrotas}"></label>
     <label>Carpeta de League of Legends<span class="junto"><input name="carpeta" type="text" value="${esc(a.carpeta)}" placeholder="Se busca sola">${boton('elegirCarpeta', '', 'Elegir')}</span></label>
     <button class="accion">Guardar ajustes</button></form>
-    <h3>Overlay</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Ctrl+Shift+L lo oculta y Ctrl+Shift+M lo mueve.</p>${boton('moverOverlay', '', moviendo ? 'Fijar aquí' : 'Ver y mover el overlay')}</section></div>
+    <h3>Overlay</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Los clics lo atraviesan y con Tab se ve más. Ctrl+Shift+L lo oculta y Ctrl+Shift+M lo mueve.</p>${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover el overlay')}</section></div>
     <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
 }
 
@@ -222,7 +224,7 @@ document.addEventListener('click', async ev => {
     case 'rival': dRival = Number(v); pintar(); break;
     case 'sincronizar': void hacer('sincronizar'); break;
     case 'metaFuera': await hacer('metaFuera', { id: v }); break;
-    case 'moverOverlay': moviendo = (await hacer('moverOverlay')).valor; pintar(); break;
+    case 'moverOverlay': await hacer('moverOverlay'); break;
     case 'elegirCarpeta': {
       const r = await hacer('elegirCarpeta'), i = document.querySelector<HTMLInputElement>('[name=carpeta]');
       if (r.valor && i) { i.value = r.valor; sucio = true; }

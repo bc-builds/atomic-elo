@@ -181,6 +181,7 @@ export class Entrenador {
       }
       case 'ajustes':
         Object.assign(d.ajustes, { avisoOro: num(x.avisoOro, 100, 10000), derrotas: Math.round(num(x.derrotas, 1, 10)),
+          opacidad: Math.round(num(x.opacidad, 15, 100)), opacidadTab: Math.round(num(x.opacidadTab, 15, 100)),
           carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay });
         if (!d.ajustes.overlay) this.o.overlay(null);
         break;

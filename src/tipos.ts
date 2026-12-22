@@ -21,6 +21,9 @@ export interface Ajustes {
   carpeta: string;
   overlay: boolean;
   overlayPos: { x: number; y: number } | null;
+  /** en tanto por ciento: de normal y mientras se mantiene Tab */
+  opacidad: number;
+  opacidadTab: number;
   avisoOro: number;
   derrotas: number;
 }
@@ -38,7 +41,7 @@ export interface Datos {
 export interface Draft { rol: Rol | null; mio: number; rivales: number[]; fuera: number[] }
 export interface Estado extends Omit<Datos, 'pistas'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null;
+  sincronizando: boolean; aviso: string; draft: Draft | null; moviendo?: boolean;
 }
 export interface Vivo {
   tiempo: number; cs: number; csMin: number; metaCs: number; difCs: number;

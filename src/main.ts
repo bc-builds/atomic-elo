@@ -6,13 +6,15 @@ import { Almacen } from './almacen';
 import { fuenteDemo, rangosDemo, vivoDemo } from './demo';
 import { Entrenador } from './entrenador';
 import { buscarCliente, enPartida } from './lcu';
+import { lectorTab } from './tecla';
 import type { Vivo } from './tipos';
 import { Seguidor } from './vivo';
 
 const demo = process.argv.includes('--demo');
+const tab = lectorTab();
 const ANCHO = 272, ALTO = 236;
 let ventana: BrowserWindow | null = null, capa: BrowserWindow | null = null;
-let moviendo = false, ultimo: Vivo | null = null, oculto = false;
+let moviendo = false, ultimo: Vivo | null = null, oculto = false, conTab = false;
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'champ', privileges: { standard: true, secure: true } }]);
 app.setAppUserModelId('app.atomicelo');
@@ -29,7 +31,7 @@ const cerrar = (v: BrowserWindow) => {
 app.whenReady().then(() => {
   const almacen = new Almacen(demo ? null : app.getPath('userData'));
   if (demo) almacen.datos.rangos = rangosDemo();
-  const fuente = demo ? fuenteDemo() : null;
+  const fuente = demo ? fuenteDemo(Date.now(), process.argv.includes('--partida') ? 'InProgress' : 'ChampSelect') : null;
   const aj = () => almacen.datos.ajustes;
 
   const entrenador = new Entrenador({
@@ -37,7 +39,11 @@ app.whenReady().then(() => {
     buscar: () => fuente ?? buscarCliente(aj().carpeta),
     vivo: demo ? async () => vivoDemo() : enPartida,
     cambia: () => ventana?.webContents.send('cambia'),
-    overlay: v => { ultimo = v; pintarCapa(); },
+    overlay: v => {
+      if (v && !ultimo && moviendo) mover(); // al empezar la partida se fija solo: si no, se comería los clics
+      ultimo = v;
+      pintarCapa();
+    },
     avisar: (title, body) => { if (!demo && Notification.isSupported()) new Notification({ title, body }).show(); },
   });
 
@@ -48,7 +54,6 @@ app.whenReady().then(() => {
       frame: false, resizable: false, skipTaskbar: true, focusable: false, show: false, backgroundColor: '#000000', webPreferences: web });
     cerrar(capa);
     capa.setAlwaysOnTop(true, 'screen-saver');
-    capa.setIgnoreMouseEvents(true);
     capa.on('closed', () => { capa = null; });
     capa.webContents.on('did-finish-load', pintarCapa);
     void capa.loadFile(join(__dirname, 'ui/overlay.html'));
@@ -59,12 +64,16 @@ app.whenReady().then(() => {
     if (!capa) { crearCapa(); return; }
     capa.webContents.send('vivo', v, moviendo);
     if (!capa.isVisible()) capa.showInactive();
+    // se repite tras cada showInactive: Windows puede perder el estilo al enseñar la ventana
+    capa.setIgnoreMouseEvents(!moviendo);
+    opacar();
   }
+  function opacar() { capa?.setOpacity(moviendo ? 1 : (conTab ? aj().opacidadTab : aj().opacidad) / 100); }
   function mover() {
     moviendo = !moviendo;
     if (!moviendo && capa) { const [x, y] = capa.getPosition(); aj().overlayPos = { x, y }; almacen.guardar(); }
     pintarCapa();
-    capa?.setIgnoreMouseEvents(!moviendo);
+    ventana?.webContents.send('cambia');
     return moviendo;
   }
 
@@ -82,7 +91,7 @@ app.whenReady().then(() => {
     } catch { return new Response(null, { status: 404 }); }
   });
 
-  ipcMain.handle('estado', () => entrenador.estado());
+  ipcMain.handle('estado', () => ({ ...entrenador.estado(), moviendo }));
   ipcMain.handle('accion', async (_e, que: string, x: any) => {
     try {
       if (que === 'moverOverlay') return { ok: true, valor: mover() };
@@ -109,5 +118,10 @@ app.whenReady().then(() => {
   const bucle = (f: () => Promise<void>, ms: number) => { const sig = () => void f().finally(() => setTimeout(sig, ms)); sig(); };
   bucle(() => entrenador.paso(), 3000);
   bucle(() => entrenador.pasoVivo(), 1000);
+  setInterval(() => {
+    if (!capa?.isVisible()) return;
+    const ahora = tab();
+    if (ahora !== conTab) { conTab = ahora; opacar(); }
+  }, 50);
 });
 app.on('will-quit', () => globalShortcut.unregisterAll());

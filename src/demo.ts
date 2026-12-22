@@ -43,7 +43,7 @@ function crear(i: number, fecha: number) {
     participantIdentities: participants.map(p => ({ participantId: p.participantId, player: { puuid: p.participantId === mio ? YO : 'otro' + p.participantId } })) }, tl: { frames } };
 }
 
-export function fuenteDemo(ahora = Date.now()): Fuente {
+export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
   // tandas de 1 a 5 partidas al día, la última acaba de terminar
   const fechas: number[] = [];
   for (let dia = 0; fechas.length < CUANTAS; dia++) for (let n = 0; n < [3, 2, 5, 1, 4, 2][dia % 6] && fechas.length < CUANTAS; n++)
@@ -62,7 +62,7 @@ export function fuenteDemo(ahora = Date.now()): Fuente {
       if (ruta.endsWith('current-summoner')) return { puuid: YO, gameName: 'Invocador', tagLine: 'DEMO' };
       if (ruta.endsWith('champion-summary.json')) return CAMPEONES.map(([id, name, alias]) => ({ id, name, alias }));
       if (ruta.endsWith('current-ranked-stats')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'IV', leaguePoints: 43 } } };
-      if (ruta.endsWith('gameflow-phase')) return 'ChampSelect';
+      if (ruta.endsWith('gameflow-phase')) return fase;
       if (ruta.includes('champ-select')) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 266, assignedPosition: 'top' }, { cellId: 1, championId: 64 }],
         theirTeam: [{ championId: 122 }, { championId: 134 }, { championId: 111 }], bans: { myTeamBans: [24], theirTeamBans: [164] } };
       throw Error('demo: ' + ruta);
