@@ -24,7 +24,7 @@ jobs:
 
       - name: Montar una versión vieja para probar la actualización
         shell: bash
-        run: npx electron-builder --win --publish never -c.extraMetadata.version=0.0.1 -c.directories.output=vieja
+        run: npx electron-builder --win --publish never -c.extraMetadata.version=0.0.1 -c.directories.output=vieja -c.compression=store
 
       - name: Instalarlo y abrirlo de verdad
         shell: pwsh

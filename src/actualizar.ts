@@ -18,9 +18,9 @@ export class Actualizador {
     autoUpdater.logger = { info: apuntar, warn: apuntar, error: apuntar };
     autoUpdater.on('error', () => {}); // sin internet no pasa nada: se vuelve a mirar luego
     autoUpdater.on('update-downloaded', i => { this.lista = i.version; this.cambia(); });
-    const mirar = () => void autoUpdater.checkForUpdates().catch(() => {});
+    const mirar = () => void autoUpdater.checkForUpdates().then(() => HORA, () => HORA / 12)
+      .then(espera => { if (!this.lista) setTimeout(mirar, espera); });
     mirar();
-    setInterval(mirar, HORA);
   }
   async buscar(): Promise<string> {
     if (!app.isPackaged) return 'Solo se actualiza la app instalada.';

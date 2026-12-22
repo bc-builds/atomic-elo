@@ -9,6 +9,7 @@ if ((Version) -notlike '0.0.1*') { throw "No está la vieja, sino la $(Version)"
 Set-Content (Join-Path (Split-Path $app) 'resources/app-update.yml') "provider: generic`nurl: http://127.0.0.1:8099`nupdaterCacheDirName: atomic-elo-updater"
 $web = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', 'salida' -PassThru -RedirectStandardError web.log
 try {
+  foreach ($i in 1..30) { try { [void](Invoke-WebRequest http://127.0.0.1:8099/latest.yml); break } catch { Start-Sleep 1 } }
   $p = Start-Process $app -ArgumentList '--demo' -PassThru
   $bajada = Join-Path $env:LOCALAPPDATA 'atomic-elo-updater/pending/update-info.json'
   foreach ($i in 1..60) { Start-Sleep 1; if (Test-Path $bajada) { break } }
