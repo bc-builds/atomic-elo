@@ -19,7 +19,7 @@ Start-Sleep 2
 $p = Start-Process $App -ArgumentList '--demo', '--partida' -PassThru
 try {
   $h = [IntPtr]::Zero
-  foreach ($i in 1..30) { Start-Sleep 1; $h = [W]::FindWindow($null, 'Overlay'); if ($h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h)) { break } }
+  foreach ($i in 1..30) { Start-Sleep 1; $h = [W]::FindWindow([NullString]::Value, 'Overlay'); if ($h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h)) { break } }
   if ($h -eq [IntPtr]::Zero -or -not [W]::IsWindowVisible($h)) { throw 'No sale el overlay' }
   Start-Sleep 3
   function Alfa { $k = [uint32]0; $a = [byte]0; $f = [uint32]0; [void][W]::GetLayeredWindowAttributes($h, [ref]$k, [ref]$a, [ref]$f); [int]$a }
