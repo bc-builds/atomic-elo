@@ -1,1 +1,43 @@
-# atomic-elo
+<img src="ui/logo.svg" width="120" alt="Logo de Atomic Elo">
+
+# Atomic Elo
+
+App personal de Windows para subir de elo en League of Legends, pensada para Top y ADC. Lee los datos del propio
+cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar nada fuera.
+
+- **Inicio:** tu foco (la métrica más lejos de su meta), medias, evolución, LP, y qué cambia cuando ganas o pierdes.
+- **Partidas:** qué mejorar en cada una, oro contra tu rival minuto a minuto, tus muertes y un diario.
+- **Draft:** se abre sola en selección. Tus campeones por winrate propio y tus notas de cada matchup.
+- **Semana:** metas semanales y los errores que más repites. Avisa de parar si encadenas derrotas.
+- **Overlay:** CS/min contra tu meta, oro sin gastar, visión y tiempos de dragón, larvas, heraldo y barón.
+
+## Usarla
+
+**Instalador:** en [Actions](https://github.com/bc-builds/atomic-elo/actions), abre la última ejecución en verde y baja
+`Atomic-Elo-Instalador`. Lo compila GitHub con cada cambio en `main`.
+
+**Desde el código:** con [Node.js](https://nodejs.org) 22 o más nuevo: doble clic en `iniciar.bat` (la primera vez tarda, baja lo que falta).
+
+    npm run demo     datos inventados, sin el LoL
+    npm test         pruebas
+    npm run dist     crea el instalador en salida/
+
+Abre el cliente del LoL y las partidas entran solas. Si no lo encuentra, elige su carpeta en Ajustes.
+
+**Overlay:** pon el juego en «Sin bordes». `Ctrl+Shift+L` lo oculta y `Ctrl+Shift+M` lo mueve.
+
+Los datos están en `%APPDATA%/Atomic Elo/datos.json`. Copia ese archivo para tener una copia de seguridad.
+
+## A saber
+
+- Las metas de serie están puestas a ojo. En Ajustes, «Usar mis medias al ganar» las cambia por las tuyas.
+- El historial del cliente no dice bien el rol. Con la app abierta en partida se guarda el de verdad; en las antiguas
+  se deduce, y se puede corregir dentro de cada partida.
+- El CS que da el juego en directo puede ir algo por detrás del marcador.
+- Los tiempos de objetivos son los de la temporada 2026 y están en `src/vivo.ts`.
+- No lee memoria, no toca el juego y no enseña nada oculto (por ejemplo, ultis enemigas), que es lo que
+  [prohíbe Riot](https://developer.riotgames.com/policies/general). Aun así no está aprobada por Riot, y las rutas del
+  cliente no son una API con soporte: un parche puede romperlas.
+
+Atomic Elo no está avalada por Riot Games.
+Fuente JetBrains Mono (OFL).

@@ -1,0 +1,86 @@
+import type { Fuente } from './tipos';
+
+// Datos inventados con la misma forma que los del cliente: así la demo pasa por el mismo código que lo real
+const CAMPEONES: [number, string, string][] = [
+  [266, 'Aatrox', 'Aatrox'], [164, 'Camille', 'Camille'], [24, 'Jax', 'Jax'], [516, 'Ornn', 'Ornn'], [58, 'Renekton', 'Renekton'],
+  [86, 'Garen', 'Garen'], [122, 'Darius', 'Darius'], [875, 'Sett', 'Sett'], [222, 'Jinx', 'Jinx'], [145, "Kai'Sa", 'Kaisa'], [202, 'Jhin', 'Jhin'],
+  [81, 'Ezreal', 'Ezreal'], [51, 'Caitlyn', 'Caitlyn'], [22, 'Ashe', 'Ashe'], [412, 'Thresh', 'Thresh'], [111, 'Nautilus', 'Nautilus'],
+  [64, 'Lee Sin', 'LeeSin'], [254, 'Vi', 'Vi'], [103, 'Ahri', 'Ahri'], [134, 'Syndra', 'Syndra'], [117, 'Lulu', 'Lulu'],
+];
+const TOPS = [266, 164, 24, 58], TOPS_R = [516, 86, 122, 875], ADCS = [222, 145, 202], ADCS_R = [81, 51, 22];
+const YO = 'demo-puuid', CUANTAS = 48;
+
+function azar(semilla: number) {
+  return () => { semilla = semilla + 0x6D2B79F5 | 0; let t = Math.imul(semilla ^ semilla >>> 15, 1 | semilla);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
+function crear(i: number, fecha: number) {
+  const r = azar(i * 977 + 5), entre = (a: number, b: number) => a + r() * (b - a), de = <T>(l: T[]) => l[Math.floor(r() * l.length)];
+  const adc = i % 5 >= 3, dur = Math.round(entre(23, 37) * 60), min = Math.floor(dur / 60), mejora = i / CUANTAS;
+  const gana = r() < .43 + mejora * .2, mio = adc ? 4 : 1;
+  const LINEAS = [['TOP', 'SOLO'], ['JUNGLE', 'NONE'], ['MIDDLE', 'SOLO'], ['BOTTOM', 'DUO_CARRY'], ['BOTTOM', 'DUO_SUPPORT']];
+  const equipos = [[de(TOPS), de([64, 254]), 103, de(ADCS), de([412, 117])], [de(TOPS_R), 254, 134, de(ADCS_R), 111]];
+  const csMin = [6.7, 5.6, 7.2, 7.3, 1.1];
+  const ventaja = (gana ? 45 : -50) + entre(-60, 60);
+  const participants = equipos.flatMap((e, t) => e.map((championId, l) => {
+    const id = t * 5 + l + 1, yo = id === mio, win = t === 0 ? gana : !gana;
+    const ritmo = csMin[l] + entre(-.7, .7) + (yo ? mejora * .8 - .3 : 0) + (win ? .2 : -.2), cs = Math.round(ritmo * dur / 60);
+    return { participantId: id, teamId: t ? 200 : 100, championId, spell1Id: 4, spell2Id: l === 1 ? 11 : 14, timeline: { lane: LINEAS[l][0], role: LINEAS[l][1] },
+      stats: { win, kills: Math.round(entre(win ? 4 : 2, win ? 10 : 7) * (l === 4 ? .3 : 1)), deaths: Math.round(entre(win ? 2 : 5, win ? 6 : 10)), assists: Math.round(entre(4, l === 4 ? 18 : 9)),
+        totalMinionsKilled: l === 1 ? 30 : cs, neutralMinionsKilled: l === 1 ? cs - 30 : 0, visionScore: Math.round(entre(.35, .75) * min * (l === 4 ? 3 : 1)),
+        totalDamageDealtToChampions: Math.round(entre(15, 28) * 1000 * [1, .7, 1.1, 1.2, .35][l]) }, ritmo };
+  }));
+  const yo = participants[mio - 1];
+  const frames = Array.from({ length: min + 1 }, (_, m) => ({ timestamp: m * 60000 + 20,
+    participantFrames: Object.fromEntries(participants.map(p => [p.participantId, { minionsKilled: Math.max(0, Math.round((m - .8) * p.ritmo * (p.teamId === 100 ? .98 : 1))), jungleMinionsKilled: 0,
+      totalGold: Math.round(500 + m * 390 + (p.participantId === mio ? Math.max(0, m - 2) * ventaja + Math.sin(m / 3 + i) * 220 : 0)) }])), events: [] as any[] }));
+  for (let n = 0; n < yo.stats.deaths; n++) {
+    const t = Math.round(entre(4, min) * 60000);
+    frames[Math.min(min, Math.ceil(t / 60000))].events.push({ type: 'CHAMPION_KILL', timestamp: t, victimId: mio, killerId: mio + 5, assistingParticipantIds: r() < .3 ? [] : [7] });
+  }
+  return { juego: { gameId: 5000 + i, gameCreation: fecha, gameDuration: dur, queueId: 420, mapId: 11, gameMode: 'CLASSIC', participants,
+    participantIdentities: participants.map(p => ({ participantId: p.participantId, player: { puuid: p.participantId === mio ? YO : 'otro' + p.participantId } })) }, tl: { frames } };
+}
+
+export function fuenteDemo(ahora = Date.now()): Fuente {
+  // tandas de 1 a 5 partidas al día, la última acaba de terminar
+  const fechas: number[] = [];
+  for (let dia = 0; fechas.length < CUANTAS; dia++) for (let n = 0; n < [3, 2, 5, 1, 4, 2][dia % 6] && fechas.length < CUANTAS; n++)
+    fechas.push(ahora - 86_400_000 * dia - (n + 1) * 2_700_000);
+  const todas = fechas.reverse().map((f, i) => crear(i, f));
+  return {
+    async bin() { throw Error('la demo no lleva iconos'); },
+    async get(ruta) {
+      const id = Number(ruta.split('/').at(-1)), una = todas.find(t => t.juego.gameId === id);
+      if (ruta.includes('/games/')) return una!.juego;
+      if (ruta.includes('/game-timelines/')) return una!.tl;
+      if (ruta.includes('/matches?')) {
+        const q = new URL('http://x' + ruta).searchParams;
+        return { games: { games: todas.map(t => t.juego).reverse().slice(Number(q.get('begIndex')), Number(q.get('endIndex')) + 1) } };
+      }
+      if (ruta.endsWith('current-summoner')) return { puuid: YO, gameName: 'Invocador', tagLine: 'DEMO' };
+      if (ruta.endsWith('champion-summary.json')) return CAMPEONES.map(([id, name, alias]) => ({ id, name, alias }));
+      if (ruta.endsWith('current-ranked-stats')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'IV', leaguePoints: 43 } } };
+      if (ruta.endsWith('gameflow-phase')) return 'ChampSelect';
+      if (ruta.includes('champ-select')) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 266, assignedPosition: 'top' }, { cellId: 1, championId: 64 }],
+        theirTeam: [{ championId: 122 }, { championId: 134 }, { championId: 111 }], bans: { myTeamBans: [24], theirTeamBans: [164] } };
+      throw Error('demo: ' + ruta);
+    },
+  };
+}
+/** Meses anteriores de LP, para que la gráfica de la demo tenga algo que enseñar */
+export const rangosDemo = (ahora = Date.now()) => ({ [YO]: Array.from({ length: 24 }, (_, i) => {
+  const total = Math.round(1862 + i * 7.6 + Math.sin(i * 1.3) * 34);
+  return { fecha: ahora - (24 - i) * 43_200_000, tier: '', division: '', lp: total % 100, total };
+}) });
+
+export const vivoDemo = (t = 754) => ({
+  activePlayer: { riotId: 'Invocador#DEMO', currentGold: 1460 },
+  allPlayers: [
+    { riotId: 'Invocador#DEMO', riotIdGameName: 'Invocador', team: 'ORDER', position: 'TOP', rawChampionName: 'game_character_displayname_Aatrox', scores: { creepScore: 84, wardScore: 6.2 } },
+    { riotId: 'Rival#1', riotIdGameName: 'Rival', team: 'CHAOS', position: 'TOP', rawChampionName: 'game_character_displayname_Darius', scores: { creepScore: 80, wardScore: 5 } },
+  ],
+  events: { Events: [{ EventName: 'DragonKill', EventTime: 512, KillerName: 'Rival', DragonType: 'Fire' }] },
+  gameData: { gameTime: t, gameMode: 'CLASSIC' },
+});

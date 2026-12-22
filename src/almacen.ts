@@ -1,0 +1,33 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { METAS } from './metricas';
+import type { Datos } from './tipos';
+
+export const vacio = (): Datos => ({
+  puuid: '', partidas: [], diario: {}, notas: {}, semana: [], rangos: {}, pistas: {}, campeones: {},
+  ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, overlayPos: null, avisoOro: 1300, derrotas: 2 },
+});
+
+export class Almacen {
+  datos: Datos;
+  private archivo: string;
+  constructor(private carpeta: string | null) {
+    this.archivo = carpeta ? join(carpeta, 'datos.json') : '';
+    this.datos = vacio();
+    if (!carpeta || !existsSync(this.archivo)) return;
+    try {
+      const d = JSON.parse(readFileSync(this.archivo, 'utf8')), base = this.datos;
+      const m = d.ajustes?.metas;
+      this.datos = { ...base, ...d, ajustes: { ...base.ajustes, ...d.ajustes,
+        metas: { TOP: { ...base.ajustes.metas.TOP, ...m?.TOP }, BOTTOM: { ...base.ajustes.metas.BOTTOM, ...m?.BOTTOM } } } };
+    } catch { // roto: se aparta en vez de machacarlo
+      renameSync(this.archivo, `${this.archivo}.roto-${Date.now()}`);
+    }
+  }
+  guardar() {
+    if (!this.carpeta) return;
+    mkdirSync(this.carpeta, { recursive: true });
+    writeFileSync(this.archivo + '.tmp', JSON.stringify(this.datos));
+    renameSync(this.archivo + '.tmp', this.archivo);
+  }
+}

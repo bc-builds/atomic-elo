@@ -1,0 +1,278 @@
+import { errores, evaluar, ganarPerder, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, rachaMala, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
+import { CLAVES, CONSEJOS, distancia, formato, METRICAS } from '../src/metricas';
+import { COLAS } from '../src/partida';
+import type { Estado, Metrica, MiRol, Partida, Rol } from '../src/tipos';
+import { columnas, esc, linea } from './graficas';
+
+declare const window: Window & { elo: {
+  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: () => void): void } };
+
+type Vista = 'inicio' | 'partidas' | 'draft' | 'semana' | 'ajustes';
+const VISTAS: Record<Vista, string> = { inicio: 'Inicio', partidas: 'Partidas', draft: 'Draft', semana: 'Semana', ajustes: 'Ajustes' };
+const ROLES: Record<Rol, string> = { TOP: 'Top', JUNGLE: 'Jungla', MIDDLE: 'Mid', BOTTOM: 'ADC', UTILITY: 'Support' };
+const ERRORES = ['Pillado solo', 'Mala pelea', 'Mala gestión de oleadas', 'Mal recall', 'Objetivo perdido', 'Tilt', 'Draft', 'Nada grave'];
+const ANIMOS = ['', 'Fatal', 'Mal', 'Normal', 'Bien', 'Genial'];
+
+let e: Estado;
+let vista: Vista = 'inicio', rol: MiRol | null = null, cola = 'solo', metrica: Metrica = 'csMin', abierta: number | null = null;
+let dMio = 0, dRival = 0, sucio = false, pendiente = false, moviendo = false;
+const abiertos = new Set<string>();
+let dibujos: ((el: HTMLElement) => void)[] = [];
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const fecha = (t: number) => new Date(t).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+const hora = (t: number) => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const pct = (n: number | null) => n == null ? '–' : Math.round(n) + '%';
+const campeon = (id: number | null) => id ? e.campeones[id]?.nombre ?? `Campeón ${id}` : 'sin rival';
+const cara = (id: number | null) => `<span class="cara" aria-hidden="true">${esc(id ? campeon(id).slice(0, 2) : '?')}${id && !e.demo ? `<span class="trama"><img src="champ://c${id}/" alt=""></span>` : ''}</span>`;
+const boton = (a: string, v: string | number, t: string, clase = 'accion', extra = '') => `<button type="button" class="${clase}" data-a="${a}" data-v="${esc(v)}" ${extra}>${t}</button>`;
+const opciones = (l: [string, string][], v: string) => l.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('');
+const titulo = (t: string) => `<h1><span class="banda">${t}</span><span class="cursor" aria-hidden="true"></span></h1>`;
+const vacio = (t: string) => `<p class="vacio">${t}</p>`;
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+function grafica(nombre: string, f: (el: HTMLElement) => void, tabla: [string, string][], cabeza: [string, string]) {
+  dibujos.push(f);
+  return `<div class="grafica" data-titulo="${esc(nombre)}"></div>
+    <details data-k="${esc(nombre)}" ${abiertos.has(nombre) ? 'open' : ''}><summary>Ver en tabla</summary><table><thead><tr><th>${cabeza[0]}</th><th>${cabeza[1]}</th></tr></thead>
+    <tbody>${tabla.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></details>`;
+}
+
+const enCola = (p: Partida) => cola === 'todas' || p.cola === 420 || (cola === 'ranked' && p.cola === 440);
+function rolActual(): MiRol {
+  if (rol) return rol;
+  const n = (r: Rol) => e.partidas.filter(p => p.rol === r).length;
+  return n('BOTTOM') > n('TOP') ? 'BOTTOM' : 'TOP';
+}
+const mias = () => recientes(e.partidas.filter(p => p.rol === rolActual() && enCola(p)));
+
+const filtros = () => `<div class="filtros">
+  <div class="grupo" role="group" aria-label="Rol">${(['TOP', 'BOTTOM'] as MiRol[]).map(r => boton('rol', r, ROLES[r], 'accion', `aria-pressed="${r === rolActual()}"`)).join('')}</div>
+  <div class="grupo" role="group" aria-label="Cola">${[['solo', 'SoloQ'], ['ranked', 'Rankeds'], ['todas', 'Todas']].map(([k, t]) => boton('cola', k, t, 'accion', `aria-pressed="${k === cola}"`)).join('')}</div></div>`;
+
+const casilla = (n: Nota, elegible = false) => `<li class="${n.dist >= 0 ? 'cumple' : ''} ${elegible && n.metrica === metrica ? 'mira' : ''}">${elegible ? `<button type="button" data-a="verMetrica" data-v="${n.metrica}" aria-pressed="${n.metrica === metrica}" aria-label="Ver ${METRICAS[n.metrica].nombre} partida a partida"></button>` : ''}<span>${METRICAS[n.metrica].corto}</span><b>${formato(n.metrica, n.valor)}</b><span>${n.dist >= 0 ? 'Cumplida' : 'Falta'}, meta ${METRICAS[n.metrica].menos ? '≤' : '≥'} ${formato(n.metrica, n.meta)}</span></li>`;
+
+function avisoRacha() {
+  const n = rachaMala(e.partidas, Date.now());
+  return n >= e.ajustes.derrotas ? `<p class="racha"><b>${plural(n, 'derrota', 'derrotas')} seguidas.</b> Para 15 minutos antes de la siguiente. La cola sigue ahí.</p>` : '';
+}
+
+function sinPartidas() {
+  return vacio(!e.conectado && !e.partidas.length ? 'Abre el cliente del LoL e inicia sesión: tus partidas entran solas. Si no lo encuentra, elige su carpeta en Ajustes.'
+    : e.sincronizando ? 'Leyendo tu historial…' : `No hay partidas de ${ROLES[rolActual()]} en esta cola. Prueba con otro filtro.`);
+}
+
+function inicio() {
+  const r = e.rangos[e.puuid] ?? [], ult = r.at(-1), r_ = rolActual(), todas = mias(), p = todas.slice(0, 20), metas = e.ajustes.metas[r_];
+  const cab = titulo(ult ? esc(nombreTotal(ult.total)) : 'Sin rango') +
+    `<p class="sub"><span class="banda">${ult && ult.total < 2800 ? `${ult.lp} LP. ` : ''}${p.length ? `${pct(wr(p))} ganadas en ${p.length === 1 ? 'tu última partida' : `tus últimas ${p.length}`} de ${ROLES[r_]}` : ''}</span></p>${avisoRacha()}${filtros()}`;
+  if (!p.length) return cab + sinPartidas();
+  const notas = evaluar(p, metas), foco = notas[0];
+  const gp = ganarPerder(todas), v = ventajas(todas), orden = porOrden(e.partidas.filter(enCola));
+  const serie = todas.slice(0, 30).reverse().filter(x => x.metricas[metrica] != null), M = METRICAS[metrica];
+  const lp = r.slice(-60);
+  const ventaja = (t: string, x: { n: number; wr: number | null }) => `<li><span>${t}</span><b>${pct(x.wr)}</b><span>${plural(x.n, 'partida', 'partidas')}</span></li>`;
+
+  return cab + `
+  <section class="panel foco">${foco.dist < 0 ? `<div><h2>Tu foco: ${METRICAS[foco.metrica].nombre}</h2><p>${CONSEJOS[r_][foco.metrica]}</p></div>
+    <p class="actual"><span class="pct">${formato(foco.metrica, foco.valor)}</span>Meta: ${formato(foco.metrica, foco.meta)}</p>` : '<div><h2>Cumples todas tus metas</h2><p>Súbelas un poco en Ajustes para seguir apretando.</p></div>'}</section>
+  <section><h2 class="banda">Tus medias, de peor a mejor</h2><ul class="casillas">${notas.map(n => casilla(n, true)).join('')}</ul></section>
+  <section class="panel"><div class="cab"><h2>Partida a partida</h2><select data-c="metrica" aria-label="Métrica">${opciones(CLAVES.map(m => [m, METRICAS[m].nombre]), metrica)}</select></div>
+    ${serie.length ? `<p class="leyenda"><i></i>Victoria <i class="hueco"></i>Derrota</p>` + grafica(`${M.nombre}, partida a partida`, el => linea(el, { bolas: true, cero: M.signo, fmt: n => formato(metrica, n), ref: { y: metas[metrica], nombre: `Meta ${formato(metrica, metas[metrica])}` },
+      puntos: serie.map(x => ({ y: x.metricas[metrica]!, hueco: !x.gana, eje: fecha(x.fecha), globo: `${fecha(x.fecha)}, ${campeon(x.campeon)}: ${formato(metrica, x.metricas[metrica])}, ${x.gana ? 'victoria' : 'derrota'}` })) }),
+      serie.map(x => [`${fecha(x.fecha)}, ${campeon(x.campeon)}, ${x.gana ? 'victoria' : 'derrota'}`, formato(metrica, x.metricas[metrica])]), ['Partida', M.corto]) : vacio('Sin datos de esta métrica.')}</section>
+  <div class="dos">
+  <section class="panel"><h2>LP en SoloQ</h2>${lp.length > 1 ? grafica('LP en SoloQ', el => linea(el, { fmt: nombreTotal, paso: 100, margen: 118, puntos: lp.map(x => ({ y: x.total, eje: fecha(x.fecha), globo: `${fecha(x.fecha)}: ${nombreTotal(x.total)}, ${x.total % 100} LP` })) }),
+      lp.map(x => [`${fecha(x.fecha)} ${hora(x.fecha)}`, `${nombreTotal(x.total)}, ${x.total % 100} LP`]), ['Fecha', 'Rango']) : vacio('Se apunta cada vez que cambian tus LP con la app abierta. Vuelve después de unas partidas.')}</section>
+  <section class="panel"><h2>Según cuántas llevas seguidas</h2>${grafica('Victorias según la partida de la sesión', el => columnas(el, orden.map(o => ({ nombre: o.nombre, v: o.wr, pie: `${o.n} part.` })), { y: 50, nombre: '50%' }),
+      orden.map(o => [`${o.nombre} (${plural(o.n, 'partida', 'partidas')})`, pct(o.wr)]), ['Partida de la sesión', 'Ganadas'])}</section>
+  </div>
+  <div class="dos">
+  <section class="panel"><h2>Cuando ganas y cuando pierdes</h2>${gp ? `<table><thead><tr><th>Media</th><th>Ganas</th><th>Pierdes</th></tr></thead><tbody>${gp.slice(0, 6).map(x => `<tr><td>${METRICAS[x.metrica].corto}</td><td>${formato(x.metrica, x.gana)}</td><td>${formato(x.metrica, x.pierde)}</td></tr>`).join('')}</tbody></table>
+    <p class="pie">Ordenado por diferencia. Ojo: parte es consecuencia de ir ganando, no la causa.</p>` : vacio(`Hacen falta al menos ${MINIMO} victorias y ${MINIMO} derrotas.`)}</section>
+  <section class="panel"><h2>Qué haces con la ventaja</h2><p>Partidas ganadas según el oro contra tu rival de línea al 15.</p><ul class="casillas tres">${ventaja('Delante (+500)', v.delante)}${ventaja('Igualado', v.igual)}${ventaja('Detrás (−500)', v.detras)}</ul></section>
+  </div>`;
+}
+
+function partidas() {
+  const l = recientes(e.partidas.filter(enCola)).slice(0, 100);
+  if (abierta != null) { const p = e.partidas.find(x => x.id === abierta); if (p) return detalle(p); abierta = null; }
+  return titulo('Partidas') + filtros().replace(/<div class="grupo" role="group" aria-label="Rol">.*?<\/div>/s, '') + (l.length ? `<ul class="lista">${l.map(p => `<li>${boton('abrir', p.id,
+    `${cara(p.campeon)}<span class="res ${p.gana ? 'inv' : ''}">${p.gana ? 'Victoria' : 'Derrota'}</span><span><b>${esc(campeon(p.campeon))}</b> contra ${esc(campeon(p.rival))}</span><span>${p.rol ? ROLES[p.rol] : '–'}</span><span>${p.k}/${p.d}/${p.a}</span><span>${formato('csMin', p.metricas.csMin)} CS/min</span><span>${fecha(p.fecha)}</span><span>${e.diario[p.id] ? 'Anotada' : ''}</span>`, 'filaPartida')}</li>`).join('')}</ul>` : sinPartidas());
+}
+
+function detalle(p: Partida) {
+  const mio = p.rol === 'TOP' || p.rol === 'BOTTOM' ? p.rol : null, d = e.diario[p.id] ?? { animo: 0, error: '', nota: '' };
+  const notas = mio ? evaluar([p], e.ajustes.metas[mio]) : [], mal = notas.filter(n => n.dist < 0).slice(0, 3), bien = notas.filter(n => n.dist >= 0).slice(-3).reverse();
+  const solas = p.muertes.filter(m => m.solo).length;
+  return `${boton('volver', '', '← Partidas')}${titulo(p.gana ? 'Victoria' : 'Derrota')}
+  <p class="sub"><span class="banda">${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}. ${p.k}/${p.d}/${p.a}, ${p.cs} CS, ${reloj(p.dur)}. ${COLAS[p.cola]}, ${fecha(p.fecha)} a las ${hora(p.fecha)}</span></p>
+  ${mio ? `<div class="dos"><section class="panel"><h2>Qué mejorar</h2>${mal.length ? mal.map(n => `<h3>${METRICAS[n.metrica].nombre}: ${formato(n.metrica, n.valor)}</h3><p>${CONSEJOS[mio][n.metrica]}</p>`).join('') : vacio('Nada por debajo de tus metas. Partidaza.')}</section>
+  <section class="panel"><h2>Qué has hecho bien</h2>${bien.length ? `<table><tbody>${bien.map(n => `<tr><td>${METRICAS[n.metrica].nombre}</td><td>${formato(n.metrica, n.valor)}</td></tr>`).join('')}</tbody></table>` : vacio('Ninguna meta cumplida esta vez. Quédate con una sola cosa para la siguiente.')}</section></div>
+  <section><h2 class="banda">Todas las métricas</h2><ul class="casillas">${notas.map(n => casilla(n)).join('')}</ul></section>` : `<section class="panel"><p>Las metas son de Top y ADC, así que esta partida${p.rol ? ` de ${ROLES[p.rol]}` : ''} no se puntúa.</p></section>`}
+  ${p.oro.length > 1 ? `<section class="panel"><h2>Oro contra ${esc(campeon(p.rival))}</h2>${grafica('Diferencia de oro por minuto', el => linea(el, { cero: true, fmt: n => formato('oro15', n), puntos: p.oro.map((y, m) => ({ y, eje: `min ${m}`, globo: `Minuto ${m}: ${formato('oro15', y)} de oro` })) }),
+    p.oro.map((y, m) => [String(m), formato('oro15', y)]), ['Minuto', 'Diferencia'])}</section>` : ''}
+  <div class="dos"><section class="panel"><h2>Tus muertes</h2>${p.muertes.length ? `<p>${solas ? `${plural(solas, 'fue', 'fueron')} en 1 contra 1. ` : ''}Búscalas en la repetición por el minuto.</p><ul class="muertes">${p.muertes.map(m => `<li class="${m.solo ? 'inv' : ''}">${reloj(m.t)}${m.solo ? ' 1c1' : ''}</li>`).join('')}</ul>` : vacio(p.d ? 'El cliente no ha dado los minutos.' : 'Ninguna. Así sí.')}</section>
+  <section class="panel"><h2>Diario</h2><form data-auto="diario" data-id="${p.id}">
+    <label>¿Cómo estabas?<select name="animo">${opciones(ANIMOS.map((a, i) => [String(i), a || 'Sin apuntar']), String(d.animo))}</select></label>
+    <label>Error principal<select name="error">${opciones([['', 'Sin apuntar'], ...ERRORES.map(x => [x, x] as [string, string])], d.error)}</select></label>
+    <label>Qué te llevas de esta partida<textarea name="nota" rows="3">${esc(d.nota)}</textarea></label></form></section></div>
+  ${p.rival && mio ? `<section class="panel"><h2>Notas de ${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}</h2>${notaMatchup(p.campeon, p.rival)}</section>` : ''}
+  <section class="panel"><label>¿Rol mal detectado?<select data-c="corregir" data-id="${p.id}">${opciones([...(p.rol ? [] : [['', 'Sin detectar'] as [string, string]]), ...Object.entries(ROLES)], p.rol ?? '')}</select></label></section>`;
+}
+
+const notaMatchup = (mio: number, rival: number) => `<form data-auto="nota" data-mio="${mio}" data-rival="${rival}"><label>Se guardan solas y te salen en el draft<textarea name="texto" rows="3" placeholder="Niveles peligrosos, objetos, cómo llevar la oleada…">${esc(e.notas[`${mio}:${rival}`])}</textarea></label></form>`;
+
+function draft() {
+  const d = e.draft, r = d?.rol === 'TOP' || d?.rol === 'BOTTOM' ? d.rol : rolActual();
+  const del = e.partidas.filter(p => p.rol === r), pool = porCampeon(del).slice(0, 12);
+  const nombres = Object.entries(e.campeones).map(([k, c]) => [k, c.nombre] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
+  const mio = dMio || d?.mio || 0, rival = dRival && (!d || !d.rivales.length || d.rivales.includes(dRival)) ? dRival : d?.rivales.length === 1 ? d.rivales[0] : dRival;
+  const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
+  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `En selección de campeón${d.rol ? `, vas de ${ROLES[d.rol]}` : ''}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}
+  <div class="dos"><section class="panel"><h2>Tus campeones de ${ROLES[r]}</h2>${pool.length ? `<table class="pool"><thead><tr><th>Campeón</th><th>Ganadas</th><th>Partidas</th><th>${rival ? 'Contra ' + esc(campeon(rival)) : ''}</th></tr></thead><tbody>${pool.map(c => {
+    const x = contra.filter(p => p.campeon === c.campeon), no = d?.fuera.includes(c.campeon);
+    return `<tr class="${no ? 'fuera' : ''}"><td>${boton('mio', c.campeon, `${cara(c.campeon)}<span>${esc(campeon(c.campeon))}</span>`, 'enlace', `aria-pressed="${mio === c.campeon}"`)}${no ? ' <span>fuera</span>' : ''}</td><td>${pct(c.wr)}</td><td>${c.n}</td><td>${rival ? x.length ? `${x.filter(p => p.gana).length} de ${x.length}` : 'nunca' : ''}</td></tr>`;
+  }).join('')}</tbody></table><p class="pie">El orden tiene en cuenta cuántas has jugado: un 2 de 2 no pasa por delante de un 60% en 20.</p>` : sinPartidas()}</section>
+  <section class="panel"><h2>Matchup</h2>${d?.rivales.length ? `<p>Marca a tu rival de línea.</p><div class="grupo">${d.rivales.map(x => boton('rival', x, esc(campeon(x)), 'accion', `aria-pressed="${x === rival}"`)).join('')}</div>` : ''}
+    <label>Tu campeón<select data-c="dMio">${opciones([['0', 'Elige'], ...nombres], String(mio))}</select></label>
+    <label>Rival de línea<select data-c="dRival">${opciones([['0', 'Elige'], ...nombres], String(rival))}</select></label>
+    ${mio && rival ? `<p>${mu.length ? `Has ganado ${mu.filter(p => p.gana).length} de ${mu.length}. Oro al 15 de media: ${formato('oro15', media(mu.map(p => p.metricas.oro15)))}.` : 'Nunca has jugado este matchup, al menos en el historial guardado.'}</p>${notaMatchup(mio, rival)}` : vacio('Elige los dos campeones para ver tu historial y tus notas.')}</section></div>`;
+}
+
+function semana() {
+  const ahora = Date.now(), err = errores(recientes(e.partidas).slice(0, 50), e.diario), r = rolActual(), sug = evaluar(mias().slice(0, 20), e.ajustes.metas[r])[0]?.metrica ?? 'csMin';
+  const max = err[0]?.n ?? 1;
+  return titulo('Esta semana') + `<p class="sub"><span class="banda">De lunes a domingo. Se ponen a cero solas y se cuentan con cada partida</span></p>${avisoRacha()}
+  ${e.semana.length ? `<ul class="metas">${e.semana.map(m => {
+    const x = progreso(m, e.partidas, ahora), listo = x.hechas >= m.veces;
+    return `<li class="panel"><div class="cab"><h2>${METRICAS[m.metrica].nombre} ${METRICAS[m.metrica].menos ? '≤' : '≥'} ${formato(m.metrica, m.valor)}</h2>${boton('metaFuera', m.id, 'Quitar', 'accion', `aria-label="Quitar meta de ${METRICAS[m.metrica].nombre}"`)}</div>
+    <p>${ROLES[m.rol]}. ${listo ? '<span class="inv">Conseguida</span> ' : ''}${x.hechas} de ${m.veces}, con ${plural(x.jugadas, 'partida jugada', 'partidas jugadas')}</p><div class="avance" style="--p:${Math.min(100, x.hechas / m.veces * 100)}%"><i></i></div></li>`;
+  }).join('')}</ul>` : `<section class="panel">${vacio('Aún no tienes metas. Con una o dos va sobrado: mejor clavar una cosa que mirar cinco.')}</section>`}
+  <div class="dos"><section class="panel"><h2>Nueva meta</h2><form data-form="metaNueva">
+    <label>Rol<select name="rol">${opciones([['TOP', 'Top'], ['BOTTOM', 'ADC']], r)}</select></label>
+    <label>Métrica<select name="metrica">${opciones(CLAVES.map(m => [m, METRICAS[m].nombre + (m === sug ? ' (tu punto flojo)' : '')]), sug)}</select></label>
+    <label>Valor a cumplir<input name="valor" type="number" step="any" required value="${e.ajustes.metas[r][sug]}"></label>
+    <label>En cuántas partidas<input name="veces" type="number" min="1" max="100" required value="5"></label>
+    <button class="accion lleno">Añadir meta</button></form></section>
+  <section class="panel"><h2>Errores que más repites</h2>${err.length ? `<p>De lo que apuntas en el diario, en tus últimas 50 partidas.</p><ul class="errores">${err.map(x => `<li><span>${esc(x.nombre)}</span><b>${x.n}</b><div class="avance" style="--p:${x.n / max * 100}%"><i></i></div></li>`).join('')}</ul>` : vacio('Abre una partida y apunta el error principal. Aquí verás cuál se repite.')}</section></div>`;
+}
+
+function ajustes() {
+  const r = rolActual(), a = e.ajustes;
+  return titulo('Ajustes') + `<div class="dos"><section class="panel"><div class="cab"><h2>Metas de ${ROLES[r]}</h2><div class="grupo">${(['TOP', 'BOTTOM'] as MiRol[]).map(x => boton('rol', x, ROLES[x], 'accion', `aria-pressed="${x === r}"`)).join('')}</div></div>
+    <p>Vienen puestas a ojo para Platino y Esmeralda, no son medias oficiales. Lo suyo es ajustarlas a lo que haces cuando ganas.</p>
+    <form data-form="metas" data-rol="${r}">${CLAVES.map(m => `<label class="lado"><span>${METRICAS[m].nombre} ${METRICAS[m].menos ? '(máximo)' : '(mínimo)'}</span><input name="${m}" type="number" step="any" required value="${a.metas[r][m]}"></label>`).join('')}
+    <div class="grupo"><button class="accion lleno">Guardar metas</button>${boton('usarMias', r, 'Usar mis medias al ganar')}</div></form></section>
+  <section class="panel"><h2>App</h2><form data-form="ajustes">
+    <label class="marca"><input type="checkbox" name="overlay" ${a.overlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
+    <label>Resaltar el oro sin gastar a partir de<input name="avisoOro" type="number" min="100" max="10000" required value="${a.avisoOro}"></label>
+    <label>Avisarme de parar tras estas derrotas seguidas<input name="derrotas" type="number" min="1" max="10" required value="${a.derrotas}"></label>
+    <label>Carpeta de League of Legends<span class="junto"><input name="carpeta" type="text" value="${esc(a.carpeta)}" placeholder="Se busca sola">${boton('elegirCarpeta', '', 'Elegir')}</span></label>
+    <button class="accion">Guardar ajustes</button></form>
+    <h3>Overlay</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Ctrl+Shift+L lo oculta y Ctrl+Shift+M lo mueve.</p>${boton('moverOverlay', '', moviendo ? 'Fijar aquí' : 'Ver y mover el overlay')}</section></div>
+    <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
+}
+
+const PANTALLAS: Record<Vista, () => string> = { inicio, partidas, draft, semana, ajustes };
+function pintar() {
+  pendiente = false; sucio = false; dibujos = [];
+  const foco = document.activeElement as HTMLElement | null, clave = foco?.dataset?.a ? `[data-a="${foco.dataset.a}"][data-v="${CSS.escape(foco.dataset.v ?? '')}"]` : foco?.dataset?.c ? `[data-c="${foco.dataset.c}"]` : '';
+  const y = scrollY;
+  $('nav').innerHTML = (Object.keys(VISTAS) as Vista[]).map(v => boton('ir', v, VISTAS[v], 'accion', v === vista ? 'aria-current="page"' : '')).join('');
+  $('conexion').innerHTML = `<span class="banda">${e.demo ? 'Demo con datos inventados' : e.conectado ? esc(e.nombre) : 'Cliente del LoL cerrado'}</span>${e.conectado ? boton('sincronizar', '', e.sincronizando ? 'Leyendo…' : 'Actualizar', 'accion', e.sincronizando ? 'disabled' : '') : ''}`;
+  $('vista').innerHTML = PANTALLAS[vista]() + (e.aviso ? `<p class="racha">${esc(e.aviso)}</p>` : '');
+  document.querySelectorAll<HTMLElement>('.grafica').forEach((el, i) => dibujos[i](el));
+  document.querySelectorAll<HTMLImageElement>('.cara img').forEach(i => { i.onerror = () => i.parentElement!.remove(); });
+  $('globo').hidden = true;
+  if (clave) document.querySelector<HTMLElement>(clave)?.focus({ preventScroll: true });
+  scrollTo(0, y);
+}
+const escribiendo = () => sucio || !!document.activeElement?.matches('main :is(input, textarea, select)');
+let relojAviso: ReturnType<typeof setTimeout>;
+function avisar(t: string) {
+  $('aviso').textContent = t; $('aviso').hidden = false;
+  clearTimeout(relojAviso); relojAviso = setTimeout(() => { $('aviso').hidden = true; }, 5000);
+}
+async function hacer(q: string, x?: unknown) {
+  const r = await window.elo.accion(q, x);
+  if (!r.ok) avisar(r.error ?? 'Algo ha fallado.');
+  return r;
+}
+async function traer(forzar = false) {
+  const antes = e?.fase;
+  e = await window.elo.estado();
+  if (e.fase === 'ChampSelect' && antes !== 'ChampSelect') { dMio = dRival = 0; if (!e.demo && !escribiendo()) vista = 'draft'; }
+  if (!forzar && escribiendo()) pendiente = true; else pintar();
+}
+
+document.addEventListener('click', async ev => {
+  const b = (ev.target as Element).closest<HTMLElement>('[data-a]');
+  if (!b) return;
+  const v = b.dataset.v!;
+  switch (b.dataset.a) {
+    case 'ir': vista = v as Vista; abierta = null; pintar(); scrollTo(0, 0); break;
+    case 'rol': rol = v as MiRol; pintar(); break;
+    case 'verMetrica': metrica = v as Metrica; pintar(); break;
+    case 'cola': cola = v; pintar(); break;
+    case 'abrir': abierta = Number(v); pintar(); scrollTo(0, 0); break;
+    case 'volver': abierta = null; pintar(); break;
+    case 'mio': dMio = Number(v); pintar(); break;
+    case 'rival': dRival = Number(v); pintar(); break;
+    case 'sincronizar': void hacer('sincronizar'); break;
+    case 'metaFuera': await hacer('metaFuera', { id: v }); break;
+    case 'moverOverlay': moviendo = (await hacer('moverOverlay')).valor; pintar(); break;
+    case 'elegirCarpeta': {
+      const r = await hacer('elegirCarpeta'), i = document.querySelector<HTMLInputElement>('[name=carpeta]');
+      if (r.valor && i) { i.value = r.valor; sucio = true; }
+      break;
+    }
+    case 'usarMias': {
+      const g = mias().filter(p => p.gana);
+      if (g.length < MINIMO) { avisar(`Necesitas al menos ${MINIMO} victorias con este filtro.`); break; }
+      for (const m of CLAVES) {
+        const x = media(g.map(p => p.metricas[m])), i = document.querySelector<HTMLInputElement>(`form[data-form=metas] [name=${m}]`);
+        if (x != null && i) i.value = String(Number(x.toFixed(METRICAS[m].dec)));
+      }
+      sucio = true; avisar('Metas rellenadas con tus medias. Revísalas y dale a Guardar.');
+    }
+  }
+});
+document.addEventListener('input', ev => { if ((ev.target as Element).closest('form')) sucio = true; });
+document.addEventListener('change', async ev => {
+  const t = ev.target as HTMLInputElement, f = t.closest('form');
+  if (f?.dataset.auto) { sucio = false; await hacer(f.dataset.auto, { ...f.dataset, ...Object.fromEntries(new FormData(f)) }); return; }
+  if (f?.dataset.form === 'metaNueva' && (t.name === 'metrica' || t.name === 'rol')) {
+    const x = new FormData(f);
+    f.querySelector<HTMLInputElement>('[name=valor]')!.value = String(e.ajustes.metas[x.get('rol') as MiRol][x.get('metrica') as Metrica]);
+  }
+  switch (t.dataset.c) {
+    case 'metrica': metrica = t.value as Metrica; pintar(); break;
+    case 'dMio': dMio = Number(t.value); pintar(); break;
+    case 'dRival': dRival = Number(t.value); pintar(); break;
+    case 'corregir': await hacer('rol', { id: t.dataset.id, rol: t.value }); await traer(true);
+  }
+});
+document.addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const f = ev.target as HTMLFormElement, x: any = Object.fromEntries(new FormData(f));
+  if (!f.dataset.form) return;
+  const r = await hacer(f.dataset.form, f.dataset.form === 'metas' ? { rol: f.dataset.rol, metas: x } : x);
+  if (r.ok) { avisar('Guardado.'); await traer(true); }
+});
+// lo que llegó mientras escribías se pinta al salir, con margen para no comerse el clic
+document.addEventListener('focusout', () => setTimeout(() => { if (pendiente && !escribiendo()) pintar(); }, 250));
+document.addEventListener('toggle', ev => { const d = ev.target as HTMLDetailsElement; if (d.dataset.k) d.open ? abiertos.add(d.dataset.k) : abiertos.delete(d.dataset.k); }, true);
+document.addEventListener('mousemove', ev => {
+  const g = (ev.target as Element).closest<HTMLElement>('[data-globo]'), globo = $('globo');
+  globo.hidden = !g;
+  if (!g) return;
+  globo.textContent = g.dataset.globo!;
+  globo.style.left = Math.min(ev.clientX + 14, innerWidth - globo.offsetWidth - 8) + 'px';
+  globo.style.top = Math.max(8, ev.clientY - globo.offsetHeight - 12) + 'px';
+});
+let relojTam: ReturnType<typeof setTimeout>;
+addEventListener('resize', () => { clearTimeout(relojTam); relojTam = setTimeout(() => { if (escribiendo()) pendiente = true; else pintar(); }, 150); });
+window.elo.alCambiar(() => void traer());
+void traer();

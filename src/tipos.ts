@@ -1,0 +1,48 @@
+export type Rol = 'TOP' | 'JUNGLE' | 'MIDDLE' | 'BOTTOM' | 'UTILITY';
+export type MiRol = 'TOP' | 'BOTTOM';
+export type Metrica = 'csMin' | 'cs10' | 'oro15' | 'muertes' | 'muertesLinea' | 'muertesSolo' | 'kp' | 'dano' | 'vision';
+export type Metas = Record<Metrica, number>;
+
+export interface Partida {
+  id: number; puuid: string; fecha: number; dur: number; cola: number;
+  campeon: number; rival: number | null; rol: Rol | null;
+  gana: boolean; k: number; d: number; a: number; cs: number;
+  metricas: Record<Metrica, number | null>;
+  /** diferencia de oro con el rival de línea, minuto a minuto */
+  oro: number[];
+  muertes: { t: number; solo: boolean }[];
+}
+export interface Diario { animo: number; error: string; nota: string }
+export interface Meta { id: string; rol: MiRol; metrica: Metrica; valor: number; veces: number }
+export interface Rango { fecha: number; tier: string; division: string; lp: number; total: number }
+export interface Pista { rol: Rol; rival?: number }
+export interface Ajustes {
+  metas: Record<MiRol, Metas>;
+  carpeta: string;
+  overlay: boolean;
+  overlayPos: { x: number; y: number } | null;
+  avisoOro: number;
+  derrotas: number;
+}
+export interface Datos {
+  puuid: string;
+  partidas: Partida[];
+  diario: Record<string, Diario>;
+  notas: Record<string, string>;
+  semana: Meta[];
+  rangos: Record<string, Rango[]>;
+  pistas: Record<string, Pista>;
+  campeones: Record<string, { nombre: string; alias: string }>;
+  ajustes: Ajustes;
+}
+export interface Draft { rol: Rol | null; mio: number; rivales: number[]; fuera: number[] }
+export interface Estado extends Omit<Datos, 'pistas'> {
+  demo: boolean; conectado: boolean; nombre: string; fase: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null;
+}
+export interface Vivo {
+  tiempo: number; cs: number; csMin: number; metaCs: number; difCs: number;
+  oro: number; oroAlto: boolean; vision: number; visionParada: number | null;
+  objetivos: { nombre: string; en: number }[];
+}
+export interface Fuente { get(ruta: string): Promise<any>; bin(ruta: string): Promise<Buffer> }

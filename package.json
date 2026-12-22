@@ -1,0 +1,42 @@
+{
+  "name": "atomic-elo",
+  "productName": "Atomic Elo",
+  "version": "0.1.0",
+  "description": "App personal para mejorar y subir de elo en League of Legends",
+  "author": "bc-builds",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "node montar.mjs",
+    "start": "node montar.mjs && electron .",
+    "demo": "node montar.mjs && electron . --demo",
+    "tipos": "tsc --noEmit",
+    "test": "node montar.mjs --test && node --test dist-test/logica.test.js",
+    "dist": "node montar.mjs && electron-builder --win"
+  },
+  "build": {
+    "appId": "app.atomicelo",
+    "files": [
+      "dist/**"
+    ],
+    "directories": {
+      "output": "salida"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "ui/icono.png"
+    },
+    "nsis": {
+      "artifactName": "Atomic-Elo-Instalador-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
