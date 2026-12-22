@@ -13,8 +13,8 @@ cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar nada fuera.
 
 ## Usarla
 
-**Instalador:** en [Actions](https://github.com/bc-builds/atomic-elo/actions), abre la última ejecución en verde y baja
-`Atomic-Elo-Instalador`. Lo compila GitHub con cada cambio en `main`.
+**Instalador:** baja `Atomic-Elo-Instalador-….exe` de [Releases](https://github.com/bc-builds/atomic-elo/releases/latest)
+y ábrelo. GitHub lo compila, lo prueba y lo publica con cada cambio en `main`.
 
 **Desde el código:** con [Node.js](https://nodejs.org) 22 o más nuevo: doble clic en `iniciar.bat` (la primera vez tarda, baja lo que falta).
 
