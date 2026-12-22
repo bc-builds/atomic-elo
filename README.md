@@ -28,6 +28,7 @@ Abre el cliente del LoL y las partidas entran solas. Si no lo encuentra, elige s
 se ve entero (las dos opacidades se cambian en Ajustes). `Ctrl+Shift+L` lo oculta y `Ctrl+Shift+M` lo mueve.
 
 Los datos están en `%APPDATA%/Atomic Elo/datos.json`. Copia ese archivo para tener una copia de seguridad.
+Si no se actualiza, el porqué queda en `actualizar.log`, en esa misma carpeta.
 
 ## A saber
 

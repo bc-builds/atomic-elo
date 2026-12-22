@@ -1,5 +1,7 @@
 import { app } from 'electron';
 import { autoUpdater } from 'electron-updater';
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const HORA = 3_600_000;
 
@@ -10,7 +12,10 @@ export class Actualizador {
 
   empezar() {
     if (!app.isPackaged) return;
-    autoUpdater.logger = null;
+    const f = join(app.getPath('userData'), 'actualizar.log');
+    const apuntar = (x: unknown) => { try { appendFileSync(f, `${new Date().toISOString()} ${x instanceof Error ? x.stack : x}\n`); } catch { /* sin registro se vive */ } };
+    try { writeFileSync(f, ''); } catch { /* igual */ }
+    autoUpdater.logger = { info: apuntar, warn: apuntar, error: apuntar };
     autoUpdater.on('error', () => {}); // sin internet no pasa nada: se vuelve a mirar luego
     autoUpdater.on('update-downloaded', i => { this.lista = i.version; this.cambia(); });
     const mirar = () => void autoUpdater.checkForUpdates().catch(() => {});
