@@ -30,6 +30,11 @@
     },
     "nsis": {
       "artifactName": "Atomic-Elo-Instalador-${version}.exe"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "bc-builds",
+      "repo": "atomic-elo"
     }
   },
   "devDependencies": {
@@ -40,6 +45,7 @@
     "typescript": "^7.1.2"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "koffi": "^3.5.1"
   }
 }

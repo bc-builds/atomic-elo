@@ -41,7 +41,7 @@ export interface Datos {
 export interface Draft { rol: Rol | null; mio: number; rivales: number[]; fuera: number[] }
 export interface Estado extends Omit<Datos, 'pistas'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; moviendo?: boolean;
+  sincronizando: boolean; aviso: string; draft: Draft | null; moviendo?: boolean; version?: string; novedad?: string;
 }
 export interface Vivo {
   tiempo: number; cs: number; csMin: number; metaCs: number; difCs: number;

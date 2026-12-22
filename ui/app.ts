@@ -173,7 +173,8 @@ function ajustes() {
     <label>Avisarme de parar tras estas derrotas seguidas<input name="derrotas" type="number" min="1" max="10" required value="${a.derrotas}"></label>
     <label>Carpeta de League of Legends<span class="junto"><input name="carpeta" type="text" value="${esc(a.carpeta)}" placeholder="Se busca sola">${boton('elegirCarpeta', '', 'Elegir')}</span></label>
     <button class="accion">Guardar ajustes</button></form>
-    <h3>Overlay</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Los clics lo atraviesan y con Tab se ve más. Ctrl+Shift+L lo oculta y Ctrl+Shift+M lo mueve.</p>${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover el overlay')}</section></div>
+    <h3>Overlay</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Los clics lo atraviesan y con Tab se ve más. Ctrl+Shift+L lo oculta y Ctrl+Shift+M lo mueve.</p>${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover el overlay')}
+    <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}</section></div>
     <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
 }
 
@@ -184,7 +185,7 @@ function pintar() {
   const y = scrollY;
   $('nav').innerHTML = (Object.keys(VISTAS) as Vista[]).map(v => boton('ir', v, VISTAS[v], 'accion', v === vista ? 'aria-current="page"' : '')).join('');
   $('conexion').innerHTML = `<span class="banda">${e.demo ? 'Demo con datos inventados' : e.conectado ? esc(e.nombre) : 'Cliente del LoL cerrado'}</span>${e.conectado ? boton('sincronizar', '', e.sincronizando ? 'Leyendo…' : 'Actualizar', 'accion', e.sincronizando ? 'disabled' : '') : ''}`;
-  $('vista').innerHTML = PANTALLAS[vista]() + (e.aviso ? `<p class="racha">${esc(e.aviso)}</p>` : '');
+  $('vista').innerHTML = (e.novedad ? `<div class="novedad"><p>Versión ${esc(e.novedad)} lista. Se instala al cerrar la app.</p>${boton('instalarVersion', '', 'Reiniciar ahora')}</div>` : '') + PANTALLAS[vista]() + (e.aviso ? `<p class="racha">${esc(e.aviso)}</p>` : '');
   document.querySelectorAll<HTMLElement>('.grafica').forEach((el, i) => dibujos[i](el));
   document.querySelectorAll<HTMLImageElement>('.cara img').forEach(i => { i.onerror = () => i.parentElement!.remove(); });
   $('globo').hidden = true;
@@ -225,6 +226,8 @@ document.addEventListener('click', async ev => {
     case 'sincronizar': void hacer('sincronizar'); break;
     case 'metaFuera': await hacer('metaFuera', { id: v }); break;
     case 'moverOverlay': await hacer('moverOverlay'); break;
+    case 'instalarVersion': await hacer('instalarVersion'); break;
+    case 'buscarVersion': { const r = await hacer('buscarVersion'); if (r.valor) avisar(r.valor); break; }
     case 'elegirCarpeta': {
       const r = await hacer('elegirCarpeta'), i = document.querySelector<HTMLInputElement>('[name=carpeta]');
       if (r.valor && i) { i.value = r.valor; sucio = true; }

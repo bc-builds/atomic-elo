@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notific
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { Actualizador } from './actualizar';
 import { Almacen } from './almacen';
 import { fuenteDemo, rangosDemo, vivoDemo } from './demo';
 import { Entrenador } from './entrenador';
@@ -47,6 +48,8 @@ app.whenReady().then(() => {
     avisar: (title, body) => { if (!demo && Notification.isSupported()) new Notification({ title, body }).show(); },
   });
 
+  const actualizador = new Actualizador(() => ventana?.webContents.send('cambia'));
+
   function crearCapa() {
     const zona = screen.getPrimaryDisplay().workArea, p = aj().overlayPos;
     const visible = p && screen.getAllDisplays().some(({ bounds: b }) => p.x >= b.x - 40 && p.y >= b.y && p.x < b.x + b.width - 40 && p.y < b.y + b.height - 40);
@@ -91,10 +94,16 @@ app.whenReady().then(() => {
     } catch { return new Response(null, { status: 404 }); }
   });
 
-  ipcMain.handle('estado', () => ({ ...entrenador.estado(), moviendo }));
+  ipcMain.handle('estado', () => ({ ...entrenador.estado(), moviendo, version: app.getVersion(), novedad: actualizador.lista }));
   ipcMain.handle('accion', async (_e, que: string, x: any) => {
     try {
       if (que === 'moverOverlay') return { ok: true, valor: mover() };
+      if (que === 'buscarVersion') return { ok: true, valor: await actualizador.buscar() };
+      if (que === 'instalarVersion') {
+        if (ultimo && !demo) throw Error('Estás en partida. Se instalará al cerrar la app.');
+        actualizador.instalar();
+        return { ok: true };
+      }
       if (que === 'elegirCarpeta') {
         const r = await dialog.showOpenDialog(ventana!, { properties: ['openDirectory'], title: 'Carpeta de League of Legends' });
         return { ok: true, valor: r.filePaths[0] ?? null };
@@ -115,6 +124,7 @@ app.whenReady().then(() => {
   globalShortcut.register('Control+Shift+L', () => { oculto = !oculto; pintarCapa(); });
   globalShortcut.register('Control+Shift+M', mover);
 
+  actualizador.empezar();
   const bucle = (f: () => Promise<void>, ms: number) => { const sig = () => void f().finally(() => setTimeout(sig, ms)); sig(); };
   bucle(() => entrenador.paso(), 3000);
   bucle(() => entrenador.pasoVivo(), 1000);

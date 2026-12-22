@@ -22,6 +22,9 @@ jobs:
       - run: npm version "0.1.${{ github.run_number }}" --no-git-tag-version
       - run: npm run dist -- --publish never
 
+      - name: Montar una versión vieja para probar la actualización
+        run: npx electron-builder --win --publish never -c.extraMetadata.version=0.0.1 -c.directories.output=vieja
+
       - name: Instalarlo y abrirlo de verdad
         shell: pwsh
         run: |
@@ -37,9 +40,13 @@ jobs:
           Stop-Process $p
           ./probar-overlay.ps1 $app.FullName
 
+      - name: Actualizar de la versión vieja a la nueva
+        shell: pwsh
+        run: ./probar-actualizacion.ps1 "0.1.${{ github.run_number }}"
+
       - name: Publicar
         if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v0.1.${{ github.run_number }}" (Get-ChildItem salida/*.exe).FullName --target $env:GITHUB_SHA --title "Atomic Elo 0.1.${{ github.run_number }}" --notes "Descarga el .exe y ábrelo."
+        run: gh release create "v0.1.${{ github.run_number }}" (Get-ChildItem salida/*.exe, salida/*.exe.blockmap, salida/latest.yml).FullName --target $env:GITHUB_SHA --title "Atomic Elo 0.1.${{ github.run_number }}" --notes "Descarga el .exe y ábrelo."

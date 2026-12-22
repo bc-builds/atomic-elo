@@ -3,7 +3,7 @@
 # Atomic Elo
 
 App personal de Windows para subir de elo en League of Legends, pensada para Top y ADC. Lee los datos del propio
-cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar nada fuera.
+cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar tus datos fuera (solo mira en GitHub si hay versión nueva).
 
 - **Inicio:** tu foco (la métrica más lejos de su meta), medias, evolución, LP, y qué cambia cuando ganas o pierdes.
 - **Partidas:** qué mejorar en cada una, oro contra tu rival minuto a minuto, tus muertes y un diario.
@@ -14,7 +14,7 @@ cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar nada fuera.
 ## Usarla
 
 **Instalador:** baja `Atomic-Elo-Instalador-….exe` de [Releases](https://github.com/bc-builds/atomic-elo/releases/latest)
-y ábrelo. GitHub lo compila, lo prueba y lo publica con cada cambio en `main`.
+y ábrelo. Luego se actualiza sola: baja las versiones nuevas por detrás y las instala al cerrarla. GitHub lo compila, lo prueba y lo publica con cada cambio en `main`.
 
 **Desde el código:** con [Node.js](https://nodejs.org) 22 o más nuevo: doble clic en `iniciar.bat` (la primera vez tarda, baja lo que falta).
 
