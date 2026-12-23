@@ -12,6 +12,7 @@ import { Entrenador, leerDraft } from '../src/entrenador';
 import { buscarCliente } from '../src/lcu';
 import { formato, METAS } from '../src/metricas';
 import { leerPartida } from '../src/partida';
+import { contar, repartir } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
 import { objetivos, pistaDe, Seguidor } from '../src/vivo';
 
@@ -93,11 +94,29 @@ test('objetivos: vuelta del dragón, alma y barón', () => {
 });
 test('pista en vivo: rol y rival', () => assert.deepEqual(pistaDe(vivoDemo(), { 122: { alias: 'Darius' } }), { rol: 'TOP', rival: 122 }));
 test('draft: rol, rivales y no disponibles', async () => {
-  const d = leerDraft(await f.get('/lol-champ-select/v1/session'));
-  assert.equal(d.rol, 'TOP'); assert.equal(d.mio, 266); assert.deepEqual(d.rivales, [122, 134, 111]);
+  const d = leerDraft(await f.get('/lol-champ-select/v1/session'), new Map(), { 122: ['TOP'], 134: ['MIDDLE', 'BOTTOM'], 111: ['UTILITY', 'JUNGLE'] });
+  assert.equal(d.rol, 'TOP'); assert.equal(d.mio, 266); assert.deepEqual(d.rivales.map(x => [x.campeon, x.rol]), [[122, 'TOP'], [134, 'MIDDLE'], [111, 'UTILITY']]);
   assert.ok(d.fuera.includes(24) && d.fuera.includes(64) && !d.fuera.includes(266));
 });
 
+test('roles: el flexible va donde dejan hueco, y tus partidas pesan más que Riot cuando hay muchas', () => {
+  const riot: Record<string, any> = { 1: ['MIDDLE', 'TOP'], 2: ['MIDDLE'], 3: ['TOP'] }, e = (campeon: number, real: any = null) => ({ campeon, real });
+  const de = (l: any[], v = new Map()) => Object.fromEntries(repartir(l, v, riot).map(x => [x.campeon, x.rol]));
+  assert.equal(de([e(1)])[1], 'MIDDLE');
+  assert.deepEqual(de([e(1), e(2)]), { 1: 'TOP', 2: 'MIDDLE' });
+  const vistas = contar(Array.from({ length: 30 }, () => p({ roles: [[1, 'UTILITY']] })));
+  assert.equal(de([e(1)], vistas)[1], 'UTILITY');
+  assert.deepEqual(repartir([e(1, 'JUNGLE'), e(2)], new Map(), riot)[0], { campeon: 1, rol: 'JUNGLE', seguro: 100, real: true });
+  assert.equal(repartir([1, 2, 3, 98, 99].map(x => e(x)), new Map(), riot).length, 5);
+  assert.deepEqual(repartir([], new Map(), riot), []);
+});
+test('las partidas guardadas por versiones viejas se completan sin duplicarse', async () => {
+  const { ent, almacen } = montar(f), vieja = (await leer(5000))!;
+  delete vieja.roles; almacen.datos.partidas.push(vieja);
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando && almacen.datos.partidas.length === 48);
+  assert.equal(almacen.datos.partidas.filter(x => x.id === 5000).length, 1);
+  assert.ok(almacen.datos.partidas.every(x => x.roles!.length === 10)); assert.deepEqual(almacen.datos.rolesRiot[122], ['TOP']);
+});
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;
   const fuente: Fuente = { ...f, get: async r => {

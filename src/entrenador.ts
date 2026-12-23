@@ -2,17 +2,19 @@ import { Almacen } from './almacen';
 import { leerRango, rachaMala } from './analisis';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
+import { aRol, contar, repartir } from './roles';
 import type { Draft, Estado, Fuente, Meta, Metrica, Rol, Vivo } from './tipos';
 import { pistaDe, Seguidor } from './vivo';
 
-const ROLES: Record<string, Rol> = { top: 'TOP', jungle: 'JUNGLE', middle: 'MIDDLE', bottom: 'BOTTOM', utility: 'UTILITY' };
 const HISTORIAL = 60, PAGINA = 20;
 
-export function leerDraft(j: any): Draft {
+export function leerDraft(j: any, vistas: ReturnType<typeof contar>, riot: Record<string, Rol[]>): Draft {
   const yo = j.myTeam?.find((p: any) => p.cellId === j.localPlayerCellId);
   const ids = (l: any[] = []) => l.map(p => p.championId).filter((x: number) => x > 0);
   const vetos = [...(j.bans?.myTeamBans ?? []), ...(j.bans?.theirTeamBans ?? [])].filter((x: number) => x > 0);
-  return { rol: ROLES[yo?.assignedPosition] ?? null, mio: yo?.championId || yo?.championPickIntent || 0, rivales: ids(j.theirTeam),
+  return { rol: aRol(yo?.assignedPosition), mio: yo?.championId || yo?.championPickIntent || 0, 
+    // desde el parche 27.1 el cliente enseña los roles rivales en los últimos segundos: si vienen, mandan
+    rivales: repartir((j.theirTeam ?? []).filter((p: any) => p.championId > 0).map((p: any) => ({ campeon: p.championId, real: aRol(p.assignedPosition) })), vistas, riot),
     fuera: [...new Set([...vetos, ...ids(j.theirTeam), ...ids(j.myTeam?.filter((p: any) => p !== yo))])] };
 }
 
@@ -43,7 +45,7 @@ export class Entrenador {
   private get d() { return this.o.almacen.datos; }
 
   estado(): Estado {
-    const { pistas, ...d } = this.d;
+    const { pistas, rolesRiot, ...d } = this.d;
     return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
       fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft };
   }
@@ -56,7 +58,7 @@ export class Entrenador {
       const fase: string = await this.fuente.get('/lol-gameflow/v1/gameflow-phase');
       const antes = this.fase;
       this.fase = fase;
-      const draft = fase === 'ChampSelect' ? leerDraft(await this.fuente.get('/lol-champ-select/v1/session').catch(() => ({}))) : null;
+      const draft = fase === 'ChampSelect' ? leerDraft(await this.fuente.get('/lol-champ-select/v1/session').catch(() => ({})), contar(this.d.partidas), this.d.rolesRiot) : null;
       if (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft)) { this.draft = draft; this.o.cambia(); }
       if (fase === 'InProgress' && !this.partidaActual)
         this.partidaActual = (await this.fuente.get('/lol-gameflow/v1/session').catch(() => null))?.gameData?.gameId ?? 0;
@@ -97,6 +99,11 @@ export class Entrenador {
     this.nombre = yo.gameName ? `${yo.gameName}#${yo.tagLine}` : yo.displayName ?? '';
     const lista: any[] = await f.get('/lol-game-data/assets/v1/champion-summary.json').catch(() => []);
     for (const c of lista) if (c.id > 0) this.d.campeones[c.id] = { nombre: c.name, alias: c.alias };
+    const rec: Record<string, any> = await f.get('/lol-perks/v1/recommended-champion-positions').catch(() => ({}));
+    for (const [id, x] of Object.entries(rec)) {
+      const l = (x?.recommendedPositions ?? []).map(aRol).filter((r: Rol | null): r is Rol => !!r);
+      if (l.length) this.d.rolesRiot[id] = l;
+    }
     this.fuente = f;
     this.o.cambia();
     void this.sincronizar();
@@ -114,7 +121,7 @@ export class Entrenador {
       const rangos = this.d.rangos[puuid] ??= [];
       if (rango && rango.total !== rangos.at(-1)?.total) rangos.push(rango);
 
-      const tengo = new Set(this.d.partidas.filter(p => p.puuid === puuid).map(p => p.id));
+      const tengo = new Set(this.d.partidas.filter(p => p.puuid === puuid && p.roles).map(p => p.id));
       const tope = this.esperando ? PAGINA : HISTORIAL; // recién acabada una, basta con mirar lo último
       for (let i = 0; i < tope; i += PAGINA) {
         const r = await f.get(`/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=${i}&endIndex=${i + PAGINA - 1}`);
@@ -124,7 +131,11 @@ export class Entrenador {
         for (const g of nuevas) {
           try {
             const p = await this.bajar(f, g.gameId, puuid);
-            if (p) { this.d.partidas.push(p); tengo.add(p.id); }
+            if (!p) continue;
+            // las guardadas por versiones viejas, sin los roles de todos, se sustituyen
+            const i = this.d.partidas.findIndex(q => q.id === p.id && q.puuid === puuid);
+            if (i < 0) this.d.partidas.push(p); else this.d.partidas[i] = p;
+            tengo.add(p.id);
           } catch { fallos++; }
         }
         this.o.almacen.guardar();
@@ -193,7 +204,7 @@ export class Entrenador {
         if (!d.ajustes.overlay) this.o.overlay(null);
         break;
       case 'rol': {
-        const id = Number(x.id), r = Object.values(ROLES).find(v => v === x.rol);
+        const id = Number(x.id), r = aRol(x.rol);
         if (!r) throw Error('Rol no válido.');
         if (!this.fuente) throw Error('Abre el cliente del LoL para corregir el rol.');
         const antes = d.pistas[id];

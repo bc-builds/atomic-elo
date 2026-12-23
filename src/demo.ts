@@ -61,6 +61,7 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       }
       if (ruta.endsWith('current-summoner')) return { puuid: YO, gameName: 'Invocador', tagLine: 'DEMO' };
       if (ruta.endsWith('champion-summary.json')) return CAMPEONES.map(([id, name, alias]) => ({ id, name, alias }));
+      if (ruta.endsWith('recommended-champion-positions')) return { 122: { recommendedPositions: ['TOP'] }, 134: { recommendedPositions: ['MIDDLE', 'BOTTOM'] }, 111: { recommendedPositions: ['UTILITY', 'JUNGLE'] } };
       if (ruta.endsWith('current-ranked-stats')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'IV', leaguePoints: 43 } } };
       if (ruta.endsWith('gameflow-phase')) return fase;
       if (ruta.includes('champ-select')) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 266, assignedPosition: 'top' }, { cellId: 1, championId: 64 }],

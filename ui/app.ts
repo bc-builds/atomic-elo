@@ -128,14 +128,18 @@ function draft() {
   const d = e.draft, r = d?.rol === 'TOP' || d?.rol === 'BOTTOM' ? d.rol : rolActual();
   const del = e.partidas.filter(p => p.rol === r), pool = porCampeon(del).slice(0, 12);
   const nombres = Object.entries(e.campeones).map(([k, c]) => [k, c.nombre] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
-  const mio = dMio || d?.mio || 0, rival = dRival && (!d || !d.rivales.length || d.rivales.includes(dRival)) ? dRival : d?.rivales.length === 1 ? d.rivales[0] : dRival;
+  const mio = dMio || d?.mio || 0, enLinea = d?.rivales.find(x => x.rol === r);
+  // lo que marques a mano manda, salvo que el cliente ya haya dicho el rol de verdad
+  const rival = enLinea?.real ? enLinea.campeon : dRival && (!d?.rivales.length || d.rivales.some(x => x.campeon === dRival)) ? dRival : enLinea?.campeon ?? 0;
   const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
-  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `En selección de campeón${d.rol ? `, vas de ${ROLES[d.rol]}` : ''}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}
+  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}
   <div class="dos"><section class="panel"><h2>Tus campeones de ${ROLES[r]}</h2>${pool.length ? `<table class="pool"><thead><tr><th>Campeón</th><th>Ganadas</th><th>Partidas</th><th>${rival ? 'Contra ' + esc(campeon(rival)) : ''}</th></tr></thead><tbody>${pool.map(c => {
     const x = contra.filter(p => p.campeon === c.campeon), no = d?.fuera.includes(c.campeon);
     return `<tr class="${no ? 'fuera' : ''}"><td>${boton('mio', c.campeon, `${cara(c.campeon)}<span>${esc(campeon(c.campeon))}</span>`, 'enlace', `aria-pressed="${mio === c.campeon}"`)}${no ? ' <span>fuera</span>' : ''}</td><td>${pct(c.wr)}</td><td>${c.n}</td><td>${rival ? x.length ? `${x.filter(p => p.gana).length} de ${x.length}` : 'nunca' : ''}</td></tr>`;
   }).join('')}</tbody></table><p class="pie">El orden tiene en cuenta cuántas has jugado: un 2 de 2 no pasa por delante de un 60% en 20.</p>` : sinPartidas()}</section>
-  <section class="panel"><h2>Matchup</h2>${d?.rivales.length ? `<p>Marca a tu rival de línea.</p><div class="grupo">${d.rivales.map(x => boton('rival', x, esc(campeon(x)), 'accion', `aria-pressed="${x === rival}"`)).join('')}</div>` : ''}
+  <section class="panel"><h2>Matchup</h2>${d?.rivales.length ? `<table class="equipo"><thead><tr><th>Rol</th><th>Equipo rival</th><th>Seguridad</th></tr></thead><tbody>${d.rivales.map(x =>
+      `<tr><td>${ROLES[x.rol]}</td><td>${boton('rival', x.campeon, `${cara(x.campeon)}<span>${esc(campeon(x.campeon))}</span>`, 'enlace', `aria-pressed="${x.campeon === rival}"`)}</td><td>${x.real ? 'Confirmado' : x.seguro + '%'}</td></tr>`).join('')}</tbody></table>
+      <p class="pie">Roles según dónde se juega más cada campeón. Si tu rival es otro, púlsalo.</p>` : ''}
     <label>Tu campeón<select data-c="dMio">${opciones([['0', 'Elige'], ...nombres], String(mio))}</select></label>
     <label>Rival de línea<select data-c="dRival">${opciones([['0', 'Elige'], ...nombres], String(rival))}</select></label>
     ${mio && rival ? `<p>${mu.length ? `Has ganado ${mu.filter(p => p.gana).length} de ${mu.length}. Oro al 15 de media: ${formato('oro15', media(mu.map(p => p.metricas.oro15)))}.` : 'Nunca has jugado este matchup, al menos en el historial guardado.'}</p>${notaMatchup(mio, rival)}` : vacio('Elige los dos campeones para ver tu historial y tus notas.')}</section></div>`;

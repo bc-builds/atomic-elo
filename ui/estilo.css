@@ -44,6 +44,8 @@ section, .dos { margin: 0 0 28px; }
 .enlace { display: inline-flex; align-items: center; gap: 10px; border: 0; padding: 0 8px 0 0; font-size: 14px; }
 .enlace > span:last-child { text-decoration: underline; text-underline-offset: 4px; }
 .enlace[aria-pressed=true] { background: var(--b); color: var(--n); }
+.equipo td:nth-child(2), .equipo th:nth-child(2) { text-align: left; }
+.equipo + .pie { margin-bottom: 18px; }
 .pool .fuera .enlace > span:last-child { text-decoration: line-through; }
 
 form { margin: 0; }

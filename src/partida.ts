@@ -73,5 +73,6 @@ export function leerPartida(j: any, tl: any, puuid: string, pista?: Pista): Part
       vision: (s.visionScore ?? 0) / min,
     },
     oro, muertes,
+    roles: j.participants.flatMap((p: any) => { const r = mapa.get(p.participantId); return r ? [[p.championId, r] as [number, Rol]] : []; }),
   };
 }

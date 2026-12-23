@@ -11,6 +11,8 @@ export interface Partida {
   /** diferencia de oro con el rival de línea, minuto a minuto */
   oro: number[];
   muertes: { t: number; solo: boolean }[];
+  /** los diez de la partida, para saber en qué rol se juega cada campeón */
+  roles?: [number, Rol][];
 }
 export interface Diario { animo: number; error: string; nota: string }
 export interface Meta { id: string; rol: MiRol; metrica: Metrica; valor: number; veces: number }
@@ -36,10 +38,14 @@ export interface Datos {
   rangos: Record<string, Rango[]>;
   pistas: Record<string, Pista>;
   campeones: Record<string, { nombre: string; alias: string }>;
+  /** roles recomendados por Riot, del primero al último */
+  rolesRiot: Record<string, Rol[]>;
   ajustes: Ajustes;
 }
-export interface Draft { rol: Rol | null; mio: number; rivales: number[]; fuera: number[] }
-export interface Estado extends Omit<Datos, 'pistas'> {
+/** «seguro» va de 0 a 100; «real» es que lo ha dicho el cliente, no la predicción */
+export interface RivalDraft { campeon: number; rol: Rol; seguro: number; real: boolean }
+export interface Draft { rol: Rol | null; mio: number; rivales: RivalDraft[]; fuera: number[] }
+export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
   sincronizando: boolean; aviso: string; draft: Draft | null; moviendo?: boolean; version?: string; novedad?: string;
 }
