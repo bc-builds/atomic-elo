@@ -5,7 +5,7 @@ import type { Datos } from './tipos';
 
 export const vacio = (): Datos => ({
   puuid: '', partidas: [], diario: {}, notas: {}, semana: [], rangos: {}, pistas: {}, campeones: {},
-  ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, overlayPos: null, opacidad: 55, opacidadTab: 100, avisoOro: 1300, derrotas: 2 },
+  ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, overlayPos: null, opacidad: 85, opacidadTab: 100, avisoOro: 1300, derrotas: 2 },
 });
 
 export class Almacen {
@@ -20,6 +20,7 @@ export class Almacen {
       const m = d.ajustes?.metas;
       this.datos = { ...base, ...d, ajustes: { ...base.ajustes, ...d.ajustes,
         metas: { TOP: { ...base.ajustes.metas.TOP, ...m?.TOP }, BOTTOM: { ...base.ajustes.metas.BOTTOM, ...m?.BOTTOM } } } };
+      if (this.datos.ajustes.opacidad === 55) this.datos.ajustes.opacidad = 85; // el valor de serie antiguo se veía poco
     } catch { // roto: se aparta en vez de machacarlo
       renameSync(this.archivo, `${this.archivo}.roto-${Date.now()}`);
     }

@@ -7,15 +7,16 @@ import { Almacen } from './almacen';
 import { fuenteDemo, rangosDemo, vivoDemo } from './demo';
 import { Entrenador } from './entrenador';
 import { buscarCliente, enPartida } from './lcu';
-import { lectorTab } from './tecla';
+import { CLIC, lectorTeclas, TAB } from './tecla';
 import type { Vivo } from './tipos';
 import { Seguidor } from './vivo';
 
 const demo = process.argv.includes('--demo');
-const tab = lectorTab();
+const apretada = lectorTeclas();
 const ANCHO = 272, ALTO = 236;
 let ventana: BrowserWindow | null = null, capa: BrowserWindow | null = null;
 let moviendo = false, ultimo: Vivo | null = null, oculto = false, conTab = false;
+let clicAntes = false, agarre: { x: number; y: number } | null = null; // punto del overlay por el que se arrastra
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'champ', privileges: { standard: true, secure: true } }]);
 app.setAppUserModelId('app.atomicelo');
@@ -38,7 +39,7 @@ app.whenReady().then(() => {
   const entrenador = new Entrenador({
     almacen, demo,
     buscar: () => fuente ?? buscarCliente(aj().carpeta),
-    vivo: demo ? async () => vivoDemo() : enPartida,
+    vivo: demo ? async () => { if (!process.argv.includes('--partida')) throw Error('sin partida'); return vivoDemo(); } : enPartida,
     cambia: () => ventana?.webContents.send('cambia'),
     overlay: v => {
       if (v && !ultimo && moviendo) mover(); // al empezar la partida se fija solo: si no, se comería los clics
@@ -67,14 +68,18 @@ app.whenReady().then(() => {
     if (!capa) { crearCapa(); return; }
     capa.webContents.send('vivo', v, moviendo);
     if (!capa.isVisible()) capa.showInactive();
+    capa.moveTop(); // el juego se pone delante al cargar
     // se repite tras cada showInactive: Windows puede perder el estilo al enseñar la ventana
-    capa.setIgnoreMouseEvents(!moviendo);
+    soltar();
     opacar();
   }
+  // los clics van siempre al juego, salvo con Tab apretado o al colocarlo desde Ajustes
+  function soltar() { capa?.setIgnoreMouseEvents(!moviendo && !conTab); }
+  function guardarPos() { const [x, y] = capa!.getPosition(); aj().overlayPos = { x, y }; almacen.guardar(); }
   function opacar() { capa?.setOpacity(moviendo ? 1 : (conTab ? aj().opacidadTab : aj().opacidad) / 100); }
   function mover() {
     moviendo = !moviendo;
-    if (!moviendo && capa) { const [x, y] = capa.getPosition(); aj().overlayPos = { x, y }; almacen.guardar(); }
+    if (!moviendo && capa) guardarPos();
     pintarCapa();
     ventana?.webContents.send('cambia');
     return moviendo;
@@ -125,13 +130,21 @@ app.whenReady().then(() => {
   globalShortcut.register('Control+Shift+M', mover);
 
   actualizador.empezar();
-  const bucle = (f: () => Promise<void>, ms: number) => { const sig = () => void f().finally(() => setTimeout(sig, ms)); sig(); };
+  const bucle = (f: () => Promise<number | void>, ms: number) => { const sig = () => void f().catch(() => ms).then(e => setTimeout(sig, e || ms)); sig(); };
   bucle(() => entrenador.paso(), 3000);
   bucle(() => entrenador.pasoVivo(), 1000);
   setInterval(() => {
-    if (!capa?.isVisible()) return;
-    const ahora = tab();
-    if (ahora !== conTab) { conTab = ahora; opacar(); }
-  }, 50);
+    if (!capa?.isVisible()) { conTab = false; agarre = null; return; }
+    const ahora = apretada(TAB);
+    if (ahora !== conTab) { conTab = ahora; opacar(); soltar(); capa.webContents.send('tab', conTab); }
+    // se arrastra a mano: el arrastre de Windows le quitaría el foco al juego
+    const clic = conTab && !moviendo && apretada(CLIC);
+    if (clic) {
+      const c = screen.getCursorScreenPoint(), b = capa.getBounds();
+      if (!clicAntes && c.x >= b.x && c.y >= b.y && c.x < b.x + b.width && c.y < b.y + b.height) agarre = { x: c.x - b.x, y: c.y - b.y };
+      if (agarre) capa.setBounds({ x: c.x - agarre.x, y: c.y - agarre.y, width: ANCHO, height: ALTO });
+    } else if (agarre) { agarre = null; guardarPos(); }
+    clicAntes = clic;
+  }, 16);
 });
 app.on('will-quit', () => globalShortcut.unregisterAll());

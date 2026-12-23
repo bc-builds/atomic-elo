@@ -37,6 +37,8 @@ export class Entrenador {
   private intentos = 0;
   private partidaActual = 0;
   private avisada = 0;
+  private enVivo = false;
+  private fallosVivo = 0;
   constructor(private o: Opciones) {}
   private get d() { return this.o.almacen.datos; }
 
@@ -60,26 +62,31 @@ export class Entrenador {
         this.partidaActual = (await this.fuente.get('/lol-gameflow/v1/session').catch(() => null))?.gameData?.gameId ?? 0;
       if (fase !== 'InProgress' && fase !== 'Reconnect' && this.partidaActual) {
         [this.esperando, this.intentos, this.partidaActual] = [this.partidaActual, 20, 0];
-        this.o.overlay(null);
       }
       if (this.esperando && this.intentos-- > 0) await this.sincronizar();
     } catch {
       const estaba = this.fuente;
       this.fuente = null; this.fase = ''; this.draft = null;
-      this.o.overlay(null);
       if (estaba) this.o.cambia();
     }
   }
 
-  async pasoVivo() {
-    if (this.fase !== 'InProgress') return;
+  /** Pregunta a la partida directamente, sin depender del cliente. Devuelve cuánto esperar hasta la próxima */
+  async pasoVivo(): Promise<number> {
     const j = await this.o.vivo().catch(() => null);
-    if (!j || this.fase !== 'InProgress') return;
-    this.o.overlay(this.d.ajustes.overlay ? this.seguidor.leer(j, this.d.ajustes) : null);
+    if (!j?.gameData) {
+      // un fallo suelto no la da por acabada
+      if (this.enVivo && ++this.fallosVivo >= 3) { this.enVivo = false; this.o.overlay(null); }
+      return this.enVivo ? 1000 : 2000;
+    }
+    this.enVivo = true; this.fallosVivo = 0;
+    const n = (r: Rol) => this.d.partidas.filter(p => p.rol === r).length;
+    this.o.overlay(this.d.ajustes.overlay ? this.seguidor.leer(j, this.d.ajustes, n('BOTTOM') > n('TOP') ? 'BOTTOM' : 'TOP') : null);
     if (this.partidaActual && !this.d.pistas[this.partidaActual]) {
       const p = pistaDe(j, this.d.campeones);
       if (p) { this.d.pistas[this.partidaActual] = p; this.o.almacen.guardar(); }
     }
+    return 1000;
   }
 
   private async conectar() {

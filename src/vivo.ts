@@ -1,4 +1,4 @@
-import type { Ajustes, Pista, Rol, Vivo } from './tipos';
+import type { Ajustes, MiRol, Pista, Rol, Vivo } from './tipos';
 
 // Tiempos de la temporada 2026, en segundos. Si Riot los cambia, se tocan solo aquí
 const T = { dragon: 300, dragonVuelve: 300, ancestral: 360, larvas: 480, heraldo: 900, baron: 1200, baronVuelve: 360 };
@@ -28,23 +28,28 @@ export function objetivos(j: any): Vivo['objetivos'] {
   return r.map(o => ({ ...o, en: Math.max(0, Math.round(o.en)) })).sort((a, b) => a.en - b.en);
 }
 
+// en Swiftplay los objetivos salen a otras horas: mejor nada que un tiempo falso
+const CON_TIEMPOS = ['CLASSIC', 'PRACTICETOOL'];
+const enGrieta = (g: any) => g.mapNumber ? g.mapNumber === 11 : CON_TIEMPOS.includes(g.gameMode);
+
 export class Seguidor {
   private vision = -1;
   private desde = 0;
   private antes = 0;
-  leer(j: any, aj: Ajustes): Vivo | null {
+  /** «habitual» es tu rol si la partida no lo dice, como pasa en práctica y personalizadas */
+  leer(j: any, aj: Ajustes, habitual: MiRol = 'TOP'): Vivo | null {
     const yo = yoEnVivo(j), t = j.gameData?.gameTime;
-    if (!yo || !(t >= 0) || j.gameData.gameMode !== 'CLASSIC') return null;
+    if (!yo || !(t >= 0) || !enGrieta(j.gameData)) return null;
     if (t < this.antes) this.vision = -1; // partida nueva
     this.antes = t;
     if (yo.scores.wardScore !== this.vision) { this.vision = yo.scores.wardScore; this.desde = t; }
     const min = t / 60, cs = yo.scores.creepScore, oro = Math.floor(j.activePlayer.currentGold ?? 0);
-    const metaCs = aj.metas[yo.position === 'TOP' ? 'TOP' : 'BOTTOM'].csMin;
+    const metaCs = aj.metas[yo.position === 'TOP' || yo.position === 'BOTTOM' ? yo.position as MiRol : habitual].csMin;
     const parada = t - this.desde;
     return {
       tiempo: t, cs, csMin: min >= 1 ? cs / min : 0, metaCs, difCs: Math.round(cs - metaCs * min),
       oro, oroAlto: oro >= aj.avisoOro, vision: Math.round(this.vision),
-      visionParada: t > 300 && parada >= 180 ? Math.floor(parada / 60) : null, objetivos: objetivos(j),
+      visionParada: t > 300 && parada >= 180 ? Math.floor(parada / 60) : null, objetivos: CON_TIEMPOS.includes(j.gameData.gameMode) ? objetivos(j) : [],
     };
   }
 }

@@ -3,6 +3,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #ededed; font: 500 13px/1.5 "JetBrains Mono", Consolas, monospace; user-select: none; }
 #capa { height: 100%; border: 1px solid #ededed; padding: 10px 12px; display: flex; flex-direction: column; }
 #capa.mover { -webkit-app-region: drag; cursor: move; border-style: dashed; }
+#capa.tab { border-style: dashed; cursor: move; }
 .cs { display: flex; align-items: baseline; justify-content: space-between; }
 .cs b { font-size: 40px; line-height: 1.1; letter-spacing: -.04em; }
 .cs span { text-align: right; }

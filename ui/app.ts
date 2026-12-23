@@ -173,7 +173,7 @@ function ajustes() {
     <label>Avisarme de parar tras estas derrotas seguidas<input name="derrotas" type="number" min="1" max="10" required value="${a.derrotas}"></label>
     <label>Carpeta de League of Legends<span class="junto"><input name="carpeta" type="text" value="${esc(a.carpeta)}" placeholder="Se busca sola">${boton('elegirCarpeta', '', 'Elegir')}</span></label>
     <button class="accion">Guardar ajustes</button></form>
-    <h3>Overlay</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Los clics lo atraviesan y con Tab se ve más. Ctrl+Shift+L lo oculta y Ctrl+Shift+M lo mueve.</p>${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover el overlay')}
+    <h3>Overlay</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Sale solo al entrar en partida y no se puede pinchar. Para moverlo, mantén Tab y arrástralo. Ctrl+Shift+L lo oculta.</p>${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover el overlay')}
     <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}</section></div>
     <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
 }

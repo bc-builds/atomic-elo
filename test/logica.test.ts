@@ -111,10 +111,22 @@ test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una
   assert.equal(almacen.datos.partidas.some(x => x.id === 5047), false);
   fase = 'InProgress'; await ent.paso(); await ent.pasoVivo();
   assert.ok(capas.at(-1)); assert.equal(almacen.datos.pistas[5047].rol, 'TOP');
-  fase = 'EndOfGame'; await ent.paso(); assert.equal(capas.at(-1), null);
+  fase = 'EndOfGame'; await ent.paso();
   acabada = true; await ent.paso(); await ent.paso(); await ent.paso();
   assert.equal(almacen.datos.partidas.filter(x => x.id === 5047).length, 1);
   assert.equal(new Set(almacen.datos.partidas.map(x => x.id)).size, almacen.datos.partidas.length);
+});
+test('overlay: sale sin el cliente, aguanta un fallo suelto y se quita al acabar', async () => {
+  let hay = false;
+  const { ent, capas } = montar(f, { buscar: () => null, vivo: async () => { if (!hay) throw Error('no'); return vivoDemo(); } });
+  assert.equal(await ent.pasoVivo(), 2000); assert.equal(capas.length, 0);
+  hay = true; await ent.paso(); await ent.pasoVivo(); assert.ok(capas.at(-1));
+  hay = false; await ent.pasoVivo(); assert.ok(capas.at(-1));
+  await ent.pasoVivo(); await ent.pasoVivo(); assert.equal(capas.at(-1), null);
+});
+test('overlay: práctica sí, ARAM no, y Swiftplay sin tiempos', () => {
+  const aj = new Almacen(null).datos.ajustes, con = (gameMode: string, mapNumber?: number) => new Seguidor().leer({ ...vivoDemo(), gameData: { gameTime: 700, gameMode, mapNumber } }, aj);
+  assert.equal(con('PRACTICETOOL', 11)!.objetivos.length, 2); assert.equal(con('SWIFTPLAY', 11)!.objetivos.length, 0); assert.equal(con('ARAM', 12), null);
 });
 test('si se cierra el cliente, se desconecta sin perder datos', async () => {
   let roto = false;

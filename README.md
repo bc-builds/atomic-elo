@@ -24,8 +24,8 @@ y ábrelo. Luego se actualiza sola: baja las versiones nuevas por detrás y las 
 
 Abre el cliente del LoL y las partidas entran solas. Si no lo encuentra, elige su carpeta en Ajustes.
 
-**Overlay:** pon el juego en «Sin bordes». Es semitransparente, los clics lo atraviesan y al mantener Tab
-se ve entero (las dos opacidades se cambian en Ajustes). `Ctrl+Shift+L` lo oculta y `Ctrl+Shift+M` lo mueve.
+**Overlay:** pon el juego en «Sin bordes». Sale solo al entrar en partida y los clics lo atraviesan. Mantén Tab
+para verlo del todo y arrastrarlo (las opacidades se cambian en Ajustes). `Ctrl+Shift+L` lo oculta.
 
 Los datos están en `%APPDATA%/Atomic Elo/datos.json`. Copia ese archivo para tener una copia de seguridad.
 Si no se actualiza, el porqué queda en `actualizar.log`, en esa misma carpeta.
