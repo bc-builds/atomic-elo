@@ -29,8 +29,8 @@ y ábrelo. Luego se actualiza sola: baja las versiones nuevas por detrás y las 
 Abre el cliente del LoL y las partidas entran solas. Si no lo encuentra, elige su carpeta en Ajustes.
 
 **Overlay:** pon el juego en «Sin bordes». Sale solo al entrar en partida y los clics lo atraviesan. Mantén Tab
-para verlo del todo y arrastrarlo (las opacidades se cambian en Ajustes). `Ctrl+Shift+L` lo oculta. Hay otro **de objetos**: cuánto
-oro te falta para el siguiente de tu build, contando los componentes que ya llevas, y qué puedes comprar ya.
+para verlo del todo y arrastrarlo (las opacidades se cambian en Ajustes). `Ctrl+Shift+L` lo oculta. Hay otro **de objetos**: para qué piezas
+de tu build te da el oro ahora, en orden, y cuánto te falta para cada una de las siguientes.
 
 Los datos están en `%APPDATA%/Atomic Elo/datos.json`. Copia ese archivo para tener una copia de seguridad.
 Si no se actualiza, el porqué queda en `actualizar.log`, en esa misma carpeta.

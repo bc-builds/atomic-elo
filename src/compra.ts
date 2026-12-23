@@ -1,4 +1,5 @@
 import { ordenDe } from './build';
+import { duelo } from './picks';
 import type { Build, Compra, Objeto, PiezaBuild } from './tipos';
 
 // Con el oro que llevas y lo que ya tienes: cuánto falta para el siguiente objeto de tu build y qué te puedes llevar ya
@@ -49,27 +50,94 @@ export function pendientes(b: Build, llevo: Llevo[], O: Objetos): PiezaBuild[] {
   return [...quedan].reverse().filter(p => !(fuera > 0 && b.variables.some(v => v === p) && fuera--)).reverse();
 }
 
+/** Cómo se compra cada campeón: «piezas» es el orden dentro de cada objeto, «calzar» cuántas piezas van antes de las botas básicas
+ *  (null: no se compran sueltas) y «antes», lo que se coge primero aunque sea de otro objeto. Sale de sus guías, no se inventa en partida */
+interface Manera { piezas: Record<number, number[]>; calzar: number | null; antes?: [number, number][] }
+const MANERAS: Record<number, Manera> = {
+  39: { calzar: 1, piezas: { 3153: [1053, 1043, 1037], 3181: [2021, 1037, 3066], 3091: [1043, 1057] } },   // Irelia: Cetro para aguantar la línea
+  164: { calzar: 1, piezas: { 3078: [3057, 3044, 3051], 3074: [3077, 1053, 3133] } },                      // Camille: Brillo cuanto antes
+  777: { calzar: 1, piezas: { 3153: [1043, 1053, 1037], 6673: [6670, 1037], 3031: [1038, 1037, 1018] } },  // Yone: Grebas y luego velocidad de ataque
+  10: { calzar: 1, piezas: { 3115: [1043, 1026, 3108], 2510: [3057, 1026, 3067, 1042] } },                 // Kayle
+  36: { calzar: null, piezas: { 3083: [1011, 1011, 3801], 3084: [1011, 1011, 3801], 3748: [3077, 1011, 2021] }, antes: [[3083, 1011], [3083, 1011], [3084, 1011]] }, // Mundo: tres cinturones
+  82: { calzar: 1, piezas: { 4633: [3147, 3108], 3116: [1026, 1011, 1052], 6653: [3147, 2508] } },         // Mordekaiser
+};
+const manera = (b: Build): Manera => {
+  const m = MANERAS[b.mio] ?? { calzar: 1, piezas: {} }, malo = (duelo(b.mio, b.rival) ?? 50) < 47;
+  return b.mio === 777 && malo ? { ...m, antes: [[3153, 1053]] } : m; // en línea difícil, el Cetro antes que las Grebas
+};
+
+/** Una compra pequeña del camino. «de» es el objeto al que pertenece y «huecos», los que ocupa de más */
+interface Paso { id: number; de: number; precio: number; huecos: number; fin: boolean; nodo: Nodo | null }
+/** La build pieza a pieza: los componentes de cada objeto y luego el objeto */
+function camino(orden: PiezaBuild[], b: Build, bolsa: Map<number, number>, O: Objetos, oro: number, enOrden: boolean): Paso[] {
+  const r: Paso[] = [], m = manera(b), puestos = new Set<Nodo>();
+  const arboles = orden.map(p => ({ p, n: arbol(O, p.id, bolsa) }));
+  const pieza = (p: PiezaBuild, h: Nodo) => { if (h.tengo || puestos.has(h)) return; puestos.add(h); r.push({ id: h.id, de: p.id, precio: h.coste, huecos: 1 - h.gasta, fin: false, nodo: h }); };
+  const botas = arboles.find(x => x.p === b.botas), basicas = botas?.n.hijos.find(h => h.id === BOTAS);
+  let mias = 0;
+  // cuentan también las piezas que ya llevas: si vuelves a base con una, tocan las botas
+  for (const { p, n } of arboles.slice(0, 1)) if (p !== b.botas) mias = n.hijos.filter(h => h.tengo).length;
+  if (!orden.includes(b.core[0])) mias = 9; // con un objeto hecho ya tocan
+  const calzar = () => { if (botas && basicas && m.calzar != null && mias >= m.calzar) pieza(botas.p, basicas); };
+  const entero = arboles[0].n.coste <= oro;
+  if (!entero && enOrden) {
+    const vez = new Map<string, number>();
+    for (const [de, id] of m.antes ?? []) {
+      const x = arboles.find(y => y.p.id === de), k = `${de}:${id}`, i = vez.get(k) ?? 0;
+      vez.set(k, i + 1);
+      // la que hace «i» de ese objeto, primero las que ya tienes
+      const h = x?.n.hijos.filter(y => y.id === id).sort((a, c) => Number(c.tengo) - Number(a.tengo))[i];
+      if (x && h) pieza(x.p, h);
+    }
+    if (arboles[0].p !== b.botas) calzar();
+  }
+  for (const { p, n } of arboles) {
+    if (r.length > 14) break;
+    const receta = m.piezas[p.id] ?? O[p.id]?.de ?? [], puesto = (h: Nodo) => { const i = receta.indexOf(h.id); return i < 0 ? 99 : i; };
+    // lo que ya está empezado va primero; el resto, en el orden de tu campeón
+    const empezado = (h: Nodo) => h.coste < (O[h.id]?.precio ?? 0) ? 0 : 1;
+    const faltan = n.hijos.filter(h => !h.tengo).sort((x, y) => empezado(x) - empezado(y) || puesto(x) - puesto(y));
+    for (const h of faltan) {
+      pieza(p, h); mias++;
+      if (p !== b.botas && !(entero && p === arboles[0].p)) calzar(); // si te llega el objeto entero, primero el objeto
+    }
+    r.push({ id: p.id, de: p.id, precio: n.coste - faltan.reduce((s, h) => s + h.coste, 0), huecos: 1 - n.gasta, fin: true, nodo: null });
+    if (p !== b.botas) calzar();
+  }
+  return r;
+}
+/** Si te llega un objeto entero, sale el objeto y no sus piezas */
+const juntar = (l: Paso[]) => l.filter(p => p.fin || !l.some(q => q.fin && q.de === p.de))
+  .map(p => p.fin ? { ...p, precio: l.filter(q => q.de === p.de).reduce((s, q) => s + q.precio, 0) } : p);
+
 export function comprar(b: Build, llevo: Llevo[], oro: number, tiempo: number, O: Objetos): Compra | null {
   const quien = (id: number, precio: number) => ({ id, nombre: O[id]?.nombre ?? '', precio });
   const enBolsa = llevo.filter(x => (x.slot ?? 0) < HUECOS && O[x.itemID]?.precio > 0); // el talismán va aparte
   if (!enBolsa.length && tiempo < 120 && b.salida.length) {
     const coste = b.salida.reduce((s, p) => s + p.precio, 0), falta = Math.max(0, coste - oro);
-    return { ...quien(b.salida[0].id, coste), oro, coste, falta, comprar: falta ? [] : b.salida.map(p => quien(p.id, p.precio)), lleno: false, luego: b.core[0]?.nombre ?? '' };
+    return { ...quien(b.salida[0].id, coste), oro, coste, falta, comprar: falta ? [] : b.salida.map(p => quien(p.id, p.precio)), pasos: [], lleno: false };
   }
   const quedan = pendientes(b, llevo, O);
   if (!quedan.length) return null;
   const nodo = (p: PiezaBuild) => arbol(O, p.id, bolsaDe(enBolsa)), pagado = (p: PiezaBuild) => p.precio - nodo(p).coste;
   // va en orden, salvo que ya tengas bastante metido en otro de los que quedan
   const otro = quedan.reduce((a, p) => pagado(p) > pagado(a) ? p : a), meta = pagado(otro) - pagado(quedan[0]) >= 900 ? otro : quedan[0];
-  const n = nodo(meta), libres = HUECOS - enBolsa.length, luego = quedan.find(p => p !== meta);
-  // gastar lo más posible, y a igualdad con menos piezas
-  const mejor = (l: Cesta[], sitio: number) => l.filter(c => c.huecos <= sitio).sort((x, y) => y.oro - x.oro || x.ids.length - y.ids.length)[0];
-  const todas = cestas(n, oro), c = mejor(todas, libres), lista = c.ids.map(x => quien(x.id, x.coste));
-  if (c.ids[0]?.id === meta.id && luego) { // te llega entero: con lo que sobra se empieza el siguiente
-    const usa = bolsaDe(enBolsa);
-    arbol(O, meta.id, usa); // gasta de la bolsa lo que se junta
-    lista.push(...mejor(cestas(arbol(O, luego.id, usa), oro - c.oro), libres - c.huecos).ids.map(x => quien(x.id, x.coste)));
+  const pasos = camino([meta, ...quedan.filter(p => p !== meta)], b, bolsaDe(enBolsa), O, oro, meta === quedan[0]), libres = HUECOS - enBolsa.length;
+  let suma = 0;
+  const sumas = pasos.map(p => suma += p.precio), llega = sumas.filter(s => s <= oro).length;
+  const ocupa = (l: Paso[]) => juntar(l).reduce((s, p) => s + p.huecos, 0);
+  let k = llega;
+  while (k && ocupa(pasos.slice(0, k)) > libres) k--;
+  const mios = pasos.slice(0, k), lista = juntar(mios).map(p => quien(p.id, p.precio)), sigue = pasos[k];
+  // con lo que sobra, un trozo de la siguiente pieza: lo más caro que quepa
+  let trozos = false;
+  if (k === llega && sigue?.nodo) {
+    const l = cestas(sigue.nodo, oro - (sumas[k - 1] ?? 0)), sitio = libres - ocupa(mios);
+    const c = l.filter(c => c.huecos <= sitio).sort((x, y) => y.oro - x.oro || x.ids.length - y.ids.length)[0];
+    lista.push(...(c?.ids ?? []).map(x => quien(x.id, x.coste)));
+    trozos = l.length > 1;
   }
-  return { ...quien(meta.id, meta.precio), oro, coste: n.coste, falta: Math.max(0, n.coste - oro), comprar: lista,
-    lleno: !lista.length && todas.length > 1, luego: luego?.nombre ?? '' };
+  const n = nodo(meta);
+  return { ...quien(meta.id, meta.precio), oro, coste: n.coste, falta: Math.max(0, n.coste - oro), comprar: lista, lleno: !lista.length && (llega > 0 || trozos),
+    pasos: pasos.flatMap((p, i) => sumas[i] > oro ? [{ ...quien(p.id, p.precio), falta: sumas[i] - oro }] : []).slice(0, 4) };
 }

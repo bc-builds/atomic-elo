@@ -150,7 +150,7 @@ test('build: si se curan mucho no propone quitar el corte de curas', () => {
 test('build: el core de tus seis campeones', () => {
   const core = (id: number, f: any[]) => build(id, 'TOP', f).core.map(c => c.id), nada: any[] = [];
   assert.deepEqual(core(39, nada), [3153, 3181]); assert.deepEqual(core(164, nada), [3078, 3074]); assert.deepEqual(core(777, nada), [3153, 6673, 3031]);
-  assert.deepEqual(core(10, nada), [3115, 2510, 3089]); assert.deepEqual(core(36, nada), [3083, 3084, 3748]); assert.deepEqual(core(82, nada), [3116, 4633, 6653]);
+  assert.deepEqual(core(10, nada), [3115, 2510, 3089]); assert.deepEqual(core(36, nada), [3083, 3084, 3748]); assert.deepEqual(core(82, nada), [4633, 3116, 6653]);
   assert.equal(build(10, 'TOP', nada).botas!.id, 3009); assert.equal(build(82, 'TOP', [AD, AD, AD, AD, AD]).botas!.id, 3047); assert.equal(build(36, 'TOP', nada).salida[0].id, 1054);
 });
 test('build: vale para todos los campeones, sin repetir objetos ni grupos', () => {
@@ -162,7 +162,7 @@ test('build: vale para todos los campeones, sin repetir objetos ni grupos', () =
     // al cambiar un hueco por cualquiera de sus alternativas, la build sigue siendo legal
     const todas = [...l, ...b.variables.flatMap(v => v.otras.map(o => o.id))]; assert.equal(new Set(todas).size, todas.length);
     for (const v of b.variables) for (const o of v.otras) { const h = l.map((y: number) => y === v.id ? o.id : y).flatMap(gruposDe); assert.equal(new Set(h).size, h.length, `${id}: ${o.nombre}`); }
-    const or = ordenDe(b); assert.equal(or[2].id, b.core[0].id); assert.equal(or[3].id, b.botas!.id); assert.equal(or.at(-1)!.id, b.variables.at(-1)!.id);
+    const or = ordenDe(b); assert.equal(or.filter(p => p !== b.botas)[2].id, b.core[0].id); assert.equal(or.indexOf(b.botas!), 2 + b.botasEn + (b.pronto && b.botasEn > 1 ? 1 : 0)); assert.equal(or.at(-1)!.id, b.variables.at(-1)!.id);
   }
 });
 test('build: si el parche quita un objeto se salta, y uno nuevo entra si se ve en tus partidas', () => {
@@ -177,9 +177,41 @@ test('compra: descuenta los componentes que llevas y gasta lo más posible', () 
   const nada = c(0, 1055); assert.equal(nada.id, 3078); assert.equal(nada.coste, 3333); assert.equal(nada.falta, 3333); assert.deepEqual(nada.comprar, []);
   const x = c(1300, 1055, 3057); assert.equal(x.coste, 2433); assert.equal(x.falta, 1133); assert.ok(x.comprar.reduce((s, y) => s + y.precio, 0) <= 1300 && x.comprar.length > 0);
   // un Fago a medias (espada larga) solo cuesta lo que le queda
-  const f = c(750, 1055, 1036, 3057, 3051); assert.deepEqual(f.comprar.map(y => [y.id, y.precio]), [[3044, 750]]);
+  const f = c(750, 1055, 1036, 3057, 3051, 1001); assert.deepEqual(f.comprar.map(y => [y.id, y.precio]), [[3044, 750]]);
   const ya = c(3400, 1055); assert.equal(ya.falta, 0); assert.equal(ya.comprar[0].id, 3078);
   assert.deepEqual(c(133 + 1200, 1055, 3057, 3044, 3051).comprar[0], { id: 3078, nombre: 'Fuerza de trinidad', precio: 133 }); assert.ok(c(133 + 1200, 1055, 3057, 3044, 3051).comprar.length > 1);
+});
+const ruta = (b: any, oro: number, ...l: number[]) => { const x = comprar(b, con(...l), oro, 600, objetos)!; return { ya: x.comprar.map(y => y.id), pasos: x.pasos.map(y => [y.id, y.falta]) }; };
+test('compra: pieza a pieza y en orden, con lo que falta para llegar a cada una', () => {
+  const b = build(164, 'TOP', [AD, AD, AD, AD, AD]), c = (oro: number, ...l: number[]) => ruta(b, oro, 1055, ...l);
+  assert.deepEqual(c(0), { ya: [], pasos: [[3057, 900], [1001, 1200], [3044, 2300], [3051, 3500]] }); // Brillo, Brillo y botas, y Fago…
+  assert.deepEqual(c(900), { ya: [3057], pasos: [[1001, 300], [3044, 1400], [3051, 2600], [3078, 2733]] });
+  assert.deepEqual(c(1250).ya, [3057, 1001]);
+  assert.deepEqual(c(1600).ya, [3057, 1001, 1028]); assert.deepEqual(c(1600).pasos[0], [3044, 700]); // y con lo que sobra, parte del Fago
+  assert.equal(c(0, 3057).pasos[0][0], 1001); assert.deepEqual(c(0, 3057, 1001).pasos[0], [3044, 1100]);
+  assert.deepEqual(c(0, 3047).pasos.slice(0, 2), [[3057, 900], [3044, 2000]]); // con botas hechas no salen
+  assert.deepEqual(c(0, 1028).pasos[0], [3044, 700]); // lo empezado va primero
+  assert.deepEqual(c(3400).ya, [3078]); assert.deepEqual(c(3400).pasos[0], [1001, 233]);
+});
+test('compra: cada campeón compra a su manera', () => {
+  const nada = [AD, AP, TIRADOR, TANQUE, AP], ids = (id: number, x: any = {}, ...l: number[]) => ruta(build(id, 'TOP', nada, x), 0, 1055, ...l).pasos.map(y => y[0]);
+  assert.deepEqual(ids(39), [1053, 1001, 1043, 1037]);          // Irelia: Cetro, botas
+  assert.deepEqual(ids(777).slice(0, 4), [1001, 1042, 1042, 3006]); // Yone: Grebas del tirón
+  assert.equal(ruta({ ...build(777, 'TOP', nada), rival: 133 }, 0, 1055).pasos[0][0], 1053); // en mal matchup, Cetro antes
+  assert.deepEqual(ids(10).slice(0, 2), [1043, 1001]);
+  assert.deepEqual(ids(36), [1011, 1011, 1011, 3801]);          // Mundo: tres cinturones y sin botas sueltas
+  assert.deepEqual(ids(36, {}, 1011, 1011), [1011, 3801, 3083, 1011]); // con dos, solo falta uno para el siguiente
+  const morde = (rival: number, f: any) => build(82, 'TOP', [], { rival, rivales: [rival], fichas: { 82: ficha('kMagic', ['fighter']), [rival]: f } });
+  assert.equal(morde(122, AD).core[0].id, 4633); assert.equal(ruta(morde(122, AD), 0, 1056).pasos[0][0], 3147); assert.equal(morde(17, AP).core[0].id, 3116);
+});
+test('botas: las mejoradas van cuando tocan, también de tercer objeto', () => {
+  const suave = [TANQUE, AD, AP, ficha('kMixed', ['fighter']), ficha('kMixed', ['mage'])], en = (id: number, r: any[]) => build(id, 'TOP', r);
+  const duro = en(39, [AD, AD, TIRADOR, AD, AD]), tarde = Array.from([suave, [ficha('kMixed', ['fighter']), ficha('kMixed', ['mage']), ficha('kMixed', ['fighter']), AP, AD]]).map(r => en(39, r)).find(b => b.botasEn === 2)!;
+  assert.equal(duro.botasEn, 1); assert.ok(tarde);
+  const o = ordenDe(tarde).map(x => x.id); assert.equal(o.indexOf(tarde.botas!.id), o.indexOf(tarde.core[1].id) + 1); assert.match(tarde.botas!.motivo, /tercer/);
+  // con dos objetos, tocan las botas mejoradas; y las básicas no esperan tanto
+  assert.ok(ruta(tarde, 0, tarde.core[0].id, 1001).pasos.every(x => x[0] !== tarde.botas!.id)); assert.ok(ruta(tarde, 0, tarde.core[0].id, tarde.core[1].id, 1001).pasos.some(x => x[0] === tarde.botas!.id));
+  assert.equal(en(36, suave).botasEn, 2); assert.equal(en(777, suave).botasEn, 0); assert.equal(ordenDe(en(777, suave)).find(x => x.precio > 500)!.id, 3006);
 });
 test('compra: sigue la build aunque cambies cosas', () => {
   const b = build(164, 'TOP', [AD, AD, AD, AD, AD]), ids = (...l: number[]) => pendientes(b, con(...l), objetos).map(x => x.id), v = b.variables;
@@ -201,7 +233,7 @@ test('compra: ninguna sugerencia se pasa de oro ni de huecos, con ningún campe�
   for (const id of Object.keys(BASES).map(Number)) { const b = build(id, 'TOP', [AP, TANQUE, AD, TIRADOR, AP]);
     for (const oro of [0, 350, 875, 1300, 2150, 3600, 7000]) for (const l of [[1055], [1055, 1036, 1028], [1055, b.core[0].id, 1001, 3133, 1029, 2003]]) {
       const c = comprar(b, con(...l), oro, 700, objetos)!, gasto = c.comprar.reduce((s, x) => s + x.precio, 0);
-      assert.ok(gasto <= oro, `${id} con ${oro}: ${gasto}`); assert.ok(c.coste >= 0 && c.coste <= c.precio); assert.ok(c.comprar.every(x => x.nombre));
+      assert.ok(gasto <= oro, `${id} con ${oro}: ${gasto}`); assert.ok(c.coste >= 0 && c.coste <= c.precio); assert.ok(c.comprar.every(x => x.nombre)); assert.ok(c.pasos.every((x, i, l) => x.falta > 0 && x.nombre && (!i || x.falta >= l[i - 1].falta)));
     } }
 });
 test('tienda: respeta tus conjuntos, no se duplica y no escribe si el cliente no los da', () => {

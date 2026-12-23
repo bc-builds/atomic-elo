@@ -69,6 +69,8 @@ const PEGAN = new Set([157, 777, 23, 11, 24, 39, 114, 200, 234, 887, 48, 10]);  
 const NO_PEGAN = new Set([81, 202, 21, 110, 901, 42, 104]);                          // tiradores que viven de habilidades
 const MELES_CRITICO = new Set([157, 777, 23, 895]), SOLO_A_DISTANCIA = new Set([3085, 3094]);
 const A_DISTANCIA = new Set([85, 150, 126, 17, 133, 67, 10, 8, 13, 41, 50, 6, 68, 893, 112, 222]);
+/** Cuántos objetos se hace cada uno antes de las botas mejoradas. Los demás, uno */
+const BOTAS_EN: Record<number, number> = { 777: 0, 36: 2 };
 export const COMPONENTES = { fisico: 3123, magico: 3916, tanque: 3076 }, SALIDA = { espada: 1055, escudo: 1054, anillo: 1056, pocion: 2003 };
 
 const acotar = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -132,7 +134,9 @@ const CAMBIO: [Necesidad, string][] = [['magico', 'Si te revienta el daño mági
 export function armar(x: Entrada): Build | null {
   const { objetos: O, mio, rol } = x, ficha = x.fichas[mio];
   if (!mio || rol === 'UTILITY' || !Object.keys(O).length || !BASES[mio] && !ficha) return null;
-  const clase = claseDe(mio, ficha), [, base, suyas, extra] = BASES[mio] ?? [clase, clase === 'mago' ? [6655, 4645] : []];
+  const clase = claseDe(mio, ficha), [, deSiempre, suyas, extra] = BASES[mio] ?? [clase, clase === 'mago' ? [6655, 4645] : []];
+  // Mordekaiser cambia de primer objeto: Creagrietas para pelear cuerpo a cuerpo, Rylai para llegar a los que pegan de lejos
+  const base = mio === 82 && x.rival && !A_DISTANCIA.has(x.rival) && !['marksman', 'mage'].includes(x.fichas[x.rival]?.roles[0] ?? '') ? [4633, 3116, 6653] : deSiempre;
   const nec = necesidades(x), v = vistos(x.partidas, mio, rol, O), fe = v.n / (v.n + 5);
   const hay = (id: number) => !!O[id]?.tienda && !(MELES_CRITICO.has(mio) && SOLO_A_DISTANCIA.has(id));
   const quien = (n: Necesidad) => nec[n].quien.slice(0, 3).map(x.nombre).join(', ');
@@ -176,6 +180,11 @@ export function armar(x: Entrada): Build | null {
   const porque = bota === 3047 ? MOTIVO[nec.ataques.cuanto > nec.fisico.cuanto ? 'ataques' : 'fisico'](quien(nec.ataques.cuanto > nec.fisico.cuanto ? 'ataques' : 'fisico'))
     : bota === 3111 ? MOTIVO[nec.cc.cuanto > nec.magico.cuanto ? 'cc' : 'magico'](quien(nec.cc.cuanto > nec.magico.cuanto ? 'cc' : 'magico')) : 'Las suyas de siempre';
 
+  // cuándo: cada campeón tiene su momento, pero si su equipo no aprieta para tenerlas pueden esperar al tercer objeto, y si aprieta mucho se adelantan
+  const conocidos5 = x.rivales.length >= 4, defiende3 = bota === defensivas && (bota === 3047 || bota === 3111), aprieta = Math.max(acero, mercurio);
+  const suyo = BOTAS_EN[mio] ?? 1, botasEn = !conocidos5 || !defiende3 ? suyo : aprieta < 1 ? Math.max(2, suyo) : aprieta > 1.4 ? Math.min(1, suyo) : suyo;
+  const cuando = ['Lo primero que se hace', '', 'Pueden esperar al tercer objeto'][botasEn];
+
   // salida: con daño mágico anillo; en top contra uno a distancia, escudo
   const magico = clase === 'mago' || clase === 'magoLuchador', lejos = rol === 'TOP' && (A_DISTANCIA.has(x.rival) || x.fichas[x.rival]?.roles[0] === 'marksman');
   const salida = rol === 'JUNGLE' ? [] : [lejos ? pieza2(SALIDA.escudo, `${x.nombre(x.rival)} te pega de lejos`) : clase === 'tanque' ? pieza2(SALIDA.escudo, 'La normal de los tanques') : pieza2(magico ? SALIDA.anillo : SALIDA.espada, 'La normal de línea'), pieza2(SALIDA.pocion, '')];
@@ -211,12 +220,16 @@ export function armar(x: Entrada): Build | null {
     if (c) poner(c.id, 'También vale');
   }
   const pide = (Object.keys(MOTIVO) as Necesidad[]).filter(n => nec[n].cuanto >= .45).sort((a, b) => nec[b].cuanto - nec[a].cuanto).map(n => MOTIVO[n](quien(n)));
-  return { mio, rival: x.rival, rol, salida: salida.filter((p): p is PiezaBuild => !!p), botas: O[bota]?.tienda ? pieza(bota, porque) : null, pronto,
+  return { mio, rival: x.rival, rol, salida: salida.filter((p): p is PiezaBuild => !!p), botas: O[bota]?.tienda ? pieza(bota, cuando ? `${porque}. ${cuando}` : porque) : null, botasEn, pronto,
     core: esCore.map(c => pieza(c.id, c.motivo)), variables: huecosVar.map(h => ({ ...pieza(h.id, h.motivo), otras: h.otras })), pide: pide.slice(0, 5), vistas: v.n, conocidos: x.rivales.length };
 }
 
-/** Todo lo que se compra, en orden: las botas y el corte de curas van tras el primer objeto */
-export const ordenDe = (b: Build): PiezaBuild[] => [...b.salida, ...b.core.slice(0, 1), ...(b.botas ? [b.botas] : []), ...(b.pronto ? [b.pronto] : []), ...b.core.slice(1), ...b.variables];
+/** Todo lo que se compra, en orden: el corte de curas va tras el primer objeto y las botas mejoradas, cuando le tocan en esa partida */
+export const ordenDe = (b: Build): PiezaBuild[] => {
+  const l: PiezaBuild[] = [...b.core, ...b.variables], n = b.botasEn;
+  return [...b.salida, ...l.slice(0, 1).flatMap(p => [...(b.botas && n === 0 ? [b.botas] : []), p, ...(b.botas && n === 1 ? [b.botas] : []), ...(b.pronto ? [b.pronto] : [])]),
+    ...l.slice(1).flatMap((p, i) => [p, ...(b.botas && n === i + 2 ? [b.botas] : [])])];
+};
 
 /** items.json del cliente. «final» es que ya no se mejora: sirve para reconocer objetos nuevos en tus partidas */
 export function leerObjetos(lista: any[]): Record<number, Objeto> {

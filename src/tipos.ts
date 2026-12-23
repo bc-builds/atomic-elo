@@ -69,14 +69,17 @@ export interface Pick { campeon: number; puntos: number; partes: ParteNota[] }
 export interface Ficha { dano: 'fisico' | 'magico' | 'mixto'; roles: string[]; aguante: number; cc: number }
 export interface Objeto { nombre: string; precio: number; tienda: boolean; final: boolean; icono: string; /** componentes */ de: number[] }
 export interface PiezaBuild { id: number; nombre: string; precio: number; motivo: string }
-/** «coste» es lo que falta por pagar contando los componentes que ya llevas; «falta», lo que no cubre tu oro */
+/** «coste» es lo que falta por pagar del objeto contando los componentes que ya llevas; «falta», lo que no cubre tu oro */
 export interface Compra {
   id: number; nombre: string; precio: number; oro: number; coste: number; falta: number;
-  comprar: { id: number; nombre: string; precio: number }[]; lleno: boolean; luego: string;
+  /** lo que te da para comprar ya, en orden */
+  comprar: { id: number; nombre: string; precio: number }[]; lleno: boolean;
+  /** las piezas siguientes, con el oro que te falta para llegar a cada una comprando también las de antes */
+  pasos: { id: number; nombre: string; precio: number; falta: number }[];
 }
 export interface Build {
   mio: number; rival: number; rol: Rol;
-  salida: PiezaBuild[]; botas: PiezaBuild | null; pronto: PiezaBuild | null; 
+  salida: PiezaBuild[]; botas: PiezaBuild | null; /** cuántos objetos van antes de las botas mejoradas */ botasEn: number; pronto: PiezaBuild | null; 
   /** los que no se tocan, en orden, y después los que dependen de la partida, con por qué cambiarlos */
   core: PiezaBuild[]; variables: (PiezaBuild & { otras: PiezaBuild[] })[];
   pide: string[]; vistas: number; conocidos: number;

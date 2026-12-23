@@ -7,12 +7,11 @@ let antes = '';
 elo.alVivo((c: Compra, mover: boolean) => {
   capa.classList.toggle('mover', mover);
   const icono = (id: number) => `<i>${esc((id === c.id ? c.nombre : '').slice(0, 2))}<img src="champ://o${id}/" alt=""></i>`;
-  const entero = !c.falta, html = `<div class="meta">${icono(c.id)}<div><span>Siguiente</span><b>${esc(c.nombre)}</b></div></div>
-    <div class="falta"><b class="${entero ? 'inv' : ''}">${entero ? 'Ya te llega' : `Faltan ${num(c.falta)}`}</b><span>${num(c.oro)} de ${num(c.coste)}</span></div>
-    <div class="barra"><i style="width:${Math.min(100, c.coste ? c.oro / c.coste * 100 : 100)}%"></i></div>
-    <h2>${c.comprar.length ? 'Compra ya' : c.lleno ? 'Inventario lleno: vende algo' : 'Aún no te llega para nada'}</h2>
-    <ul>${c.comprar.slice(0, 3).map(x => `<li><span>${esc(x.nombre)}</span><b>${num(x.precio)}</b></li>`).join('')}${c.comprar.length > 3 ? `<li><span>y ${c.comprar.length - 3} más</span></li>` : ''}</ul>
-    <p>${mover ? 'Arrástrame. Ctrl+Shift+M para fijar' : c.luego ? `Luego: ${esc(c.luego)}` : 'El último de tu build'}</p>`;
+  const html = `<div class="meta">${icono(c.id)}<div><span>Vas a por</span><b>${esc(c.nombre)}</b></div></div>
+    <h2>${c.comprar.length ? 'Te da para' : c.lleno ? 'Inventario lleno: vende algo' : 'Aún no te da para nada'}</h2>
+    ${c.comprar.length ? `<div class="ya"><b class="inv">${c.comprar.map(x => esc(x.nombre)).join(' + ')}</b></div>` : ''}
+    ${c.pasos.length ? `<h2>Te faltan</h2><ul>${c.pasos.slice(0, c.comprar.length > 1 ? 3 : 4).map((x, i) => `<li><b>${num(Math.ceil(x.falta))}</b><span>${i || c.comprar.length ? '+ ' : ''}${esc(x.nombre)}</span></li>`).join('')}</ul>` : ''}
+    <p>${mover ? 'Arrástrame. Ctrl+Shift+M para fijar' : `Tienes ${num(c.oro)} de oro`}</p>`;
   if (html === antes) return; // sin parpadeo de iconos
   capa.innerHTML = antes = html;
   capa.querySelectorAll('img').forEach(i => { i.onerror = () => i.remove(); });

@@ -24,11 +24,11 @@ p { margin: auto 0 0; font-size: 11px; }
 .meta span, .meta b { display: block; line-height: 1.35; }
 .meta span { font-size: 11px; }
 .meta b, li span, #capa > p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.falta { display: flex; align-items: baseline; justify-content: space-between; margin-top: 8px; font-size: 12px; }
-.falta b { font-size: 19px; line-height: 1.35; }
-.barra { height: 8px; border: 1px solid #ededed; margin-top: 5px; }
-.barra i { display: block; height: 100%; background: #ededed; }
-h2 { margin: 9px 0 2px; font-size: 13px; font-weight: 700; }
+.ya { font-size: 14px; line-height: 1.45; max-height: 41px; overflow: hidden; }
+.ya .inv { box-decoration-break: clone; }
+h2 { margin: 8px 0 2px; font-size: 11px; font-weight: 500; line-height: 1.35; }
 ul { list-style: none; margin: 0; padding: 0; font-size: 12px; }
-li { display: flex; justify-content: space-between; gap: 10px; }
+li { display: grid; grid-template-columns: 40px 1fr; gap: 8px; }
+li b { text-align: right; font-variant-numeric: tabular-nums; }
+li:first-child { font-size: 13px; font-weight: 700; }
 #capa > p { flex: none; }

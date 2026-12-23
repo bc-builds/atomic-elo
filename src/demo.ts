@@ -119,5 +119,5 @@ export const vivoDemo = (t = 754) => ({
   gameData: { gameTime: t, gameMode: 'CLASSIC' },
 });
 /** Lo que se ve al colocar el overlay de objetos fuera de partida */
-export const COMPRA_DEMO: Compra = { id: 3078, nombre: 'Fuerza de trinidad', precio: 3333, oro: 1460, coste: 2433, falta: 973, lleno: false, luego: 'Hidra voraz',
-  comprar: [{ id: 3044, nombre: 'Fago', precio: 1100 }, { id: 1036, nombre: 'Espada larga', precio: 350 }] };
+export const COMPRA_DEMO: Compra = { id: 3078, nombre: 'Fuerza de trinidad', precio: 3333, oro: 1000, coste: 3333, falta: 2333, lleno: false, comprar: [{ id: 3057, nombre: 'Brillo', precio: 900 }],
+  pasos: [{ id: 1001, nombre: 'Botas', precio: 300, falta: 200 }, { id: 3044, nombre: 'Fago', precio: 1100, falta: 1300 }, { id: 3051, nombre: 'Hacha del hogar', precio: 1200, falta: 2500 }, { id: 3078, nombre: 'Fuerza de trinidad', precio: 133, falta: 2633 }] };
