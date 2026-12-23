@@ -5,28 +5,30 @@ import type { Build, Ficha, Objeto, Partida, PiezaBuild, Rol } from './tipos';
 
 type Necesidad = 'fisico' | 'magico' | 'ataques' | 'curas' | 'escudos' | 'tanques' | 'explosion' | 'cc' | 'aguantar';
 type Clase = 'critico' | 'impacto' | 'letal' | 'luchador' | 'tanque' | 'mago' | 'magoLuchador';
-interface Efecto { sirve: Partial<Record<Necesidad, number>>; defensa?: boolean; grupo?: string }
+interface Efecto { sirve: Partial<Record<Necesidad, number>>; defensa?: boolean; grupo?: string; corta?: boolean }
 
 const ARMADURA = 'penetración', HIDRA = 'hidra', VIDA = 'salvavidas', HOJA = 'hoja encantada', ARDE = 'inmolar', MAGIA = 'penetración mágica', MANA = 'maná', VELO = 'velo';
 /** Para qué sirve cada objeto, de 0 a 4. Del mismo grupo solo se puede llevar uno */
 export const EFECTOS: Record<number, Efecto> = {
-  3036: { sirve: { tanques: 3 }, grupo: ARMADURA }, 3033: { sirve: { curas: 3.5, tanques: 1.5 }, grupo: ARMADURA }, 6694: { sirve: { tanques: 3 }, grupo: ARMADURA },
+  3036: { sirve: { tanques: 3 }, grupo: ARMADURA }, 3033: { sirve: { curas: 3.5, tanques: 1.5 }, grupo: ARMADURA, corta: true }, 6694: { sirve: { tanques: 3 }, grupo: ARMADURA },
   3302: { sirve: { tanques: 2.5 }, grupo: ARMADURA }, 3071: { sirve: { tanques: 2.5 }, grupo: ARMADURA },
   3153: { sirve: { tanques: 2.5 } }, 3161: { sirve: {} }, 6610: { sirve: {} }, 6692: { sirve: {} },
   3026: { sirve: { explosion: 2, fisico: 1.5 }, defensa: true }, 3139: { sirve: { cc: 2.5, magico: 1.5 }, defensa: true },
   3156: { sirve: { magico: 3.5 }, defensa: true, grupo: VIDA }, 6673: { sirve: { explosion: 3 }, defensa: true, grupo: VIDA }, 3053: { sirve: { explosion: 2, cc: 1 }, grupo: VIDA },
-  3091: { sirve: { magico: 3, cc: 1 }, defensa: true }, 6333: { sirve: { fisico: 3, explosion: 1 }, defensa: true }, 6609: { sirve: { curas: 4 } },
+  3091: { sirve: { magico: 3, cc: 1 }, defensa: true }, 6333: { sirve: { fisico: 3, explosion: 1 }, defensa: true }, 6609: { sirve: { curas: 4 }, corta: true },
   6695: { sirve: { escudos: 4 } }, 3814: { sirve: { magico: 1, cc: 1.5 }, grupo: VELO },
   3074: { sirve: {}, grupo: HIDRA }, 3748: { sirve: { aguantar: 1 }, grupo: HIDRA }, 6631: { sirve: {}, grupo: HIDRA }, 6698: { sirve: {}, grupo: HIDRA },
   3078: { sirve: {}, grupo: HOJA }, 6662: { sirve: { fisico: 2 }, grupo: HOJA }, 3508: { sirve: {}, grupo: HOJA }, 3100: { sirve: {}, grupo: HOJA }, 2510: { sirve: {}, grupo: HOJA },
-  3075: { sirve: { curas: 3, ataques: 2, fisico: 2 }, defensa: true }, 3143: { sirve: { ataques: 2.5, fisico: 2 }, defensa: true }, 3110: { sirve: { ataques: 3, fisico: 1.5 }, defensa: true },
+  3075: { sirve: { curas: 3, ataques: 2, fisico: 2 }, defensa: true, corta: true }, 3143: { sirve: { ataques: 2.5, fisico: 2 }, defensa: true }, 3110: { sirve: { ataques: 3, fisico: 1.5 }, defensa: true },
   3742: { sirve: { fisico: 2.5, aguantar: 1 }, defensa: true }, 2502: { sirve: { fisico: 2, aguantar: 1 }, defensa: true }, 3068: { sirve: { fisico: 1.5, aguantar: 1 }, defensa: true, grupo: ARDE },
   6664: { sirve: { magico: 2, aguantar: 1 }, defensa: true, grupo: ARDE }, 2504: { sirve: { magico: 4 }, defensa: true }, 3065: { sirve: { magico: 3 }, defensa: true },
   4401: { sirve: { magico: 3.5 }, defensa: true }, 8020: { sirve: { magico: 2 }, defensa: true }, 6665: { sirve: { aguantar: 2, fisico: 1, magico: 1 }, defensa: true }, 3084: { sirve: { aguantar: 1 } }, 3083: { sirve: {} },
-  3157: { sirve: { fisico: 2.5, explosion: 2 }, defensa: true }, 3102: { sirve: { magico: 3, cc: 1 }, defensa: true, grupo: VELO }, 3165: { sirve: { curas: 4 } },
+  3157: { sirve: { fisico: 2.5, explosion: 2 }, defensa: true }, 3102: { sirve: { magico: 3, cc: 1 }, defensa: true, grupo: VELO }, 3165: { sirve: { curas: 4 }, corta: true },
   6653: { sirve: { tanques: 3 } }, 3135: { sirve: { tanques: 2 }, grupo: MAGIA }, 3137: { sirve: { tanques: 1.5 }, grupo: MAGIA }, 8010: { sirve: { tanques: 1.5 }, grupo: MAGIA },
   3003: { sirve: {}, grupo: MANA }, 3004: { sirve: {}, grupo: MANA },
 };
+/** Con los de un mismo grupo solo cabe uno, y cortar curas dos veces no suma */
+export const gruposDe = (id: number): string[] => [EFECTOS[id]?.grupo, EFECTOS[id]?.corta ? 'cortar curas' : undefined].filter((g): g is string => !!g);
 /** Lo que suele llevar cada tipo de campeón, con lo que vale de partida antes de mirar la partida */
 const FONDO: Record<Clase, [number, number][]> = {
   critico: [[3031, 5], [3036, 4], [3072, 3.5], [3033, 2.5], [3046, 2.5], [3094, 2.5], [6673, 2], [3026, 2], [3085, 1.5], [3139, 1], [3156, 1], [3153, 1]],
@@ -38,8 +40,11 @@ const FONDO: Record<Clase, [number, number][]> = {
   magoLuchador: [[4633, 4], [3157, 3], [3116, 3], [6653, 3], [3089, 3], [4629, 2.5], [3135, 2], [3102, 1.5], [3065, 1], [3165, .5]],
 };
 const BOTAS: Record<Clase, number> = { critico: 3006, impacto: 3006, letal: 3158, luchador: 0, tanque: 0, mago: 3020, magoLuchador: 3020 }; // 0: según el rival
-/** Base de cada campeón de top y ADC: tipo, primeros objetos y botas. La he puesto a mano; tus partidas la van corrigiendo */
-export const BASES: Record<number, [Clase, number[], number?]> = {
+/** Base de cada campeón: tipo, primeros objetos, botas (0: según el rival) y otros que le van mejor de lo normal.
+ *  Puesta a mano; tus partidas la van corrigiendo. Los seis primeros están contrastados con las estadísticas de Esmeralda+ del 16.24 */
+export const BASES: Record<number, [Clase, number[], number?, [number, number][]?]> = {
+  39: ['luchador', [3153, 3181], 0, [[3091, 4], [6333, 3.5], [3026, 3], [2517, 2]]], 164: ['luchador', [3078, 3074], 0, [[6333, 4], [3026, 2.5]]], 777: ['critico', [3153, 6673, 3031], 3006, [[6333, 3.5]]],
+  10: ['mago', [3115, 2510, 3089], 3009], 36: ['tanque', [3083, 3084, 3748], 3009, [[3065, 3.5]]], 82: ['magoLuchador', [3116, 4633, 6653], 0],
   // ADC
   222: ['critico', [3032, 3085, 3031]], 202: ['critico', [6676, 3031, 3094], 3009], 145: ['impacto', [6672, 3124, 3115]], 81: ['letal', [3078, 3004, 6694], 3158], 51: ['critico', [3032, 3031, 3094]],
   22: ['critico', [3032, 3085, 3031]], 236: ['critico', [3508, 6675, 3031], 3158], 21: ['critico', [6676, 3031], 3009], 119: ['critico', [3072, 6676, 3031]], 18: ['critico', [3032, 3094, 3031]],
@@ -47,15 +52,15 @@ export const BASES: Record<number, [Clase, number[], number?]> = {
   15: ['critico', [3508, 6675, 3031]], 360: ['critico', [6676, 3031, 3072]], 498: ['critico', [3508, 6675, 3031]], 523: ['critico', [3032, 3031, 3085]], 895: ['critico', [3508, 3031, 3046]],
   901: ['critico', [3508, 3094, 3031], 3158], 804: ['critico', [3032, 3085, 3031]], 221: ['critico', [3032, 3085, 3031]], 42: ['critico', [3078, 3031, 3094], 3158], 166: ['critico', [6676, 3031]], 235: ['critico', [6676, 3094, 3031], 3009],
   // top
-  266: ['luchador', [6610, 3071]], 164: ['luchador', [3078, 3074]], 24: ['luchador', [3078, 6610]], 58: ['luchador', [6692, 3071]], 86: ['luchador', [6631, 3071]], 122: ['luchador', [6631, 3742]],
-  875: ['luchador', [6631, 3053]], 114: ['luchador', [3074, 3078]], 92: ['luchador', [6692, 3071], 3158], 39: ['luchador', [3153, 6610]], 150: ['luchador', [3078, 3071]], 80: ['luchador', [6692, 3071]],
+  266: ['luchador', [6610, 3071]], 24: ['luchador', [3078, 6610]], 58: ['luchador', [6692, 3071]], 86: ['luchador', [6631, 3071]], 122: ['luchador', [6631, 3742]],
+  875: ['luchador', [6631, 3053]], 114: ['luchador', [3074, 3078]], 92: ['luchador', [6692, 3071], 3158], 150: ['luchador', [3078, 3071]], 80: ['luchador', [6692, 3071]],
   83: ['luchador', [3078, 3161]], 420: ['luchador', [3071, 6610]], 6: ['luchador', [3071, 3748]], 48: ['luchador', [3078, 3153]], 2: ['luchador', [6631, 3071]], 62: ['luchador', [3078, 3071]],
   240: ['luchador', [3748, 3071]], 799: ['luchador', [6692, 3161]], 904: ['luchador', [3078, 6610]], 75: ['luchador', [3078, 6665]], 106: ['luchador', [3078, 6665]],
-  157: ['critico', [3153, 3031]], 777: ['critico', [3153, 3031]], 23: ['critico', [3074, 3031, 3046]], 41: ['critico', [3078, 6676, 3031], 3158], 133: ['critico', [6676, 3031]], 126: ['letal', [3004, 6692], 3158],
+  157: ['critico', [3153, 3031]], 23: ['critico', [3074, 3031, 3046]], 41: ['critico', [3078, 6676, 3031], 3158], 133: ['critico', [6676, 3031]], 126: ['letal', [3004, 6692], 3158],
   516: ['tanque', [3068, 6665]], 897: ['tanque', [6662, 6665]], 54: ['tanque', [3068]], 14: ['tanque', [3068, 3084]], 98: ['tanque', [3748, 6665]], 78: ['tanque', [3068, 6665]],
-  31: ['tanque', [3084, 6665]], 223: ['tanque', [3084, 6665]], 36: ['tanque', [3084, 3083]],
-  82: ['magoLuchador', [3116, 4633]], 27: ['magoLuchador', [3116, 6653]], 887: ['magoLuchador', [3115, 4633]], 68: ['magoLuchador', [6653, 3157]], 50: ['magoLuchador', [3116, 6653]], 517: ['magoLuchador', [4633, 3157]],
-  85: ['mago', [3157, 4645]], 17: ['mago', [3115, 6653]], 8: ['mago', [3152, 4645]], 10: ['mago', [3115, 3089], 3006], 13: ['mago', [6657, 3003]], 84: ['mago', [3152, 3157]],
+  31: ['tanque', [3084, 6665]], 223: ['tanque', [3084, 6665]],
+  27: ['magoLuchador', [3116, 6653]], 887: ['magoLuchador', [3115, 4633]], 68: ['magoLuchador', [6653, 3157]], 50: ['magoLuchador', [3116, 6653]], 517: ['magoLuchador', [4633, 3157]],
+  85: ['mago', [3157, 4645]], 17: ['mago', [3115, 6653]], 8: ['mago', [3152, 4645]], 13: ['mago', [6657, 3003]], 84: ['mago', [3152, 3157]],
 };
 // lo que la ficha del cliente no dice. 2 es mucho, 1 es algo
 const CURAN: Record<number, number> = { 266: 2, 16: 2, 8: 2, 517: 2, 50: 2, 36: 2, 350: 2, 37: 1, 267: 1, 19: 2, 233: 2, 9: 1, 420: 1, 114: 1, 2: 1, 360: 1, 106: 1, 154: 1, 122: 1, 141: 1, 200: 1, 234: 1, 39: 1, 887: 1, 235: 1, 895: 1, 23: 1, 77: 1, 11: 1, 58: 1, 44: 1, 147: 1, 902: 1, 75: 1 };
@@ -127,13 +132,13 @@ const CAMBIO: [Necesidad, string][] = [['magico', 'Si te revienta el daño mági
 export function armar(x: Entrada): Build | null {
   const { objetos: O, mio, rol } = x, ficha = x.fichas[mio];
   if (!mio || rol === 'UTILITY' || !Object.keys(O).length || !BASES[mio] && !ficha) return null;
-  const clase = claseDe(mio, ficha), [, base, suyas] = BASES[mio] ?? [clase, clase === 'mago' ? [6655, 4645] : []];
+  const clase = claseDe(mio, ficha), [, base, suyas, extra] = BASES[mio] ?? [clase, clase === 'mago' ? [6655, 4645] : []];
   const nec = necesidades(x), v = vistos(x.partidas, mio, rol, O), fe = v.n / (v.n + 5);
   const hay = (id: number) => !!O[id]?.tienda && !(MELES_CRITICO.has(mio) && SOLO_A_DISTANCIA.has(id));
   const quien = (n: Necesidad) => nec[n].quien.slice(0, 3).map(x.nombre).join(', ');
   const aporte = (id: number) => (Object.entries(EFECTOS[id]?.sirve ?? {}) as [Necesidad, number][]).map(([n, w]) => ({ n, v: w * nec[n].cuanto })).sort((a, b) => b.v - a.v);
 
-  const fondo = new Map(FONDO[clase]);
+  const fondo = new Map([...FONDO[clase], ...extra ?? []]);
   const candidatos = [...new Set([...base, ...fondo.keys(), ...v.ids])].filter(hay).map(id => {
     const i = base.indexOf(id), f = v.parte(id), a = aporte(id);
     let puntos = i >= 0 ? 8.5 - i * .5 - (f < .1 ? 4 * fe : 0) : fondo.get(id) ?? 0;
@@ -152,11 +157,11 @@ export function armar(x: Entrada): Build | null {
   const elegidos: typeof candidatos = [], grupos = new Set<string>();
   let defensas = 0;
   for (const c of candidatos) {
-    const e = EFECTOS[c.id];
+    const defiende = EFECTOS[c.id]?.defensa && !base.includes(c.id);
     if (elegidos.length === huecos) break;
-    if (e?.grupo && grupos.has(e.grupo) || e?.defensa && defensas >= topeDefensa) continue;
-    if (e?.grupo) grupos.add(e.grupo);
-    if (e?.defensa) defensas++;
+    if (gruposDe(c.id).some(g => grupos.has(g)) || defiende && defensas >= topeDefensa) continue;
+    for (const g of gruposDe(c.id)) grupos.add(g);
+    if (defiende) defensas++;
     elegidos.push(c);
   }
   // primero su base y en su orden, luego lo que pide la partida
@@ -167,13 +172,13 @@ export function armar(x: Entrada): Build | null {
   // botas
   const acero = nec.fisico.cuanto + nec.ataques.cuanto, mercurio = nec.magico.cuanto + nec.cc.cuanto;
   const fijas = suyas ?? BOTAS[clase], defensivas = acero >= mercurio ? 3047 : 3111;
-  const bota = !fijas || !fragil && Math.max(acero, mercurio) > 1.3 ? defensivas : fijas;
+  const bota = !fijas || !fragil && Math.max(acero, mercurio) > 1.6 ? defensivas : fijas;
   const porque = bota === 3047 ? MOTIVO[nec.ataques.cuanto > nec.fisico.cuanto ? 'ataques' : 'fisico'](quien(nec.ataques.cuanto > nec.fisico.cuanto ? 'ataques' : 'fisico'))
     : bota === 3111 ? MOTIVO[nec.cc.cuanto > nec.magico.cuanto ? 'cc' : 'magico'](quien(nec.cc.cuanto > nec.magico.cuanto ? 'cc' : 'magico')) : 'Las suyas de siempre';
 
   // salida: con daño mágico anillo; en top contra uno a distancia, escudo
   const magico = clase === 'mago' || clase === 'magoLuchador', lejos = rol === 'TOP' && (A_DISTANCIA.has(x.rival) || x.fichas[x.rival]?.roles[0] === 'marksman');
-  const salida = rol === 'JUNGLE' ? [] : [lejos ? pieza2(SALIDA.escudo, `${x.nombre(x.rival)} te pega de lejos`) : pieza2(magico ? SALIDA.anillo : SALIDA.espada, 'La normal de línea'), pieza2(SALIDA.pocion, '')];
+  const salida = rol === 'JUNGLE' ? [] : [lejos ? pieza2(SALIDA.escudo, `${x.nombre(x.rival)} te pega de lejos`) : clase === 'tanque' ? pieza2(SALIDA.escudo, 'La normal de los tanques') : pieza2(magico ? SALIDA.anillo : SALIDA.espada, 'La normal de línea'), pieza2(SALIDA.pocion, '')];
   function pieza2(id: number, m: string) { return O[id] ? pieza(id, m) : null; }
 
   // core: su base y lo que casi siempre lleva la gente en tus partidas. Mínimo dos objetos y máximo tres
@@ -183,11 +188,13 @@ export function armar(x: Entrada): Build | null {
 
   const cortan = [3033, 6609, 3075, 3165];
   // cada alternativa ocupa el hueco del que es incompatible con ella o, si no choca con nada, el que menos alternativas tenga
-  const usados = new Set(elegidos.map(c => c.id)), gruposCore = new Set(esCore.map(c => EFECTOS[c.id]?.grupo).filter(Boolean));
-  const cabe = (id: number) => !usados.has(id) && !gruposCore.has(EFECTOS[id]?.grupo);
+  const usados = new Set(elegidos.map(c => c.id)), gruposCore = new Set(esCore.flatMap(c => gruposDe(c.id)));
+  const cabe = (id: number) => !usados.has(id) && !gruposDe(id).some(g => gruposCore.has(g));
+  const chocan = (id: number) => huecosVar.filter(h => gruposDe(id).some(g => gruposDe(h.id).includes(g)));
+  const vital = (h: { id: number }) => Number(nec.curas.cuanto >= .5 && cortan.includes(h.id)); // si se curan mucho, eso no se quita
   const poner = (id: number, motivo: string) => {
-    const g = EFECTOS[id]?.grupo, choca = huecosVar.find(h => g && EFECTOS[h.id]?.grupo === g);
-    const vital = (h: { id: number }) => Number(nec.curas.cuanto >= .5 && cortan.includes(h.id)); // si se curan mucho, eso no se quita
+    const [choca, otro] = chocan(id);
+    if (otro) return; // habría que quitar dos
     const h = choca ?? [...huecosVar].sort((a, b) => vital(a) - vital(b) || a.otras.length - b.otras.length || a.puntos - b.puntos)[0];
     if (h) { h.otras.push(pieza(id, motivo)); usados.add(id); }
   };
@@ -199,8 +206,8 @@ export function armar(x: Entrada): Build | null {
     if (c) poner(c.id, cuando);
   }
   // que ningún hueco se quede sin alternativa
-  for (let k = huecosVar.filter(h => !h.otras.length).length; k > 0; k--) {
-    const c = candidatos.find(y => cabe(y.id) && y.puntos >= 1 && !huecosVar.some(h => EFECTOS[y.id]?.grupo && EFECTOS[h.id]?.grupo === EFECTOS[y.id].grupo));
+  for (let k = huecosVar.filter(h => !h.otras.length && !vital(h)).length; k > 0; k--) {
+    const c = candidatos.find(y => cabe(y.id) && y.puntos >= 1 && !chocan(y.id).length);
     if (c) poner(c.id, 'También vale');
   }
   const pide = (Object.keys(MOTIVO) as Necesidad[]).filter(n => nec[n].cuanto >= .45).sort((a, b) => nec[b].cuanto - nec[a].cuanto).map(n => MOTIVO[n](quien(n)));

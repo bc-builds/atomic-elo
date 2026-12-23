@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Almacen } from '../src/almacen';
-import { armar, BASES, conjuntos, EFECTOS, ordenDe, leerFicha, leerObjetos } from '../src/build';
+import { armar, BASES, conjuntos, gruposDe, ordenDe, leerFicha, leerObjetos } from '../src/build';
 import { OBJETOS } from '../src/demo-objetos';
 import { evaluar, ganarPerder, lpTotal, lunes, nombreTotal, porCampeon, progreso, rachaMala, sesiones } from '../src/analisis';
 import { fuenteDemo, vivoDemo } from '../src/demo';
@@ -143,15 +143,21 @@ test('build: si se curan mucho no propone quitar el corte de curas', () => {
   const b = build(82, 'TOP', [], { rival: 0, rivales: [266, 16, 8], fichas: { 82: ficha('kMagic', ['fighter']), 266: AD, 16: AP, 8: AP } });
   assert.deepEqual([...b.core, ...b.variables].filter(v => v.id === 3165).flatMap((v: any) => v.otras ?? []), []); assert.ok(lleva(b).includes(3165));
 });
+test('build: el core de tus seis campeones', () => {
+  const core = (id: number, f: any[]) => build(id, 'TOP', f).core.map(c => c.id), nada: any[] = [];
+  assert.deepEqual(core(39, nada), [3153, 3181]); assert.deepEqual(core(164, nada), [3078, 3074]); assert.deepEqual(core(777, nada), [3153, 6673, 3031]);
+  assert.deepEqual(core(10, nada), [3115, 2510, 3089]); assert.deepEqual(core(36, nada), [3083, 3084, 3748]); assert.deepEqual(core(82, nada), [3116, 4633, 6653]);
+  assert.equal(build(10, 'TOP', nada).botas!.id, 3009); assert.equal(build(82, 'TOP', [AD, AD, AD, AD, AD]).botas!.id, 3047); assert.equal(build(36, 'TOP', nada).salida[0].id, 1054);
+});
 test('build: vale para todos los campeones, sin repetir objetos ni grupos', () => {
   for (const id of Object.keys(BASES).map(Number)) for (const rol of ['TOP', 'BOTTOM']) for (const f of [[], [AP, TANQUE, AD, TIRADOR, AP], [TANQUE, TANQUE, TANQUE, TANQUE, TANQUE]]) {
-    const b = build(id, rol, f), l = lleva(b), g = l.map((x: number) => EFECTOS[x]?.grupo).filter(Boolean);
+    const b = build(id, rol, f), l = lleva(b), g = l.flatMap(gruposDe);
     assert.equal(l.length, rol === 'TOP' ? 5 : 6, `${id} ${rol}`); assert.equal(new Set(l).size, l.length); assert.equal(new Set(g).size, g.length, `${id}: ${l}`);
     assert.ok(b.botas && b.salida.length === 2);
     assert.ok(b.core.length >= 2 && b.core.length <= 3); if (rol === (ADCS.has(id) ? 'BOTTOM' : 'TOP')) assert.ok(b.variables.every(v => v.otras.length), `${id} ${rol} sin alternativa`);
     // al cambiar un hueco por cualquiera de sus alternativas, la build sigue siendo legal
     const todas = [...l, ...b.variables.flatMap(v => v.otras.map(o => o.id))]; assert.equal(new Set(todas).size, todas.length);
-    for (const v of b.variables) for (const o of v.otras) { const h = l.map((y: number) => y === v.id ? o.id : y).map((y: number) => EFECTOS[y]?.grupo).filter(Boolean); assert.equal(new Set(h).size, h.length, `${id}: ${o.nombre}`); }
+    for (const v of b.variables) for (const o of v.otras) { const h = l.map((y: number) => y === v.id ? o.id : y).flatMap(gruposDe); assert.equal(new Set(h).size, h.length, `${id}: ${o.nombre}`); }
     const or = ordenDe(b); assert.equal(or[2].id, b.core[0].id); assert.equal(or[3].id, b.botas!.id); assert.equal(or.at(-1)!.id, b.variables.at(-1)!.id);
   }
 });
