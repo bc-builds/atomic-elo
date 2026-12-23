@@ -7,6 +7,7 @@ import type { Build, Compra, Objeto, PiezaBuild } from './tipos';
 type Objetos = Record<number, Objeto>;
 export interface Llevo { itemID: number; count?: number; slot?: number }
 const BOTAS = 1001, REGALADAS = 2422, CALZADO = 8304, HUECOS = 6;
+export const calzadoMagico = (pagina: any): boolean => !!pagina?.selectedPerkIds?.includes(CALZADO);
 /** Con Calzado mágico te regalan las botas, y hasta entonces el juego no deja comprar ninguna */
 export const botasGratis = (j: any): boolean => !!j?.activePlayer?.fullRunes?.generalRunes?.some((r: any) => r.id === CALZADO);
 /** Estos cambian solos al cargarse, y el juego no los enlaza como mejora */

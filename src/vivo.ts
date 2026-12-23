@@ -1,3 +1,4 @@
+import { ContadorCs } from './cs';
 import { aRol, repartir } from './roles';
 import type { Ajustes, Draft, MiRol, Pista, Rol, Vivo } from './tipos';
 
@@ -33,7 +34,12 @@ export function objetivos(j: any): Vivo['objetivos'] {
 const CON_TIEMPOS = ['CLASSIC', 'PRACTICETOOL'];
 const enGrieta = (g: any) => g.mapNumber ? g.mapNumber === 11 : CON_TIEMPOS.includes(g.gameMode);
 
+/** Los que deberías llevar a estas alturas: tu meta del 10 y luego la de toda la partida. Hasta el minuto 1 no hay oleada en línea */
+export const csEsperados = (t: number, m: { csMin: number; cs10: number }) => t < 600 ? m.cs10 * Math.max(0, t - 60) / 540
+  : m.csMin * t / 60 + (m.cs10 - m.csMin * 10) * Math.max(0, 1200 - t) / 600;
+
 export class Seguidor {
+  readonly contador = new ContadorCs();
   private vision = -1;
   private desde = 0;
   private antes = 0;
@@ -44,11 +50,12 @@ export class Seguidor {
     if (t < this.antes) this.vision = -1; // partida nueva
     this.antes = t;
     if (yo.scores.wardScore !== this.vision) { this.vision = yo.scores.wardScore; this.desde = t; }
-    const min = t / 60, cs = yo.scores.creepScore, oro = Math.floor(j.activePlayer.currentGold ?? 0);
-    const metaCs = aj.metas[yo.position === 'TOP' || yo.position === 'BOTTOM' ? yo.position as MiRol : habitual].csMin;
+    const min = t / 60, s = yo.scores, oro = Math.floor(j.activePlayer.currentGold ?? 0);
+    const cs = this.contador.leer({ t, cs: s.creepScore, oro: j.activePlayer.currentGold ?? 0, ruido: [s.kills, s.assists, j.events?.Events?.length, (yo.items ?? []).map((i: any) => `${i.itemID}x${i.count}`).sort()].join() });
+    const metas = aj.metas[yo.position === 'TOP' || yo.position === 'BOTTOM' ? yo.position as MiRol : habitual], metaCs = metas.csMin;
     const parada = t - this.desde;
     return {
-      tiempo: t, cs, csMin: min >= 1 ? cs / min : 0, metaCs, difCs: Math.round(cs - metaCs * min),
+      tiempo: t, cs, csMin: min >= 1 ? cs / min : 0, metaCs, difCs: Math.round(cs - csEsperados(t, metas)),
       oro, oroAlto: oro >= aj.avisoOro, vision: Math.round(this.vision),
       visionParada: t > 300 && parada >= 180 ? Math.floor(parada / 60) : null, objetivos: CON_TIEMPOS.includes(j.gameData.gameMode) ? objetivos(j) : [],
     };

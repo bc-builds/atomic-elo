@@ -1,7 +1,7 @@
 import { Almacen } from './almacen';
 import { leerRango, rachaMala } from './analisis';
 import { armar, conjuntos, leerFicha, leerObjetos } from './build';
-import { botasGratis, comprar } from './compra';
+import { botasGratis, calzadoMagico, comprar } from './compra';
 import { planDeLinea } from './linea';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
@@ -138,7 +138,7 @@ export class Entrenador {
     const j = await this.o.vivo().catch(() => null);
     if (!j?.gameData) {
       // un fallo suelto no la da por acabada
-      if (this.enVivo && ++this.fallosVivo >= 3) { this.enVivo = false; this.dePartida = null; this.o.overlay(null); this.o.compras(null); }
+      if (this.enVivo && ++this.fallosVivo >= 3) { const d = this.seguidor.contador.desvios; if (d.length) apuntar(`cs: desvío en cada decena ${d.join(' ')}`); this.enVivo = false; this.dePartida = null; this.o.overlay(null); this.o.compras(null); }
       return this.enVivo ? 1000 : 2000;
     }
     this.enVivo = true; this.fallosVivo = 0;
@@ -164,7 +164,7 @@ export class Entrenador {
       const p = pistaDe(j, this.d.campeones);
       if (p) { this.d.pistas[this.partidaActual] = p; this.o.almacen.guardar(); }
     }
-    return 1000;
+    return this.d.ajustes.overlay ? 500 : 1000; // más seguido, para no juntar varios minions en una lectura
   }
 
   private async conectar() {
@@ -276,14 +276,15 @@ export class Entrenador {
   private async meterEnTienda() {
     const b = this.build, f = this.fuente;
     if (!this.d.ajustes.tienda || !b || !f || !this.invocador) return;
-    const { pide, ...lo } = b, clave = JSON.stringify(lo);
+    const sinBotas = calzadoMagico(await f.get('/lol-perks/v1/currentpage').catch(() => null));
+    const { pide, ...lo } = b, clave = JSON.stringify(lo) + sinBotas;
     if (clave === this.metida) return;
     this.metida = clave;
     const n = (c: number) => this.d.campeones[c]?.nombre ?? '';
     try {
       const ruta = `/lol-item-sets/v1/item-sets/${this.invocador}/sets`;
-      await f.put(ruta, conjuntos(await f.get(ruta), b, `Atomic Elo: ${n(b.mio)}${b.rival ? ` contra ${n(b.rival)}` : ''}`));
-      this.enTienda = 'Metida en la tienda del juego.';
+      await f.put(ruta, conjuntos(await f.get(ruta), b, `Atomic Elo: ${n(b.mio)}${b.rival ? ` contra ${n(b.rival)}` : ''}`, sinBotas));
+      this.enTienda = `Metida en la tienda del juego${sinBotas ? ', sin botas porque te las regala Calzado mágico' : ''}.`;
     } catch { this.enTienda = 'El cliente no ha dejado meterla en la tienda.'; }
     this.o.cambia();
   }

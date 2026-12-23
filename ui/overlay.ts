@@ -8,7 +8,7 @@ const uno = (n: number) => n.toLocaleString('es-ES', { minimumFractionDigits: 1,
   // al principio aún no hay oleadas y saldría siempre en rojo
   const color = v.tiempo < 120 || !v.difCs ? '' : v.difCs > 0 ? 'bien' : 'mal';
   const fila = (n: string, x: string, inv = false) => `<dt>${n}</dt><dd><span class="${inv ? 'inv' : ''}">${x}</span></dd>`;
-  capa.innerHTML = `<div class="cs"><b class="${color}">${uno(v.csMin)}</b><span>CS/min, meta ${uno(v.metaCs)}<br><span class="dif ${color}">${v.difCs > 0 ? '+' : ''}${v.difCs} CS</span></span></div>
+  capa.innerHTML = `<div class="cs"><b class="${color}">${uno(v.csMin)}</b><span>CS/min, meta ${uno(v.metaCs)}<br>${v.cs} CS${v.difCs ? `, <span class="dif ${color}">${v.difCs > 0 ? '+' : ''}${v.difCs}</span>` : ''}</span></div>
     <dl>${fila('Oro sin gastar', v.oro.toLocaleString('es-ES'), v.oroAlto)}
     ${fila('Visión', v.visionParada ? `${v.vision}, igual ${v.visionParada} min` : String(v.vision), v.visionParada != null)}
     ${v.objetivos.map(o => fila(o.nombre, o.en ? reloj(o.en) : 'en el mapa')).join('')}</dl>

@@ -249,7 +249,8 @@ export function leerFicha(j: any): Ficha {
 
 const UID = 'a70e1c00-e10a-4b1d-9a11-a70e1c0be100';
 /** Deja intactos los conjuntos del jugador y pone el nuestro, siempre el mismo, delante */
-export function conjuntos(actual: any, b: Build, titulo: string) {
+export function conjuntos(actual: any, b: Build, titulo: string, sinBotas = false) {
+  if (sinBotas) b = { ...b, botas: null, salida: b.salida.filter(p => p.id !== 1001) }; // te las regala Calzado mágico
   if (!Array.isArray(actual?.itemSets)) throw Error('El cliente no ha dado tus conjuntos de objetos.');
   const bloque = (type: string, l: PiezaBuild[]) => ({ type, hideIfSummonerSpell: '', showIfSummonerSpell: '', items: l.map(p => ({ id: String(p.id), count: 1 })) });
   const blocks = [bloque('Salida', b.salida), bloque('Core, en orden', ordenDe({ ...b, salida: [], variables: [] })), bloque('Pueden variar, en orden', b.variables),

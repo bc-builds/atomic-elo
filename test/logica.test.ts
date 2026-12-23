@@ -25,7 +25,8 @@ import { colocar, elegirHechizos, leerHechizos } from '../src/hechizos';
 import { importar, leerRunas, nombrePagina, ordenar, recomendarRunas } from '../src/runas';
 import { contar, repartir } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
-import { objetivos, pistaDe, Seguidor } from '../src/vivo';
+import { ContadorCs, minions } from '../src/cs';
+import { csEsperados, objetivos, pistaDe, Seguidor } from '../src/vivo';
 
 const f = fuenteDemo();
 const leer = async (id: number, pista?: any) => leerPartida(await f.get(`/lol-match-history/v1/games/${id}`), await f.get(`/lol-match-history/v1/game-timelines/${id}`), 'demo-puuid', pista);
@@ -245,19 +246,22 @@ test('tienda: respeta tus conjuntos, no se duplica y no escribe si el cliente no
   const b = build(222, 'BOTTOM', [AD]), uno = conjuntos({ accountId: 7, itemSets: [{ uid: 'mio' }] }, b, 'x'), dos = conjuntos(uno, b, 'y');
   assert.equal(dos.itemSets.length, 2); assert.equal(dos.itemSets[1].uid, 'mio'); assert.equal(dos.accountId, 7);
   assert.throws(() => conjuntos({}, b, 'x'));
+  const y = build(777, 'TOP', [AD]), ids = (sin: boolean) => conjuntos({ itemSets: [] }, y, 'x', sin).itemSets[0].blocks.flatMap((q: any) => q.items.map((i: any) => Number(i.id)));
+  assert.ok(ids(false).includes(y.botas!.id)); assert.ok(!ids(true).includes(y.botas!.id) && !ids(true).includes(1001)); assert.ok(ids(true).includes(y.core[0].id)); // con Calzado mágico
 });
 test('draft: pilla el campeón marcado sin bloquear, y si cambias se rehace la build', async () => {
   const s = (championId: number) => ({ localPlayerCellId: 2, myTeam: [{ cellId: 2, championId: 0, championPickIntent: 0, assignedPosition: 'bottom' }], theirTeam: [{ championId: 122 }],
     actions: [[{ type: 'ban', actorCellId: 2, championId: 51, completed: true }], [{ type: 'pick', actorCellId: 2, championId, completed: false }]] });
   assert.equal(leerDraft(s(222), new Map(), {}).mio, 222);
   let sesion = s(222);
-  const tienda: any = {};
+  const tienda: any = {}; let runas: number[] = [];
 
-  const { ent } = montar({ ...f, get: async r => r.includes('champ-select') ? sesion : f.get(r), put: async (_r, c) => { tienda.puesto = c; } });
+  const { ent } = montar({ ...f, get: async r => r.includes('champ-select') ? sesion : r.endsWith('/currentpage') ? { selectedPerkIds: runas } : f.get(r), put: async (_r, c) => { tienda.puesto = c; } });
   assert.equal(await ent.paso(), 1000); assert.equal(ent.estado().build!.mio, 222); assert.equal(tienda.puesto, undefined); // sin activarlo no toca la tienda
   await ent.accion('tienda', {}); assert.equal(tienda.puesto.itemSets[0].associatedChampions[0], 222);
   await ent.accion('elegir', { mio: 202, rival: 0, rol: 'BOTTOM' }); assert.equal(ent.estado().build!.mio, 202);
   sesion = s(145); await ent.paso(); assert.equal(ent.estado().build!.mio, 145); assert.equal(tienda.puesto.itemSets[0].associatedChampions[0], 145);
+  runas = [8304]; await ent.paso(); assert.match(ent.estado().enTienda, /sin botas/); runas = []; await ent.paso(); assert.doesNotMatch(ent.estado().enTienda, /sin botas/); // y si cambias de runas, se rehace
 });
 test('build en partida: sale aunque no hubiera draft, una sola vez, y se quita al acabar', async () => {
   let fase = 'InProgress', j: any = vivoDemo();
@@ -547,6 +551,20 @@ test('compra: con Calzado mágico las botas no cuentan hasta que te las dan', ()
     assert.equal(final.id, b.botas!.id); assert.equal(final.coste, b.botas!.precio - 300); assert.deepEqual(final, c(false, 0, ...hechos, 1001));
   }
   const y = build(777, 'TOP', [AD]); assert.notEqual(comprar(y, con(1055), 0, 600, objetos, true)!.id, y.botas!.id); assert.equal(comprar(y, con(1055), 0, 600, objetos)!.id, y.botas!.id);
+});
+test('cs: entre decena y decena cuenta por el oro', () => {
+  assert.deepEqual([1, 14, 20, 34, 54, 60, 91, 300].map(o => minions(o, 100)), [0, 1, 1, 2, 3, 3, 3, 0]); assert.equal(minions(51, 100), 1); // el de asedio
+  const c = new ContadorCs(); let t = 200, oro = 500, ruido = 'a'; const lee = (cs: number, sube = 0) => c.leer({ t: t += .5, cs, oro: oro += sube + 1.05, ruido });
+  assert.equal(lee(20), 20); assert.equal(lee(20, 14), 21); assert.equal(lee(20, 40), 23); assert.equal(lee(20), 23);
+  ruido = 'b'; assert.equal(lee(20, 300), 23); assert.equal(lee(20, -900), 23); // una baja o una compra no son minions
+  assert.equal(lee(20, 20), 24); ruido = 'c'; assert.equal(lee(20), 23); // era el oro de una asistencia, apuntada después
+  for (let i = 0; i < 9; i++) lee(20, 20); assert.equal(lee(20), 29); // nunca pasa de la decena sin que lo diga el juego
+  assert.equal(lee(30, 20), 30); assert.equal(lee(40), 40); assert.deepEqual(c.desvios, [0, -10]);
+  assert.equal(lee(43), 43); assert.equal(lee(43, 20), 43); // si el juego da el número exacto, manda
+  t = 0; assert.equal(lee(0), 0); assert.equal(lee(0, 13), 1); // partida nueva
+});
+test('cs: los que deberías llevar', () => {
+  const m = { csMin: 7, cs10: 80 }; assert.equal(csEsperados(50, m), 0); assert.equal(csEsperados(600, m), 80); assert.ok(Math.abs(csEsperados(599.99, m) - 80) < .01); assert.equal(csEsperados(1200, m), 140);
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;
