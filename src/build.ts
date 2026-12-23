@@ -4,7 +4,7 @@ import type { Build, Ficha, Objeto, Partida, PiezaBuild, Rol } from './tipos';
 // Los objetos salen del cliente: si un parche quita uno, se salta solo; si mete uno nuevo, entra cuando se vea en tus partidas.
 
 type Necesidad = 'fisico' | 'magico' | 'ataques' | 'curas' | 'escudos' | 'tanques' | 'explosion' | 'cc' | 'aguantar';
-type Clase = 'critico' | 'impacto' | 'letal' | 'luchador' | 'tanque' | 'mago' | 'magoLuchador';
+export type Clase = 'critico' | 'impacto' | 'letal' | 'luchador' | 'tanque' | 'mago' | 'magoLuchador';
 interface Efecto { sirve: Partial<Record<Necesidad, number>>; defensa?: boolean; grupo?: string; corta?: boolean }
 
 const ARMADURA = 'penetración', HIDRA = 'hidra', VIDA = 'salvavidas', HOJA = 'hoja encantada', ARDE = 'inmolar', MAGIA = 'penetración mágica', MANA = 'maná', VELO = 'velo';
@@ -73,7 +73,7 @@ export const COMPONENTES = { fisico: 3123, magico: 3916, tanque: 3076 }, SALIDA 
 
 const acotar = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const aguanta = (f?: Ficha) => !f ? 0 : f.roles[0] === 'tank' || f.aguante >= 3 ? 1 : f.roles.includes('tank') ? .6 : 0;
-const claseDe = (id: number, f?: Ficha): Clase => BASES[id]?.[0] ?? (!f ? 'luchador' : f.roles[0] === 'tank' ? 'tanque' : f.roles[0] === 'marksman' ? 'critico'
+export const claseDe = (id: number, f?: Ficha): Clase => BASES[id]?.[0] ?? (!f ? 'luchador' : f.roles[0] === 'tank' ? 'tanque' : f.roles[0] === 'marksman' ? 'critico'
   : f.dano === 'magico' ? f.roles.includes('fighter') ? 'magoLuchador' : 'mago' : f.roles[0] === 'assassin' ? 'letal' : 'luchador');
 
 export interface Entrada {

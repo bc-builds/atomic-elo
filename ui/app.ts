@@ -3,7 +3,7 @@ import { CLAVES, CONSEJOS, distancia, formato, METRICAS } from '../src/metricas'
 import { COLAS } from '../src/partida';
 import { ordenDe } from '../src/build';
 import { rivalDe } from '../src/roles';
-import type { Build, Estado, Metrica, MiRol, Partida, PiezaBuild, Rol } from '../src/tipos';
+import type { Build, Estado, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Rol } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 
 declare const window: Window & { elo: {
@@ -140,13 +140,30 @@ function panelBuild(b: Build | null, mio: number, support: boolean) {
   <p class="pie">${b.vistas ? `También mira ${plural(b.vistas, 'build', 'builds')} de ${esc(campeon(b.mio))} en tus partidas guardadas.` : `No hay partidas guardadas con ${esc(campeon(b.mio))}: va con su base de siempre.`}</p></div></div></section>`;
 }
 
+const COLUMNAS: [ParteNota['clave'][], string][] = [[['tu'], 'Tú con él'], [['linea'], 'Tu línea'], [['rival', 'ciego'], 'Rival'], [['equipo'], 'Tu equipo'], [['contra'], 'Su equipo']];
+const signo = (n: number) => n > 0 ? `+${n}` : String(n);
+function panelPicks(mio: number, r: Rol) {
+  if (!e.draft?.turno || e.draft.turno.hecho) return '';
+  const l = e.picks.slice(0, 8), m = l[0];
+  if (!m) return `<section class="panel"><h2>Qué pickear</h2>${vacio('No tengo campeones tuyos de este rol. Añádelos en Ajustes, en «Mis campeones».')}</section>`;
+  const razon = (p: ParteNota) => `<li><b>${signo(Math.round(p.puntos))}</b><span>${esc(p.texto)}</span></li>`, entre = (x: ParteNota) => Math.abs(Math.round(x.puntos)) >= 1;
+  const si = m.partes.filter(x => x.puntos > 0 && entre(x)).slice(0, 5), no = m.partes.filter(x => x.puntos < 0 && entre(x)).slice(0, 3);
+  return `<section class="panel picks"><h2>Qué pickear</h2><p>${esc(e.situacion)}</p>
+  <div class="columnas"><div><h3><span class="inv">${esc(campeon(m.campeon))}</span></h3>${si.length ? `<ul class="razones">${si.map(razon).join('')}</ul>` : ''}${no.length ? `<h3>Ojo con esto</h3><ul class="razones">${no.map(razon).join('')}</ul>` : ''}</div>
+  <div><table class="pool"><thead><tr><th>${ROLES[r]}</th>${COLUMNAS.map(c => `<th>${c[1]}</th>`).join('')}<th>Total</th></tr></thead><tbody>${l.map(p => `<tr><td>${boton('mio', p.campeon, `${cara(p.campeon)}<span>${esc(campeon(p.campeon))}</span>`, 'enlace', `aria-pressed="${mio === p.campeon}"`)}</td>${COLUMNAS.map(([k]) => {
+    const suyas = p.partes.filter(x => k.includes(x.clave));
+    return `<td data-globo="${esc(suyas.map(x => x.texto).join('. ') || 'Sin datos o ni suma ni resta')}">${suyas.length ? signo(Math.round(suyas.reduce((s, x) => s + x.puntos, 0))) : '–'}</td>`;
+  }).join('')}<td><b>${signo(p.puntos)}</b></td></tr>`).join('')}</tbody></table>
+  <p class="pie">Son puntos para comparar entre ellos, no un porcentaje de victoria. Pasa el ratón por un número y te dice por qué. Púlsalo para ver su build.</p></div></div></section>`;
+}
+
 function draft() {
   const d = e.draft, r = d?.rol === 'TOP' || d?.rol === 'BOTTOM' ? d.rol : rolActual();
   const del = e.partidas.filter(p => p.rol === r), pool = porCampeon(del).slice(0, 12);
   const nombres = Object.entries(e.campeones).map(([k, c]) => [k, c.nombre] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
   const mio = dMio || d?.mio || 0, rival = rivalDe(d, d?.rol ?? r, dRival);
   const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
-  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
+  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${panelPicks(mio, d?.rol ?? r)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
   <div class="dos"><section class="panel"><h2>Tus campeones de ${ROLES[r]}</h2>${pool.length ? `<table class="pool"><thead><tr><th>Campeón</th><th>Ganadas</th><th>Partidas</th><th>${rival ? 'Contra ' + esc(campeon(rival)) : ''}</th></tr></thead><tbody>${pool.map(c => {
     const x = contra.filter(p => p.campeon === c.campeon), no = d?.fuera.includes(c.campeon);
     return `<tr class="${no ? 'fuera' : ''}"><td>${boton('mio', c.campeon, `${cara(c.campeon)}<span>${esc(campeon(c.campeon))}</span>`, 'enlace', `aria-pressed="${mio === c.campeon}"`)}${no ? ' <span>fuera</span>' : ''}</td><td>${pct(c.wr)}</td><td>${c.n}</td><td>${rival ? x.length ? `${x.filter(p => p.gana).length} de ${x.length}` : 'nunca' : ''}</td></tr>`;
@@ -182,7 +199,10 @@ function ajustes() {
   return titulo('Ajustes') + `<div class="dos"><section class="panel"><div class="cab"><h2>Metas de ${ROLES[r]}</h2><div class="grupo">${(['TOP', 'BOTTOM'] as MiRol[]).map(x => boton('rol', x, ROLES[x], 'accion', `aria-pressed="${x === r}"`)).join('')}</div></div>
     <p>Vienen puestas a ojo para Platino y Esmeralda, no son medias oficiales. Lo suyo es ajustarlas a lo que haces cuando ganas.</p>
     <form data-form="metas" data-rol="${r}">${CLAVES.map(m => `<label class="lado"><span>${METRICAS[m].nombre} ${METRICAS[m].menos ? '(máximo)' : '(mínimo)'}</span><input name="${m}" type="number" step="any" required value="${a.metas[r][m]}"></label>`).join('')}
-    <div class="grupo"><button class="accion lleno">Guardar metas</button>${boton('usarMias', r, 'Usar mis medias al ganar')}</div></form></section>
+    <div class="grupo"><button class="accion lleno">Guardar metas</button>${boton('usarMias', r, 'Usar mis medias al ganar')}</div></form>
+    <h3>Mis campeones de ${ROLES[r]}</h3><p>De aquí salen las recomendaciones del draft, además de los que más juegas. Pulsa uno para quitarlo.</p>
+    ${a.pool[r].length ? `<div class="chapas">${a.pool[r].map(c => boton('poolFuera', c, esc(campeon(c)), 'accion', `aria-label="Quitar ${esc(campeon(c))}"`)).join('')}</div>` : ''}
+    <label>Añadir campeón<select data-c="pool">${opciones([['0', 'Elige'], ...Object.entries(e.campeones).filter(([k]) => !a.pool[r].includes(Number(k))).map(([k, c]) => [k, c.nombre] as [string, string]).sort((x, y) => x[1].localeCompare(y[1]))], '0')}</select></label></section>
   <section class="panel"><h2>App</h2><form data-form="ajustes">
     <label class="marca"><input type="checkbox" name="overlay" ${a.overlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
     <label class="marca"><input type="checkbox" name="compras" ${a.compras ? 'checked' : ''}><span>Mostrar el overlay de objetos</span></label>
@@ -239,6 +259,7 @@ document.addEventListener('click', async ev => {
     case 'ir': vista = v as Vista; abierta = null; pintar(); scrollTo(0, 0); break;
     case 'rol': rol = v as MiRol; pintar(); elegir(); break;
     case 'tienda': await hacer('tienda'); break;
+    case 'poolFuera': await hacer('pool', { rol: rolActual(), id: v }); break;
     case 'verMetrica': metrica = v as Metrica; pintar(); break;
     case 'cola': cola = v; pintar(); break;
     case 'abrir': abierta = Number(v); pintar(); scrollTo(0, 0); break;
@@ -278,6 +299,7 @@ document.addEventListener('change', async ev => {
     case 'metrica': metrica = t.value as Metrica; pintar(); break;
     case 'dMio': dMio = Number(t.value); pintar(); elegir(); break;
     case 'dRival': dRival = Number(t.value); pintar(); elegir(); break;
+    case 'pool': await hacer('pool', { rol: rolActual(), id: t.value, dentro: true }); break;
     case 'corregir': await hacer('rol', { id: t.dataset.id, rol: t.value }); await traer(true);
   }
 });

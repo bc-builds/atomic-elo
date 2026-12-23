@@ -11,10 +11,11 @@ import { OBJETOS } from '../src/demo-objetos';
 import { comprar, pendientes } from '../src/compra';
 import { evaluar, ganarPerder, lpTotal, lunes, nombreTotal, porCampeon, progreso, rachaMala, sesiones } from '../src/analisis';
 import { fuenteDemo, vivoDemo } from '../src/demo';
-import { Entrenador, leerDraft } from '../src/entrenador';
+import { Entrenador, leerDraft, leerTurno } from '../src/entrenador';
 import { buscarCliente } from '../src/lcu';
 import { formato, METAS } from '../src/metricas';
 import { leerPartida } from '../src/partida';
+import { duelo, recomendar, situacion, type Mesa } from '../src/picks';
 import { contar, repartir } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
 import { objetivos, pistaDe, Seguidor } from '../src/vivo';
@@ -230,6 +231,48 @@ test('build en partida: sale aunque no hubiera draft, una sola vez, y se quita a
   await ent.accion('elegir', { mio: 0, rival: 0, rol: 'TOP' });
   j = { ...j, allPlayers: [j.allPlayers[0]] }; await ent.pasoVivo(); await ent.paso(); assert.deepEqual([ent.estado().build!.mio, ent.estado().build!.rival], [266, 122]);
   fase = 'Lobby'; await ent.paso(); assert.equal(ent.estado().build, null);
+});
+const POOL = [39, 164, 777, 10, 36, 82];
+const FI: any = { 39: AD, 164: AD, 777: AD, 10: ficha('kMixed', ['marksman']), 36: ficha('kPhysical', ['tank'], 3), 82: ficha('kMagic', ['fighter'], 2), 1: AD, 2: TIRADOR, 3: AD, 4: AP, 5: TANQUE, 6: TANQUE, 7: AP, 8: TIRADOR, 9: AP, 54: TANQUE, 74: AP, 238: ficha('kPhysical', ['assassin']) };
+const mesa = (x: any = {}, extra: Partial<Mesa> = {}): Mesa => ({ draft: { rol: 'TOP', mio: 0, rivales: [], aliados: [], fuera: [], turno: { antes: 0, despues: 5, hecho: false }, ...x }, rol: 'TOP', rival: 0, aMano: false, pool: POOL, partidas: [], puuid: 'a', fichas: FI, nombre: String, ...extra });
+const riv = (campeon: number, seguro = 100, rol: any = 'TOP') => ({ campeon, rol, seguro, real: false });
+const de = (l: any[], c: number, k: string) => l.find(x => x.campeon === c).partes.filter((y: any) => y.clave === k).reduce((s: number, y: any) => s + y.puntos, 0);
+test('picks: a ciegas prima lo seguro, y viendo al rival manda el matchup', () => {
+  const ciego = recomendar(mesa()); assert.equal(ciego[0].campeon, 36); assert.equal(ciego.at(-1)!.campeon, 777);
+  const heimer = recomendar(mesa({ rivales: [riv(74)] }, { rival: 74 })); assert.ok(de(heimer, 82, 'rival') < -7 && de(heimer, 82, 'ciego') === 0);
+  // si solo es probable que sea tu rival, pesa a medias y sigue contando el riesgo
+  const duda = recomendar(mesa({ rivales: [riv(74, 50)] }, { rival: 74 })); assert.ok(de(duda, 82, 'rival') > de(heimer, 82, 'rival')); assert.ok(de(duda, 777, 'ciego') < 0);
+  assert.equal(duelo(39, 777), 55); assert.equal(duelo(1, 2), null);
+});
+test('picks: mira el daño y el aguante que faltan, y a su equipo', () => {
+  const fisicos = recomendar(mesa({ aliados: [1, 2, 3] })); assert.ok(de(fisicos, 82, 'equipo') > de(fisicos, 39, 'equipo') + 5); assert.ok(de(fisicos, 36, 'equipo') > de(fisicos, 39, 'equipo'));
+  const magicos = recomendar(mesa({ aliados: [4, 7, 9] })); assert.ok(de(magicos, 39, 'equipo') > de(magicos, 82, 'equipo'));
+  const lejos = recomendar(mesa({ rivales: [riv(7, 90, 'MIDDLE'), riv(8, 90, 'BOTTOM'), riv(9, 90, 'UTILITY'), riv(4, 90, 'JUNGLE')] })); assert.ok(de(lejos, 82, 'contra') < 0 && de(lejos, 39, 'contra') > 0);
+});
+test('picks: tus partidas cuentan, y lo baneado o cogido no sale', () => {
+  const m = (gana: boolean, oro15: number) => Array.from({ length: 12 }, () => p({ campeon: 164, gana, metricas: { ...p({}).metricas, oro15 } }));
+  const bien = recomendar(mesa({}, { partidas: m(true, 600) })), mal = recomendar(mesa({}, { partidas: m(false, -600) }));
+  assert.equal(bien[0].campeon, 164); assert.ok(de(bien, 164, 'linea') > 0 && de(mal, 164, 'linea') < 0 && de(mal, 164, 'tu') < 0);
+  assert.ok(!recomendar(mesa({ fuera: [36, 82] })).some(x => [36, 82].includes(x.campeon)));
+  assert.ok(recomendar(mesa({ mio: 54 })).some(x => x.campeon === 54)); // lo que marcas se valora aunque no sea de tu pool
+  const vs = [[1, 'TOP', false, []], [39, 'TOP', true, []]] as any; assert.ok(de(recomendar(mesa({ rivales: [riv(1)] }, { rival: 1, partidas: Array.from({ length: 6 }, () => p({ builds: vs })) })), 39, 'rival') > 0);
+});
+test('turno: cuántos rivales eligen antes y después', () => {
+  const a = (actorCellId: number, completed = false) => ({ type: 'pick', actorCellId, completed }), s = (actions: any[]) => ({ localPlayerCellId: 1, myTeam: [0, 1, 2, 3, 4].map(cellId => ({ cellId })), theirTeam: [], actions });
+  const orden = [[{ ...a(5), type: 'ban' }], [a(5, true)], [a(0), a(1)], [a(6), a(7)], [a(2), a(3)], [a(8), a(9)], [a(4)]];
+  assert.deepEqual(leerTurno(s(orden)), { antes: 0, despues: 4, hecho: false });
+  assert.deepEqual(leerTurno({ ...s(orden), localPlayerCellId: 4 }), { antes: 4, despues: 0, hecho: false });
+  assert.deepEqual(leerTurno({}), { antes: 0, despues: 5, hecho: false });
+  assert.match(situacion(mesa()), /a ciegas: 5/); assert.match(situacion(mesa({ rivales: [riv(74)] }, { rival: 74 })), /counterpickear: tu/); assert.match(situacion(mesa({ turno: { antes: 2, despues: 0, hecho: false } })), /espera/);
+});
+test('picks en el draft: salen sin marcar nada y se van al bloquear; el pool se edita', async () => {
+  let hecho = false;
+  const { ent, almacen } = montar({ ...f, get: async r => { const x = await f.get(r); return r.includes('champ-select') && hecho ? { ...x, actions: [[{ type: 'pick', actorCellId: 0, championId: 266, completed: true }]] } : x; } });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); assert.ok(ent.estado().picks.length >= 5); assert.ok(ent.estado().situacion);
+  assert.ok(!ent.estado().picks.some(x => x.campeon === 164)); // baneada
+  await ent.accion('pool', { rol: 'TOP', id: '36' }); assert.ok(!almacen.datos.ajustes.pool.TOP.includes(36)); assert.ok(!ent.estado().picks.some(x => x.campeon === 36));
+  await ent.accion('pool', { rol: 'TOP', id: '36', dentro: true }); assert.ok(ent.estado().picks.some(x => x.campeon === 36)); await assert.rejects(ent.accion('pool', { rol: 'TOP', id: 'x' }));
+  hecho = true; await ent.paso(); assert.deepEqual(ent.estado().picks, []); assert.equal(ent.estado().build!.mio, 266);
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;

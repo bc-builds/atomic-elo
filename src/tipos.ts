@@ -33,6 +33,8 @@ export interface Ajustes {
   /** en tanto por ciento: de normal y mientras se mantiene Tab */
   opacidad: number;
   opacidadTab: number;
+  /** tus campeones, para recomendarte pick */
+  pool: Record<MiRol, number[]>;
   avisoOro: number;
   derrotas: number;
 }
@@ -51,7 +53,11 @@ export interface Datos {
 }
 /** «seguro» va de 0 a 100; «real» es que lo ha dicho el cliente, no la predicción */
 export interface RivalDraft { campeon: number; rol: Rol; seguro: number; real: boolean }
-export interface Draft { rol: Rol | null; mio: number; rivales: RivalDraft[]; aliados: number[]; fuera: number[] }
+export interface Draft { rol: Rol | null; mio: number; rivales: RivalDraft[]; aliados: number[]; fuera: number[]; turno: Turno | null }
+/** Rivales que aún eligen antes y después de ti, y si ya has bloqueado */
+export interface Turno { antes: number; despues: number; hecho: boolean }
+export interface ParteNota { clave: 'tu' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
+export interface Pick { campeon: number; puntos: number; partes: ParteNota[] }
 /** Lo que el cliente dice de un campeón. «aguante» y «cc» van de 0 a 3 */
 export interface Ficha { dano: 'fisico' | 'magico' | 'mixto'; roles: string[]; aguante: number; cc: number }
 export interface Objeto { nombre: string; precio: number; tienda: boolean; final: boolean; icono: string; /** componentes */ de: number[] }
@@ -70,7 +76,7 @@ export interface Build {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; enTienda: string; moviendo?: boolean; version?: string; novedad?: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; enTienda: string; moviendo?: boolean; version?: string; novedad?: string;
 }
 export interface Vivo {
   tiempo: number; cs: number; csMin: number; metaCs: number; difCs: number;

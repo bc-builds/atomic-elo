@@ -46,6 +46,14 @@ section, .dos { margin: 0 0 28px; }
 .enlace[aria-pressed=true] { background: var(--b); color: var(--n); }
 .equipo td:nth-child(2), .equipo th:nth-child(2) { text-align: left; }
 .equipo + .pie { margin-bottom: 18px; }
+.picks .columnas { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 0 28px; }
+.picks h3 { margin-top: 0; }
+.picks h3 .inv { font-size: 24px; line-height: 1.5; }
+.razones { list-style: none; margin: 8px 0 16px; padding: 0; font-size: 13px; }
+.razones li { display: grid; grid-template-columns: 34px 1fr; padding: 7px 0; border-bottom: 1px solid var(--b); }
+.picks td, .picks th { padding-inline: 8px; }
+.chapas { display: flex; flex-wrap: wrap; margin: 0 0 14px; padding: 0 1px 1px 0; }
+.chapas .accion { margin: 0 -1px -1px 0; box-shadow: none; }
 .build .columnas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; }
 .build h3:first-child { margin-top: 4px; }
 .objetos, .pide { list-style: none; margin: 8px 0 0; padding: 0; }
@@ -151,7 +159,7 @@ details table { margin-top: 8px; }
 
 @media (max-width: 1080px) {
   :root { --margen: 28px; }
-  .dos, .build .columnas { grid-template-columns: 1fr; }
+  .dos, .build .columnas, .picks .columnas { grid-template-columns: 1fr; }
   .dos > .panel + .panel { margin: -1px 0 0; }
   .casillas { grid-template-columns: repeat(3, 1fr); }
   .filaPartida { grid-template-columns: 34px 90px minmax(150px, 1fr) 64px 70px 96px 56px; }

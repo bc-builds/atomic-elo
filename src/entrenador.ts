@@ -4,8 +4,9 @@ import { armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { comprar } from './compra';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
+import { candidatos, recomendar, situacion } from './picks';
 import { aRol, contar, repartir, rivalDe } from './roles';
-import type { Build, Compra, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Rol, Vivo } from './tipos';
+import type { Build, Compra, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Pick, Rol, Turno, Vivo } from './tipos';
 import { draftDe, pistaDe, Seguidor, yoEnVivo } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
@@ -21,7 +22,16 @@ export function leerDraft(j: any, vistas: ReturnType<typeof contar>, riot: Recor
     aliados: (j.myTeam ?? []).filter((p: any) => p !== yo).map((p: any) => p.championId || p.championPickIntent || 0).filter((x: number) => x > 0),
     // desde el parche 27.1 el cliente enseña los roles rivales en los últimos segundos: si vienen, mandan
     rivales: repartir((j.theirTeam ?? []).filter((p: any) => p.championId > 0).map((p: any) => ({ campeon: p.championId, real: aRol(p.assignedPosition) })), vistas, riot),
-    fuera: [...new Set([...vetos, ...ids(j.theirTeam), ...ids(j.myTeam?.filter((p: any) => p !== yo))])] };
+    fuera: [...new Set([...vetos, ...ids(j.theirTeam), ...ids(j.myTeam?.filter((p: any) => p !== yo))])], turno: leerTurno(j) };
+}
+
+/** Los picks van por tandas: los rivales de la tuya o posteriores no los ves antes de elegir */
+export function leerTurno(j: any): Turno {
+  const tandas: any[][] = (j.actions ?? []).map((t: any[]) => t.filter(a => a.type === 'pick')), yo = tandas.findIndex(t => t.some(a => a.actorCellId === j.localPlayerCellId));
+  const vistos = (j.theirTeam ?? []).filter((p: any) => p.championId > 0).length;
+  if (yo < 0) return { antes: 0, despues: 5 - vistos, hecho: false };
+  const faltan = (l: any[][]) => l.flat().filter(a => !a.isAllyAction && a.actorCellId !== j.localPlayerCellId && !j.myTeam?.some((p: any) => p.cellId === a.actorCellId) && !a.completed).length;
+  return { antes: faltan(tandas.slice(0, yo)), despues: faltan(tandas.slice(yo)), hecho: !!tandas[yo].find(a => a.actorCellId === j.localPlayerCellId).completed };
 }
 
 interface Opciones {
@@ -52,6 +62,7 @@ export class Entrenador {
   private fichas: Record<number, Ficha> = {};
   private build: Build | null = null;
   private elegido: { mio: number; rival: number; rol: Rol | null } = { mio: 0, rival: 0, rol: null };
+  private picks: Pick[] = [];
   private invocador = 0;
   private enTienda = '';      // lo que se le dice al usuario
   private dePartida: Build | null = null; // la de la partida en curso, aunque mires otras en la app
@@ -63,7 +74,8 @@ export class Entrenador {
   estado(): Estado {
     const { pistas, rolesRiot, ...d } = this.d;
     return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
-      fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, enTienda: this.enTienda };
+      fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, picks: this.picks,
+      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda };
   }
 
   /** Un paso del bucle. No lanza nunca: sin cliente, simplemente se queda desconectado */
@@ -94,7 +106,7 @@ export class Entrenador {
       if (fase === 'ChampSelect') return 1000;
     } catch {
       const estaba = this.fuente;
-      this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.enEsta = false;
+      this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.picks = []; this.enEsta = false;
       if (estaba) this.o.cambia();
     }
   }
@@ -154,14 +166,28 @@ export class Entrenador {
     const n = (r: Rol) => this.d.partidas.filter(p => p.rol === r).length;
     return n('BOTTOM') > n('TOP') ? 'BOTTOM' : 'TOP';
   }
-  private async calcular() {
-    const d = this.draft, e = this.elegido, rol = d?.rol ?? e.rol ?? this.habitual(), mio = e.mio || d?.mio || 0, rival = rivalDe(d, rol, e.rival);
-    if (!mio) { this.build = null; return; }
-    const rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : [])])], aliados = d?.aliados ?? [];
-    await Promise.all([mio, ...rivales, ...aliados].filter(c => !this.fichas[c]).map(async c => {
+  private mesa() {
+    const d = this.draft!, rol = d.rol ?? this.elegido.rol ?? this.habitual(), rival = rivalDe(d, rol, this.elegido.rival);
+    return { draft: d, rol, rival, aMano: !!rival && rival === this.elegido.rival, pool: rol === 'TOP' || rol === 'BOTTOM' ? this.d.ajustes.pool[rol] : [], partidas: this.d.partidas, puuid: this.d.puuid,
+      fichas: this.fichas, nombre: (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}` };
+  }
+  private async traerFichas(ids: number[]) {
+    await Promise.all([...new Set(ids)].filter(c => !this.fichas[c]).map(async c => {
       const j = await this.fuente?.get(`/lol-game-data/assets/v1/champions/${c}.json`).catch(() => null);
       if (j) this.fichas[c] = leerFicha(j);
     }));
+  }
+  private async calcular() {
+    this.picks = [];
+    if (this.draft?.turno && !this.draft.turno.hecho) {
+      const m = this.mesa();
+      await this.traerFichas([...candidatos(m.draft, m.rol, m.pool, m.partidas, m.puuid), ...m.draft.aliados, ...m.draft.rivales.map(x => x.campeon)]);
+      this.picks = recomendar(m);
+    }
+    const d = this.draft, e = this.elegido, rol = d?.rol ?? e.rol ?? this.habitual(), mio = e.mio || d?.mio || 0, rival = rivalDe(d, rol, e.rival);
+    if (!mio) { this.build = null; return; }
+    const rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : [])])], aliados = d?.aliados ?? [];
+    await this.traerFichas([mio, ...rivales, ...aliados]);
     this.build = armar({ mio, rol, rival, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas,
       nombre: c => this.d.campeones[c]?.nombre ?? `Campeón ${c}` });
   }
@@ -220,6 +246,7 @@ export class Entrenador {
       this.aviso = 'El cliente no ha dado el historial. Prueba a actualizar en un rato.';
     } finally {
       this.sincronizando = false;
+      if (this.fase === 'ChampSelect') await this.calcular().catch(() => {}); // con las partidas recién leídas
       this.o.almacen.guardar();
       this.o.cambia();
     }
@@ -256,6 +283,13 @@ export class Entrenador {
         await this.calcular();
         this.o.cambia();
         return;
+      case 'pool': {
+        const r = rol(x.rol), id = Number(x.id), sin = d.ajustes.pool[r].filter(c => c !== id);
+        if (!d.campeones[id]) throw Error('Campeón no válido.');
+        d.ajustes.pool = { ...d.ajustes.pool, [r]: x.dentro ? [...sin, id] : sin };
+        if (this.draft) await this.calcular();
+        break;
+      }
       case 'tienda':
         d.ajustes.tienda = !d.ajustes.tienda; this.metida = this.enTienda = '';
         if (d.ajustes.tienda && this.fase === 'ChampSelect') await this.meterEnTienda();

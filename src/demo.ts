@@ -8,9 +8,11 @@ const CAMPEONES: [number, string, string][] = [
   [86, 'Garen', 'Garen'], [122, 'Darius', 'Darius'], [875, 'Sett', 'Sett'], [222, 'Jinx', 'Jinx'], [145, "Kai'Sa", 'Kaisa'], [202, 'Jhin', 'Jhin'],
   [81, 'Ezreal', 'Ezreal'], [51, 'Caitlyn', 'Caitlyn'], [22, 'Ashe', 'Ashe'], [412, 'Thresh', 'Thresh'], [111, 'Nautilus', 'Nautilus'],
   [64, 'Lee Sin', 'LeeSin'], [254, 'Vi', 'Vi'], [103, 'Ahri', 'Ahri'], [134, 'Syndra', 'Syndra'], [117, 'Lulu', 'Lulu'],
+  [39, 'Irelia', 'Irelia'], [777, 'Yone', 'Yone'], [10, 'Kayle', 'Kayle'], [36, 'Dr. Mundo', 'DrMundo'], [82, 'Mordekaiser', 'Mordekaiser'],
 ];
 // lo que da el cliente de cada campeón: tipo de daño, roles, aguante y control
 const FICHAS: Record<number, [string, string[], number, number]> = {
+  10: ['kMixed', ['marksman', 'mage'], 1, 1], 36: ['kPhysical', ['tank', 'fighter'], 3, 1], 82: ['kMagic', ['fighter', 'mage'], 2, 1], 777: ['kPhysical', ['fighter', 'assassin'], 1, 2],
   122: ['kPhysical', ['fighter', 'tank'], 2, 2], 134: ['kMagic', ['mage'], 1, 2], 111: ['kMagic', ['tank', 'support'], 3, 3], 64: ['kPhysical', ['fighter', 'assassin'], 1, 2],
   103: ['kMagic', ['mage', 'assassin'], 1, 2], 222: ['kPhysical', ['marksman'], 1, 2], 117: ['kMagic', ['support', 'mage'], 1, 2], 516: ['kPhysical', ['tank'], 3, 3], 412: ['kMagic', ['support', 'tank'], 2, 3],
   254: ['kPhysical', ['fighter', 'assassin'], 2, 2], 145: ['kMixed', ['marksman'], 1, 0], 202: ['kPhysical', ['marksman', 'mage'], 1, 1], 81: ['kMixed', ['marksman', 'mage'], 1, 0], 51: ['kPhysical', ['marksman'], 1, 1], 22: ['kPhysical', ['marksman', 'support'], 1, 3],
@@ -82,7 +84,8 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       if (ruta.endsWith('current-ranked-stats')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'IV', leaguePoints: 43 } } };
       if (ruta.endsWith('gameflow-phase')) return fase;
       if (ruta.includes('champ-select')) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 266, assignedPosition: 'top' }, { cellId: 1, championId: 64 }, { cellId: 2, championId: 103 }, { cellId: 3, championId: 222 }],
-        theirTeam: [{ championId: 122 }, { championId: 134 }, { championId: 111 }], bans: { myTeamBans: [24], theirTeamBans: [164] } };
+        theirTeam: [{ championId: 122 }, { championId: 134 }, { championId: 111 }], actions: [[5, 6].map(actorCellId => ({ type: 'pick', actorCellId, completed: true })), [{ type: 'pick', actorCellId: 7, completed: true }], [{ type: 'pick', actorCellId: 0, championId: 0, completed: false, isAllyAction: true }], [8, 9].map(actorCellId => ({ type: 'pick', actorCellId, completed: false }))],
+        bans: { myTeamBans: [24], theirTeamBans: [164] } };
       throw Error('demo: ' + ruta);
     },
   };
