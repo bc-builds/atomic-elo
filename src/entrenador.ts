@@ -347,7 +347,8 @@ export class Entrenador {
             if (!p) continue;
             // las guardadas por versiones viejas, sin los roles de todos, se sustituyen
             const i = this.d.partidas.findIndex(q => q.id === p.id && q.puuid === puuid);
-            if (i < 0) this.d.partidas.push(p); else this.d.partidas[i] = p;
+            if (i < 0) this.d.partidas.push(p);
+            else if (p.repaso!.hay || !this.d.partidas[i].repaso?.hay) this.d.partidas[i] = p; // si ahora no viene la línea de tiempo, mejor lo que había
             tengo.add(p.id);
             if (p.id === acabada) {
               if (p.repaso!.hay) recien = p; else if (this.intentos > 0) this.esperando = acabada; // la línea de tiempo tarda un poco más

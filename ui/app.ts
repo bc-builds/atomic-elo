@@ -4,6 +4,8 @@ import { COLAS } from '../src/partida';
 import { ordenDe } from '../src/build';
 import { candidatos, DE, esFallo, FALLOS, ganadas, medibles, progreso as avance, veces, type Fallo } from '../src/objetivo';
 import { foco } from '../src/repaso';
+import { FASES, mediaFases, repartir, type Fase } from '../src/fases';
+import { csEsperados } from '../src/vivo';
 import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
 import type { Baneo, Build, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
@@ -88,6 +90,7 @@ function inicio() {
   ${panelObjetivo(r_) || `<section class="panel foco">${foco.dist < 0 ? `<div><h2>Tu foco: ${METRICAS[foco.metrica].nombre}</h2><p>${CONSEJOS[r_][foco.metrica]}</p></div>
     <p class="actual"><span class="pct">${formato(foco.metrica, foco.valor)}</span>Meta: ${formato(foco.metrica, foco.meta)}</p>` : '<div><h2>Cumples todas tus metas</h2><p>Súbelas un poco en Ajustes para seguir apretando.</p></div>'}</section>`}
   <section><h2 class="banda">Tus medias, de peor a mejor</h2><ul class="casillas">${notas.map(n => casilla(n, true)).join('')}</ul></section>
+  ${panelMinions(todas.slice(0, 40), r_)}
   <section class="panel"><div class="cab"><h2>Partida a partida</h2><select data-c="metrica" aria-label="Métrica">${opciones(CLAVES.map(m => [m, METRICAS[m].nombre]), metrica)}</select></div>
     ${serie.length ? `<p class="leyenda"><i></i>Victoria <i class="hueco"></i>Derrota</p>` + grafica(`${M.nombre}, partida a partida`, el => linea(el, { bolas: true, cero: M.signo, fmt: n => formato(metrica, n), ref: { y: metas[metrica], nombre: `Meta ${formato(metrica, metas[metrica])}` },
       puntos: serie.map(x => ({ y: x.metricas[metrica]!, hueco: !x.gana, eje: fecha(x.fecha), globo: `${fecha(x.fecha)}, ${campeon(x.campeon)}: ${formato(metrica, x.metricas[metrica])}, ${x.gana ? 'victoria' : 'derrota'}` })) }),
@@ -141,6 +144,29 @@ function momentos(k: string): Momento[] {
 
 const botonVer = (p: Partida, t: number, mas = '') => boton('ver', `${p.id}:${t}`, reloj(t) + mas, 'accion hora', `aria-label="Ver el ${reloj(t)} ${e.videos[p.id] ? 'en el vídeo' : 'en la repetición'}" ${e.viendo && !e.videos[p.id] ? 'disabled' : ''}`);
 const jugadas = (p: Partida, l: Jugada[]) => l.length ? `<ul class="jugadas">${l.map(j => `<li>${botonVer(p, j.t)}<div><b>${esc(j.texto)}</b>${j.consejo ? `<span>${esc(j.consejo)}</span>` : ''}</div></li>`).join('')}</ul>` : '';
+const seVan = (n: number) => Math.round(n) > 0 ? `−${Math.round(n)}` : Math.round(n) < 0 ? `+${-Math.round(n)}` : '0';
+/** Los minions de una partida: en qué fase se van y los ratos en que más */
+function panelFases(p: Partida, r: MiRol) {
+  const m = e.ajustes.metas[r], x = repartir(p, m), y = p.minutos;
+  if (!x || !y) return '';
+  const toca = (i: number) => csEsperados(i * 60, m), ultimo = y.yo.length - 1;
+  return `<div class="dos"><section class="panel"><h2>Tus minions, por fases</h2><p>Llevas ${y.yo[ultimo]} al ${ultimo}. Para tu meta tocaban ${Math.round(toca(ultimo))}${y.rival ? `, y ${esc(campeon(p.rival))} lleva ${y.rival[ultimo]}` : ''}.</p>
+  <table><thead><tr><th>Fase</th><th>Coges</th><th>Tocaban</th><th></th>${y.rival ? '<th>Rival</th>' : ''}</tr></thead><tbody>${(Object.keys(FASES) as Fase[]).filter(f => x.fases[f].min).map(f => { const c = x.fases[f]; return `<tr><td>${FASES[f].nombre}</td><td>${c.yo}</td><td>${Math.round(c.toca)}</td><td><b>${seVan(c.pierde)}</b></td>${y.rival ? `<td>${c.rival}</td>` : ''}</tr>`; }).join('')}</tbody></table>
+  <p class="pie">«Tocaban» sale de tu meta de CS, no de las oleadas que hubo. Va por minutos enteros, así que es aproximado.</p></section>
+  <section class="panel"><h2>Dónde se te van</h2>${x.tramos.length ? `<ul class="jugadas">${x.tramos.map(t => `<li>${botonVer(p, t.de * 60)}<div><b>${FASES[t.fase].tramo}, del ${t.de} al ${t.a}: coges ${t.yo} y tocaban unos ${Math.round(t.toca)}</b>${t.rival != null ? `<span>${esc(campeon(p.rival))} coge ${t.rival} en ese rato.</span>` : ''}</div></li>`).join('')}</ul>` : vacio(x.total.pierde >= 8 ? 'Ningún rato destaca: se te van poco a poco, de uno en uno.' : 'Ningún rato malo de verdad. Buen farmeo.')}</section></div>
+  <section class="panel"><h2>Minions contra tu meta</h2>${grafica('Minions por encima o por debajo de tu meta', el => linea(el, { cero: true, fmt: n => (n > 0 ? '+' : '') + n, puntos: y.yo.map((c, i) => ({ y: Math.round(c - toca(i)), eje: `min ${i}`, globo: `Minuto ${i}: llevas ${c} y tocan ${Math.round(toca(i))}${y.rival ? `. Tu rival, ${y.rival[i]}` : ''}` })) }),
+    y.yo.map((c, i) => [String(i), `${c} (${seVan(toca(i) - c)})`]), ['Minuto', 'Minions'])}</section>`;
+}
+/** Lo mismo, de media en tus últimas partidas */
+function panelMinions(l: Partida[], r: MiRol) {
+  const x = mediaFases(l, e.ajustes.metas[r]);
+  if (!x) return `<section class="panel"><h2>Dónde se te van los minions</h2>${vacio('Hacen falta 3 partidas con sus minutos. Las que ya tenías se vuelven a leer solas al abrir el cliente del LoL.')}</section>`;
+  const peor = x.fases[0], max = Math.max(1, ...x.fases.map(f => f.pierde));
+  return `<div class="dos"><section class="panel"><h2>Dónde se te van los minions</h2><p>Por partida y contra tu meta, en ${x.n} partidas.</p>
+  <ul class="errores">${x.fases.map(f => `<li><span>${FASES[f.fase].nombre}</span><b>${seVan(f.pierde)}</b><div class="avance" style="--p:${Math.max(0, f.pierde / max * 100)}%"><i></i></div></li>`).join('')}</ul>
+  <p class="consejo">${peor.pierde >= 2 ? `<b>${FASES[peor.fase].consejo}</b>` : 'Vas a tu meta en todas las fases. Si te sobra, súbela en Ajustes.'}</p></section>
+  <section class="panel"><h2>Contra quién te cuesta más</h2>${x.rivales.length ? `<table><thead><tr><th>Rival</th><th>Partidas</th><th>Hasta el 14</th></tr></thead><tbody>${x.rivales.slice(0, 8).map(v => `<tr><td>${esc(campeon(v.rival))}</td><td>${v.n}</td><td><b>${seVan(v.linea)}</b></td></tr>`).join('')}</tbody></table><p class="pie">Minions contra tu meta por partida. Con dos o tres partidas es solo una pista.</p>` : vacio('Sale cuando juegas dos veces contra el mismo campeón.')}</section></div>`;
+}
 /** Tu objetivo. En el draft va corto; en Inicio, con de dónde sale y para cambiarlo */
 function panelObjetivo(r: MiRol, corto = false) {
   const o = e.objetivos[r];
@@ -188,6 +214,7 @@ function detalle(p: Partida) {
   ${mio ? `<section><h2 class="banda">Todas las métricas</h2><ul class="casillas">${notas.map(n => casilla(n)).join('')}</ul></section>` : `<section class="panel"><p>Las metas son de Top y ADC, así que esta partida${p.rol ? ` de ${ROLES[p.rol]}` : ''} no se puntúa.</p></section>`}
   ${p.oro.length > 1 ? `<section class="panel"><h2>Oro contra ${esc(campeon(p.rival))}</h2>${grafica('Diferencia de oro por minuto', el => linea(el, { cero: true, fmt: n => formato('oro15', n), puntos: p.oro.map((y, m) => ({ y, eje: `min ${m}`, globo: `Minuto ${m}: ${formato('oro15', y)} de oro` })) }),
     p.oro.map((y, m) => [String(m), formato('oro15', y)]), ['Minuto', 'Diferencia'])}</section>` : ''}
+  ${mio ? panelFases(p, mio) : ''}
   <div class="dos"><section class="panel"><h2>Tus muertes</h2>${p.muertes.length ? `<p>${solas ? `${plural(solas, 'fue', 'fueron')} en 1 contra 1. ` : ''}Pulsa una para verla en ${e.videos[p.id] ? 'el vídeo' : 'la repetición'}.</p><ul class="muertes">${p.muertes.map(m => `<li>${botonVer(p, m.t, m.solo ? ' 1c1' : '')}</li>`).join('')}</ul>` : vacio(p.d ? 'El cliente no ha dado los minutos.' : 'Ninguna. Así sí.')}</section>
   <section class="panel"><h2>Diario</h2><form data-auto="diario" data-id="${p.id}">
     <label>¿Cómo estabas?<select name="animo">${opciones(ANIMOS.map((a, i) => [String(i), a || 'Sin apuntar']), String(d.animo))}</select></label>

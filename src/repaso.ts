@@ -2,7 +2,7 @@ import type { Jugada, Repaso, Rol } from './tipos';
 
 // Repasa la partida con la línea de tiempo del cliente: no ve el vídeo, pero sabe quién mata a quién, dónde y cuándo, y el oro, el
 // nivel y los minions de cada minuto. Solo dice lo que esos datos aseguran; el resto se mira en la repetición
-export const VERSION = 2;
+export const VERSION = 3; // la 3 trae los minions de cada minuto
 
 export interface Cinta {
   cuadros: any[]; dur: number; yo: number; rival: number | null; rol: Rol | null;

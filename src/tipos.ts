@@ -16,7 +16,10 @@ export interface Partida {
   /** con qué acabó cada uno de los diez: campeón, rol, si ganó y objetos */
   builds?: [number, Rol, boolean, number[]][];
   repaso?: Repaso;
+  minutos?: Minutos;
 }
+/** Minions que llevas (y tu rival) al empezar cada minuto, y en qué segundos compras */
+export interface Minutos { yo: number[]; rival: number[] | null; bases: number[] }
 /** Un momento de la partida: cuándo, qué pasó y qué hacer. «peso» es lo que influye */
 export interface Jugada { clave: 'torre' | 'pelea' | 'seguidas' | 'gank' | 'duelo' | 'pillado' | 'oro' | 'farmeo' | 'parado' | 'convertir' | 'seguro'; t: number; peso: number; texto: string; consejo?: string }
 /** «hay» es false si el cliente no dio la línea de tiempo */

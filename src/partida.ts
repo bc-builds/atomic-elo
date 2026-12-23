@@ -1,3 +1,4 @@
+import { leerMinutos } from './fases';
 import { repasar } from './repaso';
 import type { Partida, Pista, Rol } from './tipos';
 
@@ -79,7 +80,7 @@ export function leerPartida(j: any, tl: any, puuid: string, pista?: Pista, extra
       dano: parte(s.totalDamageDealtToChampions ?? 0, suma('totalDamageDealtToChampions')),
       vision: (s.visionScore ?? 0) / min,
     },
-    oro, muertes,
+    oro, muertes, minutos: leerMinutos(cuadros, j.gameDuration, pid, rival?.participantId ?? null),
     roles: j.participants.flatMap((p: any) => { const r = mapa.get(p.participantId); return r ? [[p.championId, r] as [number, Rol]] : []; }),
     builds: j.participants.flatMap((p: any) => {
       const r = mapa.get(p.participantId), o = [0, 1, 2, 3, 4, 5, 6].map(i => p.stats[`item${i}`] ?? 0).filter(x => x > 0);

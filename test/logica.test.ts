@@ -30,6 +30,7 @@ import { recomendarBaneos } from '../src/baneos';
 import { Grabador, medidas, rango, type Camara } from '../src/grabar';
 import { cerrarMp4 } from '../src/mp4';
 import { cambio, otroLunes, resumir } from '../src/semana';
+import { leerMinutos, mediaFases, repartir as porFases } from '../src/fases';
 import { ratos } from '../ui/visor';
 import { CIFRAS } from '../src/cifras';
 import { leerCifras, sitioCs, type Trozo } from '../src/pantalla';
@@ -364,7 +365,7 @@ test('repaso: lo bueno, el equipo rojo, lo que se repite y sin línea de tiempo'
   const r = cinta([mata(500, 1, 6), torre(530, 200, 1), mata(1300, 1, 8, [2]), torre(1340, 200)]);
   assert.match(r.bien.find(j => j.clave === 'duelo')!.texto, /Matas a C6 1 contra 1 y luego cae una torre/); assert.ok(claves(r.bien).includes('convertir')); assert.ok(claves(r.bien).includes('seguro')); assert.ok(claves(r.bien).includes('farmeo'));
   const rojo = cinta([mata(1200, 1, 6, [2], 5000)], undefined, { yo: 6, rival: 1 }).mal[0]; assert.match(rojo.texto, /en su lado/); // para el rojo, abajo a la izquierda es del rival
-  assert.deepEqual(cinta([], undefined, { cuadros: [] }), { v: 2, hay: false, mal: [], bien: [] });
+  assert.deepEqual(cinta([], undefined, { cuadros: [] }), { v: 3, hay: false, mal: [], bien: [] });
   const dos = cinta([mata(400, 7, 1, [6]), mata(900, 6, 1)]), f = foco(dos, Array.from({ length: 10 }, () => cinta([mata(400, 7, 1, [6])])))!;
   assert.equal(f.clave, 'gank'); assert.equal(f.antes, 10); assert.equal(f.de, 10); assert.equal(foco(cinta([]), []), null);
   const muchas = cinta(Array.from({ length: 9 }, (_, i) => mata(300 + i * 160, 6, 1))); assert.equal(muchas.mal.length, 5); assert.ok(muchas.mal.every((j, i, l) => !i || l[i - 1].t <= j.t));
@@ -494,7 +495,7 @@ test('objetivo: elige lo que más cuesta y cuenta desde ahí', () => {
   assert.equal(revisar(undefined, serie('gggg'), 'TOP').objetivo, undefined); assert.equal(revisar(undefined, serie('..........'), 'TOP').objetivo, undefined);
   assert.equal(revisar(undefined, l, 'BOTTOM').objetivo, undefined);
   const p = avance(o, [...l, ...serie('.g.', 10)], 'TOP'); assert.deepEqual([p.jugadas, p.limpias, p.falla, p.logrado, p.ultimas.map(u => u.bien)], [3, 2, 1, null, [true, false, true]]);
-  assert.equal(medibles([...serie('.', 0, { dur: 800 }), ...serie('.', 1, { repaso: { v: 2, hay: false, mal: [], bien: [] } }), ...serie('.', 2, { rol: 'MIDDLE' })], 'TOP').length, 0);
+  assert.equal(medibles([...serie('.', 0, { dur: 800 }), ...serie('.', 1, { repaso: { v: 3, hay: false, mal: [], bien: [] } }), ...serie('.', 2, { rol: 'MIDDLE' })], 'TOP').length, 0);
 });
 test('objetivo: no cambia hasta que lo tienes, y luego pasa al siguiente', () => {
   const l = serie('ggdgdgdggd'), o = revisar(undefined, l, 'TOP').objetivo!; assert.equal(o.clave, 'gank');
@@ -724,6 +725,19 @@ test('grabar: solo partidas tuyas y si está activado', async () => {
   assert.deepEqual(await pide({ gameId: 99, queue: { id: 420 } }), ['99']); assert.deepEqual(await pide({ gameId: 99, queue: { id: 420 } }, 'InProgress', false), []);
   assert.deepEqual(await pide({ gameId: 99, queue: { id: 450 } }), []); assert.deepEqual(await pide({ gameId: 98, queue: { id: -1 }, isCustomGame: true }), ['98']);
   assert.deepEqual(await pide({ gameId: 99, queue: { id: 420 } }, 'WatchInProgress'), []); assert.match((await pide({}, 'InProgress', true, 'PRACTICETOOL'))[0]!, /^p\d+$/);
+});
+test('minions por fases: cada minuto a lo suyo y los peores ratos', () => {
+  const meta = { csMin: 7, cs10: 72 }, van = [0]; // 8 por minuto, menos al volver a base (6-7), al morir (10-11) y del 16 al 18
+  for (let m = 0; m < 25; m++) van.push(van[m] + (!m ? 0 : [6, 7, 10, 11, 16, 17].includes(m) ? 1 : 8));
+  const cuadros = (compra = true) => van.map((c, m) => ({ timestamp: m * 60000 + 30, participantFrames: { 1: { minionsKilled: c, jungleMinionsKilled: 0, totalGold: 500 + m * 400, currentGold: m < 7 ? m * 400 : (m - 7) * 400 }, 2: { minionsKilled: m * 7 } },
+    events: compra && m === 7 ? [390, 392, 400].map(s => ({ type: 'ITEM_PURCHASED', participantId: 1, timestamp: s * 1000 })) : compra && m === 1 ? [{ type: 'ITEM_PURCHASED', participantId: 1, timestamp: 9000 }] : m === 12 ? [{ type: 'ITEM_PURCHASED', participantId: compra ? 1 : 2, timestamp: 660000 }] : [] }));
+  const x = leerMinutos(cuadros(), 1510, 1, 2)!; assert.deepEqual([x.yo.length, x.rival!.length, x.bases], [26, 26, [390, 660]]);
+  assert.deepEqual(leerMinutos(cuadros(false), 1510, 1, null), { yo: van, rival: null, bases: [390] }); assert.equal(leerMinutos([], 1510, 1, 2), undefined);
+  const p: any = { minutos: x, muertes: [{ t: 620, solo: true }], rival: 82 }, r = porFases(p, meta)!, F = r.fases;
+  assert.deepEqual([F.base.min, F.base.yo, F.muerte.min, F.muerte.yo], [2, 2, 2, 2]); assert.equal(F.linea.min + F.base.min + F.muerte.min, 14); assert.equal(F.despues.min, 11);
+  assert.equal(Math.round(Object.values(F).reduce((s, c) => s + c.pierde, 0)), Math.round(r.total.pierde)); assert.equal(r.total.yo, van[25]);
+  assert.deepEqual(r.tramos.map(t => [t.fase, t.de, t.a]).slice(0, 2), [['base', 6, 8], ['muerte', 10, 12]]); assert.equal(r.tramos[2].fase, 'despues'); assert.ok(r.tramos[2].de >= 15 && r.tramos[2].de <= 16);
+  assert.equal(mediaFases([p, p], meta), null); const m = mediaFases([p, p, { ...p, rival: 1 }], meta)!; assert.deepEqual([m.n, m.rivales.map(v => [v.rival, v.n])], [3, [[82, 2]]]); assert.ok(m.fases[0].pierde >= m.fases[3].pierde);
 });
 test('resumen de la semana: compara, junta notas y deja una sola cosa', () => {
   const L = lunes(new Date(2026, 9, 28, 12).getTime()), D = 86_400_000; let id = 0; // la del cambio de hora

@@ -183,6 +183,7 @@ table { font-size: 13px; }
 .visor .dice { min-height: 48px; margin: 12px 0 0; }
 .visor:fullscreen { display: flex; flex-direction: column; margin: 0; padding: 12px; }
 .visor:fullscreen video { flex: 1; min-height: 0; max-height: none; aspect-ratio: auto; border: 0; }
+p.consejo { margin-top: 18px; }
 .foco .grupo { margin: 18px 0 6px; }
 .metas { margin-bottom: 28px; }
 .metas li + li { margin-top: -1px; }

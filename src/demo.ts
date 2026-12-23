@@ -63,6 +63,12 @@ function crear(i: number, fecha: number) {
     if (q() < .5) suceso(t + 35000, { type: 'BUILDING_KILL', teamId: 200, killerId: mio, buildingType: 'TOWER_BUILDING' });
   }
   for (let m = 6; m < min; m += 5) { const nuestro = q() < (gana ? .65 : .35); suceso(m * 60000 + 9000, { type: 'ELITE_MONSTER_KILL', monsterType: m > 25 ? 'BARON_NASHOR' : 'DRAGON', killerId: nuestro ? 2 : 7 }); }
+  // vueltas a base: ahí y al morir se cogen menos, con el mismo total al final
+  const z = azar(i * 53 + 3), bajan = new Set<number>();
+  for (let t = 5 * 60 + z() * 90; t < (min - 2) * 60; t += (5 + z() * 2.5) * 60) { suceso(Math.round(t * 1000), { type: 'ITEM_PURCHASED', participantId: mio, itemId: 1036 }); bajan.add(Math.floor(t / 60)); }
+  for (const f of frames) for (const e of f.events) if (e.type === 'CHAMPION_KILL' && e.victimId === mio) bajan.add(Math.floor(e.timestamp / 60000));
+  const van = frames.map(f => (f.participantFrames as any)[mio].minionsKilled as number), peso = van.slice(1).map((c, m) => (c - van[m]) * (bajan.has(m) ? .35 : 1) * (m > 14 ? .85 : 1)), escala = van.at(-1)! / peso.reduce((s, x) => s + x, 0);
+  let suma = 0; frames.forEach((f, m) => { if (m) suma += peso[m - 1] * escala; (f.participantFrames as any)[mio].minionsKilled = Math.round(suma); });
   return { juego: { gameId: 5000 + i, gameCreation: fecha, gameDuration: dur, queueId: 420, mapId: 11, gameMode: 'CLASSIC', participants,
     participantIdentities: participants.map(p => ({ participantId: p.participantId, player: { puuid: p.participantId === mio ? YO : 'otro' + p.participantId } })) }, tl: { frames } };
 }
