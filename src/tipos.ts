@@ -42,6 +42,8 @@ export interface Ajustes {
   /** el overlay de objetos */
   compras: boolean;
   comprasPos: { x: number; y: number } | null;
+  /** leer los CS de la pantalla, que el juego los da de 10 en 10 */
+  leerCs: boolean;
   /** en tanto por ciento: de normal y mientras se mantiene Tab */
   opacidad: number;
   opacidadTab: number;
@@ -121,7 +123,7 @@ export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   repasada: number; viendo: string; moviendo?: boolean; version?: string; novedad?: string;
 }
 export interface Vivo {
-  tiempo: number; cs: number; csMin: number; metaCs: number; difCs: number;
+  tiempo: number; cs: number; /** calculado con el oro, no leído */ aprox?: boolean; csMin: number; metaCs: number; difCs: number;
   oro: number; oroAlto: boolean; vision: number; visionParada: number | null;
   objetivos: { nombre: string; en: number }[];
   /** tu rival de línea, con lo mismo que sale en el marcador. Sus CS solo se saben por decenas; «objetos» es lo que valen los tuyos menos los suyos */

@@ -7,6 +7,7 @@ import { Almacen } from './almacen';
 import { COMPRA_DEMO, fuenteDemo, rangosDemo, vivoDemo } from './demo';
 import { Entrenador } from './entrenador';
 import { buscarCliente, carpetas, enPartida, reproductor } from './lcu';
+import { lectorCs } from './pantalla';
 import { CLIC, lectorTeclas, TAB } from './tecla';
 import type { Compra, Vivo } from './tipos';
 import { apuntar } from './registro';
@@ -43,6 +44,7 @@ app.whenReady().then(() => {
     buscar: () => fuente ?? buscarCliente(aj().carpeta),
     vivo: demo ? async () => { if (!process.argv.includes('--partida')) throw Error('sin partida'); return vivoDemo(); } : enPartida,
     cambia: () => ventana?.webContents.send('cambia'),
+    pantalla: demo ? undefined : lectorCs(),
     overlay: v => poner(general, v),
     compras: c => poner(objetos, c),
     rep: reproductor, carpetas: () => carpetas(aj().carpeta),

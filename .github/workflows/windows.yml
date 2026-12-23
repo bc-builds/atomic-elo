@@ -19,6 +19,7 @@ jobs:
       - run: npm ci
       - run: npm run tipos
       - run: npm test
+      - run: node probar-pantalla.mjs
       - run: npm version "0.1.${{ github.run_number }}" --no-git-tag-version
       - run: npm run dist -- --publish never
 

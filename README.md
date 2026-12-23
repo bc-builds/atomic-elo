@@ -45,7 +45,8 @@ Si no se actualiza, el porqué queda en `actualizar.log`, en esa misma carpeta.
 - Las metas de serie están puestas a ojo. En Ajustes, «Usar mis medias al ganar» las cambia por las tuyas.
 - El historial del cliente no dice bien el rol. Con la app abierta en partida se guarda el de verdad; en las antiguas
   se deduce, y se puede corregir dentro de cada partida.
-- El juego solo da los CS en directo de 10 en 10. Los de en medio se calculan con el oro que ganas y se corrigen en cada decena, así que puede bailar alguno.
+- El juego solo da los CS en directo de 10 en 10. Para tenerlos exactos, la app lee el número del marcador en la pantalla: hace falta el juego en ventana sin bordes. Si no puede, los calcula con el oro y lo marca con «≈».
+- La lectura de la pantalla usa las medidas y la forma de los números de [Farmy](https://github.com/JamyH/farmy), de Jamy Haas (MIT, `licencias/farmy.txt`).
 - Los tiempos de objetivos son los de la temporada 2026 y están en `src/vivo.ts`.
 - No lee memoria, no toca el juego y no enseña nada oculto (por ejemplo, ultis enemigas), que es lo que
   [prohíbe Riot](https://developer.riotgames.com/policies/general). Aun así no está aprobada por Riot, y las rutas del

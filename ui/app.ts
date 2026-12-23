@@ -280,6 +280,7 @@ function ajustes() {
     <label>Añadir campeón<select data-c="pool">${opciones([['0', 'Elige'], ...Object.entries(e.campeones).filter(([k]) => !a.pool[r].includes(Number(k))).map(([k, c]) => [k, c.nombre] as [string, string]).sort((x, y) => x[1].localeCompare(y[1]))], '0')}</select></label></section>
   <section class="panel"><h2>App</h2><form data-form="ajustes">
     <label class="marca"><input type="checkbox" name="overlay" ${a.overlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
+    <label class="marca"><input type="checkbox" name="leerCs" ${a.leerCs ? 'checked' : ''}><span>Leer los CS de la pantalla para que salgan exactos. Pon el juego en ventana sin bordes</span></label>
     <label class="marca"><input type="checkbox" name="compras" ${a.compras ? 'checked' : ''}><span>Mostrar el overlay de objetos</span></label>
     <label>Opacidad de los overlays (%)<input name="opacidad" type="number" min="15" max="100" required value="${a.opacidad}"></label>
     <label>Opacidad con Tab apretado (%)<input name="opacidadTab" type="number" min="15" max="100" required value="${a.opacidadTab}"></label>

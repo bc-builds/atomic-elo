@@ -44,18 +44,18 @@ export class Seguidor {
   private desde = 0;
   private antes = 0;
   /** «habitual» es tu rol si la partida no lo dice, como pasa en práctica y personalizadas */
-  leer(j: any, aj: Ajustes, habitual: MiRol = 'TOP'): Vivo | null {
+  leer(j: any, aj: Ajustes, habitual: MiRol = 'TOP', pantalla: (api: number) => number | null = () => null): Vivo | null {
     const yo = yoEnVivo(j), t = j.gameData?.gameTime;
     if (!yo || !(t >= 0) || !enGrieta(j.gameData)) return null;
     if (t < this.antes) this.vision = -1; // partida nueva
     this.antes = t;
     if (yo.scores.wardScore !== this.vision) { this.vision = yo.scores.wardScore; this.desde = t; }
     const min = t / 60, s = yo.scores, oro = Math.floor(j.activePlayer.currentGold ?? 0);
-    const cs = this.contador.leer({ t, cs: s.creepScore, oro: j.activePlayer.currentGold ?? 0, ruido: [s.kills, s.assists, j.events?.Events?.length, (yo.items ?? []).map((i: any) => `${i.itemID}x${i.count}`).sort()].join() });
+    const cs = this.contador.leer({ t, cs: s.creepScore, oro: j.activePlayer.currentGold ?? 0, ruido: [s.kills, s.assists, j.events?.Events?.length, (yo.items ?? []).map((i: any) => `${i.itemID}x${i.count}`).sort()].join() }, pantalla(s.creepScore));
     const metas = aj.metas[yo.position === 'TOP' || yo.position === 'BOTTOM' ? yo.position as MiRol : habitual], metaCs = metas.csMin;
     const parada = t - this.desde;
     return {
-      tiempo: t, cs, csMin: min >= 1 ? cs / min : 0, metaCs, difCs: Math.round(cs - csEsperados(t, metas)),
+      tiempo: t, cs, ...(this.contador.seguro ? {} : { aprox: true }), csMin: min >= 1 ? cs / min : 0, metaCs, difCs: Math.round(cs - csEsperados(t, metas)),
       oro, oroAlto: oro >= aj.avisoOro, vision: Math.round(this.vision),
       visionParada: t > 300 && parada >= 180 ? Math.floor(parada / 60) : null, objetivos: CON_TIEMPOS.includes(j.gameData.gameMode) ? objetivos(j) : [],
     };

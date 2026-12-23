@@ -17,7 +17,8 @@
   "build": {
     "appId": "app.atomicelo",
     "files": [
-      "dist/**"
+      "dist/**",
+      "licencias/**"
     ],
     "directories": {
       "output": "salida"

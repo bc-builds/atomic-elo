@@ -27,6 +27,8 @@ import { contar, repartir } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
 import { lecciones, malRato, miDuelo, misTramos } from '../src/aprender';
 import { recomendarBaneos } from '../src/baneos';
+import { CIFRAS } from '../src/cifras';
+import { leerCifras, sitioCs, type Trozo } from '../src/pantalla';
 import { ContadorCs, minions } from '../src/cs';
 import { csEsperados, objetivos, pistaDe, rivalEnVivo, Seguidor } from '../src/vivo';
 
@@ -635,6 +637,36 @@ test('overlay: tu rival, con lo del marcador', () => {
   assert.deepEqual(rivalEnVivo(j, C, objetos), { nombre: 'Darius', nivel: 8, cs: 80, objetos: objetos[3133].precio - objetos[3044].precio - 300 });
   for (const q of j.allPlayers) q.position = ''; assert.equal(rivalEnVivo(j, C, objetos), undefined); assert.equal(rivalEnVivo(j, C, objetos, 122)!.nombre, 'Darius'); // sin posición, el del draft
   j.allPlayers.pop(); assert.equal(rivalEnVivo(j, C, objetos, 122), undefined);
+});
+// el marcador pintado como en el juego: números amarillos suavizados, a cualquier tamaño, con fondo que cambia y ruido
+const pinta = (n: number, alto = 1440, x: { ruido?: number; brillo?: number; fondo?: number } = {}): Trozo => {
+  const s = sitioCs({ x: 0, y: 0, ancho: alto * 16 / 9, alto }), h = 16 * alto / 1440, w = h * 12 / 16, paso = h * .82, px = new Uint8Array(s.ancho * s.alto * 4), t = String(n); let z = n * 7919 + alto; const al = () => (z = (z * 48271 + 11) % 2147483647) / 2147483647;
+  for (let y = 0; y < s.alto; y++) for (let c = 0; c < s.ancho; c++) {
+    let v = 0;
+    for (let k = 0; k < t.length; k++) for (let i = 0; i < 9; i++) {
+      const u = (c + (i % 3 + .5) / 3 - s.ancho * .2 - k * paso) / w * 12, f = (y + (Math.floor(i / 3) + .5) / 3 - s.alto * .22) / h * 16;
+      if (u >= 0 && f >= 0 && u < 12 && f < 16) v = Math.max(v, 0) + (Number(CIFRAS[Number(t[k])][Math.floor(f) * 12 + Math.floor(u)]) / 9) / 9;
+    }
+    v = Math.min(1, v); const o = (y * s.ancho + c) * 4, b = x.fondo ?? 30, r = () => (al() - .5) * (x.ruido ?? 20);
+    px[o + 2] = Math.max(0, Math.min(255, b + (235 * (x.brillo ?? 1) - b) * v + r())); px[o + 1] = Math.max(0, Math.min(255, b + (215 * (x.brillo ?? 1) - b) * v + r())); px[o] = Math.max(0, Math.min(255, b + (140 - b) * v + r()));
+  }
+  return { ancho: s.ancho, alto: s.alto, px };
+};
+test('pantalla: lee los CS de 0 a 400 a cualquier resolución', () => {
+  assert.deepEqual(sitioCs({ x: 0, y: 0, ancho: 3440, alto: 1440 }), { x: 3250, y: 4, ancho: 78, alto: 30 }); assert.deepEqual(sitioCs({ x: 100, y: 50, ancho: 1920, alto: 1080 }), { x: 1878, y: 53, ancho: 59, alto: 23 });
+  for (const alto of [900, 1080, 1440, 2160]) { let bien = 0, mal = 0; for (let n = 0; n <= 400; n++) { const l = leerCifras(pinta(n, alto), Math.floor(n / 10) * 10); if (l === n) bien++; else if (l != null) mal++; } assert.equal(mal, 0, `${alto}: ${mal} mal`); assert.ok(bien >= (alto < 1080 ? 280 : 380), `${alto}: ${bien}`); }
+});
+test('pantalla: si no se ve, no se inventa', () => {
+  const t = pinta(57); assert.equal(leerCifras(t, 50), 57); assert.equal(leerCifras(t, 80), null); assert.equal(leerCifras(pinta(61), 50), 61); // el juego avisa de la decena un pelo después
+  assert.equal(leerCifras({ ...t, px: new Uint8Array(t.px.length) }, 50), null); assert.equal(leerCifras({ ...t, px: new Uint8Array(t.px.length).fill(255) }, 50), null); // en negro o en blanco
+  let z = 1; for (let i = 0; i < 300; i++) { const px = new Uint8Array(t.px.length).map(() => (z = z * 48271 % 2147483647) % 256); assert.equal(leerCifras({ ...t, px }, 50), null); }
+});
+test('cs: manda lo que pone en la pantalla, y si se tapa sigue por el oro', () => {
+  const c = new ContadorCs(); let t = 100, oro = 500; const lee = (cs: number, p: number | null, sube = 0) => c.leer({ t: t += .5, cs, oro: oro += sube + 1.05, ruido: '' }, p);
+  assert.equal(lee(20, 27), 20); assert.equal(c.seguro, false); assert.equal(lee(20, 27), 27); assert.equal(c.seguro, true); // hasta verlo dos veces no
+  assert.equal(lee(20, 28, 20), 28); assert.equal(lee(20, null, 20), 29); assert.equal(c.seguro, false); assert.equal(lee(30, 30, 14), 30);
+  assert.equal(lee(30, 38), 30); assert.equal(lee(30, 30), 30); assert.equal(lee(30, 31), 31); // una lectura suelta rara no cuela
+  assert.equal(c.muestras, 8);
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;

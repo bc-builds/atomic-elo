@@ -8,7 +8,7 @@ const uno = (n: number) => n.toLocaleString('es-ES', { minimumFractionDigits: 1,
   // al principio aún no hay oleadas y saldría siempre en rojo
   const color = v.tiempo < 120 || !v.difCs ? '' : v.difCs > 0 ? 'bien' : 'mal';
   const fila = (n: string, x: string, inv = false) => `<div><dt>${n}</dt><dd><span class="${inv ? 'inv' : ''}">${x}</span></dd></div>`;
-  capa.innerHTML = `<div class="cs"><b class="${color}">${uno(v.csMin)}</b><span>CS/min, meta ${uno(v.metaCs)}<br>${v.cs} CS${v.difCs ? `, <span class="dif ${color}">${v.difCs > 0 ? '+' : ''}${v.difCs}</span>` : ''}</span></div>
+  capa.innerHTML = `<div class="cs"><b class="${color}">${uno(v.csMin)}</b><span>CS/min, meta ${uno(v.metaCs)}<br>${v.aprox ? '≈' : ''}${v.cs} CS${v.difCs ? `, <span class="dif ${color}">${v.difCs > 0 ? '+' : ''}${v.difCs}</span>` : ''}</span></div>
     <dl>${fila('Oro sin gastar', v.oro.toLocaleString('es-ES'), v.oroAlto)}
     ${fila('Visión', v.visionParada ? `${v.vision}, igual ${v.visionParada} min` : String(v.vision), v.visionParada != null)}
     ${v.rival ? fila(v.rival.nombre, `niv. ${v.rival.nivel}, ${v.rival.cs}-${v.rival.cs + 9} CS`) + fila('Ventaja en objetos', `${v.rival.objetos > 0 ? '+' : ''}${v.rival.objetos.toLocaleString('es-ES')} oro`) : ''}

@@ -49,6 +49,8 @@ interface Opciones {
   vivo: () => Promise<any>;
   cambia: () => void;
   overlay: (v: Vivo | null) => void;
+  /** los CS que se ven en la pantalla, si se pueden leer */
+  pantalla?: (api: number) => number | null;
   compras: (c: Compra | null) => void;
   avisar: (titulo: string, texto: string, partida?: number) => void;
   rep: Reproductor;
@@ -143,11 +145,11 @@ export class Entrenador {
     const j = await this.o.vivo().catch(() => null);
     if (!j?.gameData) {
       // un fallo suelto no la da por acabada
-      if (this.enVivo && ++this.fallosVivo >= 3) { const d = this.seguidor.contador.desvios; if (d.length) apuntar(`cs: desvío en cada decena ${d.join(' ')}`); this.enVivo = false; this.dePartida = null; this.o.overlay(null); this.o.compras(null); }
+      if (this.enVivo && ++this.fallosVivo >= 3) { const { desvios: d, leidos, muestras } = this.seguidor.contador; if (muestras) apuntar(`cs: leídos ${leidos} de ${muestras} veces; desvío en cada decena ${d.join(' ')}`); this.enVivo = false; this.dePartida = null; this.o.overlay(null); this.o.compras(null); }
       return this.enVivo ? 1000 : 2000;
     }
     this.enVivo = true; this.fallosVivo = 0;
-    const v = this.d.ajustes.overlay ? this.seguidor.leer(j, this.d.ajustes, this.habitual() as MiRol) : null;
+    const v = this.d.ajustes.overlay ? this.seguidor.leer(j, this.d.ajustes, this.habitual() as MiRol, this.d.ajustes.leerCs ? this.o.pantalla : undefined) : null;
     const meta = v && v.tiempo < 90 && this.d.objetivos[(aRol(yoEnVivo(j)?.position) ?? this.habitual()) as MiRol];
     // primero lo de este cruce y luego tu objetivo
     const recuerda = v && v.tiempo < 45 && this.enEsta && this.ojo || meta && FALLOS[meta.clave as Fallo].nombre;
@@ -493,7 +495,7 @@ export class Entrenador {
       case 'ajustes':
         Object.assign(d.ajustes, { avisoOro: num(x.avisoOro, 100, 10000), derrotas: Math.round(num(x.derrotas, 1, 10)),
           opacidad: Math.round(num(x.opacidad, 15, 100)), opacidadTab: Math.round(num(x.opacidadTab, 15, 100)),
-          flash: x.flash === 'D' || x.flash === 'F' ? x.flash : '', carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, compras: !!x.compras });
+          flash: x.flash === 'D' || x.flash === 'F' ? x.flash : '', carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, leerCs: !!x.leerCs, compras: !!x.compras });
         if (this.fase === 'ChampSelect') await this.runasSolas();
         if (!d.ajustes.overlay) this.o.overlay(null);
         if (!d.ajustes.compras) this.o.compras(null);
