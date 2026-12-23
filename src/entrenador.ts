@@ -4,6 +4,7 @@ import { armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { botasGratis, calzadoMagico, comprar } from './compra';
 import { lecciones, malRato, mias, miDuelo } from './aprender';
 import { avisar } from './aviso';
+import { leccionesBot, RIVALES_BOT, socioDe, sopDe } from './bot';
 import { recomendarBaneos } from './baneos';
 import { planDeLinea, RIVALES_TOP, tipoRival } from './linea';
 import { CLAVES } from './metricas';
@@ -23,13 +24,20 @@ import { draftDe, pistaDe, Seguidor, rivalEnVivo, yoEnVivo } from './vivo';
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
 const HISTORIAL = 200, SIEMPRE = 60, PAGINA = 20;
 
+/** El support de los tuyos. Si el cliente no da las posiciones, solo si se ve claro */
+export function socioEn(otros: { campeon: number; real: Rol | null }[], vistas: ReturnType<typeof contar>, riot: Record<string, Rol[]>): number {
+  const x = otros.length > 4 ? undefined : repartir(otros, vistas, riot).find(r => r.rol === 'UTILITY');
+  return x && (x.real || x.seguro >= 50) ? x.campeon : 0;
+}
+
 export function leerDraft(j: any, vistas: ReturnType<typeof contar>, riot: Record<string, Rol[]>): Draft {
   const yo = j.myTeam?.find((p: any) => p.cellId === j.localPlayerCellId);
   const ids = (l: any[] = []) => l.map(p => p.championId).filter((x: number) => x > 0);
   const vetos = [...(j.bans?.myTeamBans ?? []), ...(j.bans?.theirTeamBans ?? [])].filter((x: number) => x > 0);
   // el campeón que marcas en tu turno sin bloquearlo solo sale en tu acción de elegir
   const marcado = (j.actions ?? []).flat().filter((a: any) => a.type === 'pick' && a.actorCellId === j.localPlayerCellId && a.championId > 0).at(-1)?.championId;
-  return { rol: aRol(yo?.assignedPosition), mio: yo?.championId || marcado || yo?.championPickIntent || 0,
+  const otros = (j.myTeam ?? []).filter((p: any) => p !== yo).map((p: any) => ({ campeon: p.championId || p.championPickIntent || 0, real: aRol(p.assignedPosition) })).filter((p: any) => p.campeon > 0);
+  return { rol: aRol(yo?.assignedPosition), socio: socioEn(otros, vistas, riot), mio: yo?.championId || marcado || yo?.championPickIntent || 0,
     aliados: (j.myTeam ?? []).filter((p: any) => p !== yo).map((p: any) => p.championId || p.championPickIntent || 0).filter((x: number) => x > 0),
     // desde el parche 27.1 el cliente enseña los roles rivales en los últimos segundos: si vienen, mandan
     rivales: repartir((j.theirTeam ?? []).filter((p: any) => p.championId > 0).map((p: any) => ({ campeon: p.championId, real: aRol(p.assignedPosition) })), vistas, riot),
@@ -83,7 +91,7 @@ export class Entrenador {
   objetos: Record<number, Objeto> = {};
   private fichas: Record<number, Ficha> = {};
   private build: Build | null = null;
-  private elegido: { mio: number; rival: number; rol: Rol | null } = { mio: 0, rival: 0, rol: null };
+  private elegido: { mio: number; rival: number; rol: Rol | null; socio: number; sop: number } = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 };
   private picks: Pick[] = [];
   datosRunas: DatosRunas = { nombres: {}, estilos: {} };
   datosHechizos: DatosHechizos = {};
@@ -125,7 +133,7 @@ export class Entrenador {
       if (fase !== antes) apuntar(`fase ${fase}`);
       const draft = fase === 'ChampSelect' ? leerDraft(await this.fuente.get('/lol-champ-select/v1/session').catch(() => ({})), contar(this.d.partidas), this.d.rolesRiot) : null;
       if (!EN_JUEGO.includes(fase)) { this.enEsta = false; this.dePartida = null; }
-      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; this.conHechizos = null; this.hechizosAMano = false; }
+      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; this.conHechizos = null; this.hechizosAMano = false; }
       // durante la partida se queda lo último del draft, para poder mirar la build
       if (!EN_JUEGO.includes(fase) && (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft))) {
         if (draft?.mio !== this.draft?.mio) this.elegido.mio = 0;
@@ -236,9 +244,11 @@ export class Entrenador {
     const n = (r: Rol) => this.d.partidas.filter(p => p.rol === r).length;
     return n('BOTTOM') > n('TOP') ? 'BOTTOM' : 'TOP';
   }
+  /** los dos supports, si vas de ADC */
+  private supports(rol: Rol) { return rol === 'BOTTOM' ? { socio: socioDe(this.draft, this.elegido.socio), sop: sopDe(this.draft, this.elegido.sop) } : { socio: 0, sop: 0 }; }
   private mesa() {
     const d = this.draft!, rol = d.rol ?? this.elegido.rol ?? this.habitual(), rival = rivalDe(d, rol, this.elegido.rival);
-    return { draft: d, rol, rival, aMano: !!rival && rival === this.elegido.rival, pool: rol === 'TOP' || rol === 'BOTTOM' ? this.d.ajustes.pool[rol] : [], partidas: this.d.partidas, puuid: this.d.puuid,
+    return { draft: d, rol, rival, ...this.supports(rol), aMano: !!rival && rival === this.elegido.rival, pool: rol === 'TOP' || rol === 'BOTTOM' ? this.d.ajustes.pool[rol] : [], partidas: this.d.partidas, puuid: this.d.puuid,
       fichas: this.fichas, nombre: (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}` };
   }
   private async traerFichas(ids: number[]) {
@@ -255,15 +265,15 @@ export class Entrenador {
       this.picks = recomendar(m);
     }
     const d = this.draft, e = this.elegido, rol = d?.rol ?? e.rol ?? this.habitual(), mio = e.mio || d?.mio || 0, rival = rivalDe(d, rol, e.rival);
-    this.baneos = !d || d.banea ? recomendarBaneos({ rol, mio, pool: rol === 'TOP' || rol === 'BOTTOM' ? this.d.ajustes.pool[rol] : [], rivales: RIVALES_TOP, fuera: [...(d?.fuera ?? []), ...(d?.aliados ?? [])], partidas: this.d.partidas, puuid: this.d.puuid,
+    this.baneos = !d || d.banea ? recomendarBaneos({ rol, mio, pool: rol === 'TOP' || rol === 'BOTTOM' ? this.d.ajustes.pool[rol] : [], rivales: rol === 'BOTTOM' ? RIVALES_BOT : RIVALES_TOP, fuera: [...(d?.fuera ?? []), ...(d?.aliados ?? [])], partidas: this.d.partidas, puuid: this.d.puuid,
       nombre: c => this.d.campeones[c]?.nombre ?? `Campeón ${c}` }) : [];
     if (!mio) { this.build = null; this.runas = null; this.plan = null; this.lecciones = []; this.ojo = ''; return; }
-    const rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : [])])], aliados = d?.aliados ?? [];
+    const { socio, sop } = this.supports(rol), rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : []), ...(sop ? [sop] : [])])], aliados = [...new Set([...(d?.aliados ?? []), ...(socio ? [socio] : [])])];
     await this.traerFichas([mio, ...rivales, ...aliados]);
-    const x = { mio, rol, rival, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas, puuid: this.d.puuid, nombre: (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}` };
+    const x = { mio, rol, rival, socio, sop, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas, puuid: this.d.puuid, nombre: (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}` };
     this.build = armar(x);
     if (this.build) this.build.duelo = miDuelo(duelo(mio, rival), x);
-    this.lecciones = lecciones({ ...x, tipo: c => tipoRival(c, this.fichas[c]) });
+    this.lecciones = [...rol === 'BOTTOM' ? leccionesBot(x) : [], ...lecciones({ ...x, tipo: c => tipoRival(c, this.fichas[c]) })].slice(0, 6);
     const rato = rival ? malRato(mias(x).filter(p => p.rival === rival)) : null;
     this.ojo = rato ? `Ojo del ${rato.de} al ${rato.a} contra ${x.nombre(rival)}` : '';
     this.plan = planDeLinea(x);
@@ -479,7 +489,7 @@ export class Entrenador {
         d.ajustes.saltar = !d.ajustes.saltar;
         break;
       case 'elegir':
-        this.elegido = { mio: Number(x.mio) || 0, rival: Number(x.rival) || 0, rol: rol(x.rol) };
+        this.elegido = { mio: Number(x.mio) || 0, rival: Number(x.rival) || 0, rol: rol(x.rol), socio: Number(x.socio) || 0, sop: Number(x.sop) || 0 };
         await this.calcular();
         this.o.cambia();
         return;

@@ -54,9 +54,9 @@ h2 { display: flex; justify-content: space-between; margin: 12px 0 8px; font-siz
 .sinfiltro .objeto img.luz { filter: none; }
 
 /* la tarjeta de la pantalla de carga */
-.aviso { padding: 14px 18px !important; font-size: 13px; line-height: 1.45; }
+.aviso { height: auto !important; max-height: 100%; padding: 14px 18px !important; font-size: 13px; line-height: 1.45; }
 .aviso > * { flex: none; }
-.aviso h1 { margin: 0; font-size: 19px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aviso h1 { margin: 0; font-size: 19px; line-height: 1.25; }
 .aviso h2 { margin: 11px 0 3px; padding-top: 9px; border-top: 1px solid #ededed; font-size: 11px; }
 .aviso .cita { white-space: pre-line; }
 .aviso p { padding-top: 8px; }

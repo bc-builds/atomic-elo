@@ -10,12 +10,13 @@ const MINIMO = 1.5; // puntos de matchup que tiene que costarte de media para me
 export function recomendarBaneos(m: MesaBaneos): Baneo[] {
   const mias = m.partidas.filter(p => p.puuid === m.puuid && p.rol === m.rol && p.rival), N = mias.length;
   const juego = (c: number) => mias.filter(p => p.campeon === c).length;
+  const hay = m.rol === 'TOP' || m.rol === 'BOTTOM';
   // si aún no has marcado a nadie, cuenta más quien más juegas
   const mios = (m.mio ? [m.mio] : [...new Set([...m.pool, ...mias.map(p => p.campeon).filter(c => juego(c) >= 5)])]).map(c => ({ c, peso: m.mio ? 1 : juego(c) + 2 }));
   if (!mios.length) return [];
   const total = mios.reduce((s, x) => s + x.peso, 0), no = new Set([...m.fuera, m.mio]);
-  return [...new Set([...(m.rol === 'TOP' ? m.rivales : []), ...mias.map(p => p.rival!)])].filter(r => r > 0 && !no.has(r)).map(r => {
-    const cruces = mios.map(({ c, peso }) => ({ c, peso, general: m.rol === 'TOP' ? duelo(c, r) : null, w: miDuelo(m.rol === 'TOP' ? duelo(c, r) : null, { mio: c, rival: r, rol: m.rol, partidas: m.partidas, puuid: m.puuid }) ?? 50 }));
+  return [...new Set([...(hay ? m.rivales : []), ...mias.map(p => p.rival!)])].filter(r => r > 0 && !no.has(r)).map(r => {
+    const cruces = mios.map(({ c, peso }) => ({ c, peso, general: hay ? duelo(c, r) : null, w: miDuelo(hay ? duelo(c, r) : null, { mio: c, rival: r, rol: m.rol, partidas: m.partidas, puuid: m.puuid }) ?? 50 }));
     const contra = mias.filter(p => p.rival === r), n = contra.length, g = contra.filter(p => p.gana).length;
     // lo que te pasa con cualquier campeón también dice algo, aunque menos
     const gen = n >= 2 ? conPeso(contra, p => p.gana ? -1 : 1) : { media: 0, total: 0 };

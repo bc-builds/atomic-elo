@@ -10,14 +10,16 @@ const CAMPEONES: [number, string, string][] = [
   [81, 'Ezreal', 'Ezreal'], [51, 'Caitlyn', 'Caitlyn'], [22, 'Ashe', 'Ashe'], [412, 'Thresh', 'Thresh'], [111, 'Nautilus', 'Nautilus'],
   [64, 'Lee Sin', 'LeeSin'], [254, 'Vi', 'Vi'], [103, 'Ahri', 'Ahri'], [134, 'Syndra', 'Syndra'], [117, 'Lulu', 'Lulu'],
   [39, 'Irelia', 'Irelia'], [777, 'Yone', 'Yone'], [10, 'Kayle', 'Kayle'], [36, 'Dr. Mundo', 'DrMundo'], [82, 'Mordekaiser', 'Mordekaiser'],
+  [67, 'Vayne', 'Vayne'], [804, 'Yunara', 'Yunara'], [157, 'Yasuo', 'Yasuo'], [42, 'Corki', 'Corki'], [89, 'Leona', 'Leona'], [99, 'Lux', 'Lux'],
 ];
 // lo que da el cliente de cada campeón: tipo de daño, roles, aguante y control
 const FICHAS: Record<number, [string, string[], number, number]> = {
   10: ['kMixed', ['marksman', 'mage'], 1, 1], 36: ['kPhysical', ['tank', 'fighter'], 3, 1], 82: ['kMagic', ['fighter', 'mage'], 2, 1], 777: ['kPhysical', ['fighter', 'assassin'], 1, 2],
   122: ['kPhysical', ['fighter', 'tank'], 2, 2], 134: ['kMagic', ['mage'], 1, 2], 111: ['kMagic', ['tank', 'support'], 3, 3], 64: ['kPhysical', ['fighter', 'assassin'], 1, 2],
   103: ['kMagic', ['mage', 'assassin'], 1, 2], 222: ['kPhysical', ['marksman'], 1, 2], 117: ['kMagic', ['support', 'mage'], 1, 2], 516: ['kPhysical', ['tank'], 3, 3], 412: ['kMagic', ['support', 'tank'], 2, 3],
-  254: ['kPhysical', ['fighter', 'assassin'], 2, 2], 145: ['kMixed', ['marksman'], 1, 0], 202: ['kPhysical', ['marksman', 'mage'], 1, 1], 81: ['kMixed', ['marksman', 'mage'], 1, 0], 51: ['kPhysical', ['marksman'], 1, 1], 22: ['kPhysical', ['marksman', 'support'], 1, 3],
+  254: ['kPhysical', ['fighter', 'assassin'], 2, 2], 145: ['kMixed', ['marksman'], 1, 0], 202: ['kPhysical', ['marksman', 'mage'], 1, 1], 81: ['kMixed', ['marksman', 'mage'], 1, 0], 51: ['kPhysical', ['marksman'], 1, 1], 67: ['kPhysical', ['marksman', 'assassin'], 1, 1], 804: ['kPhysical', ['marksman'], 1, 1], 157: ['kPhysical', ['fighter', 'assassin'], 1, 2], 42: ['kPhysical', ['marksman'], 1, 0], 89: ['kMagic', ['tank', 'support'], 3, 3], 99: ['kMagic', ['mage', 'support'], 1, 2], 22: ['kPhysical', ['marksman', 'support'], 1, 3],
 };
+const BAJAR = process.argv.includes('--adc'); // la demo, yendo de ADC
 const TOPS = [266, 164, 24, 58], TOPS_R = [516, 86, 122, 875], ADCS = [222, 145, 202], ADCS_R = [81, 51, 22];
 const YO = 'demo-puuid', CUANTAS = 48;
 
@@ -109,7 +111,7 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       if (ruta.endsWith('/lol-perks/v1/inventory')) return { canAddCustomPage: true };
       if (ruta.includes('/item-sets/')) return tienda;
       if (ruta.endsWith('/my-selection')) return { ...hechizos };
-      if (ruta.endsWith('/summoner-spells.json')) return ([[4, 'Destello'], [12, 'Teleportar'], [14, 'Prender'], [3, 'Extenuación'], [6, 'Fantasmal'], [11, 'Aplastar'], [7, 'Curar'], [32, 'Marca', 'ARAM']] as [number, string, string?][]).map(([id, name, modo]) => ({ id, name, iconPath: '', gameModes: [modo ?? 'CLASSIC'] }));
+      if (ruta.endsWith('/summoner-spells.json')) return ([[4, 'Destello'], [12, 'Teleportar'], [14, 'Prender'], [3, 'Extenuación'], [6, 'Fantasmal'], [11, 'Aplastar'], [7, 'Curar'], [21, 'Barrera'], [32, 'Marca', 'ARAM']] as [number, string, string?][]).map(([id, name, modo]) => ({ id, name, iconPath: '', gameModes: [modo ?? 'CLASSIC'] }));
       if (ruta.endsWith('/items.json')) return OBJETOS.map(([id, name, priceTotal, mejora, from]) => ({ id, name, priceTotal, from, inStore: true, to: mejora ? [1] : [] }));
       if (ruta.includes('/v1/champions/')) {
         const [damageType, roles, durability, crowdControl] = FICHAS[parseInt(ruta.split('/').at(-1)!)] ?? ['kPhysical', ['fighter'], 2, 1];
@@ -119,6 +121,8 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       if (ruta.endsWith('recommended-champion-positions')) return { 122: { recommendedPositions: ['TOP'] }, 134: { recommendedPositions: ['MIDDLE', 'BOTTOM'] }, 111: { recommendedPositions: ['UTILITY', 'JUNGLE'] } };
       if (ruta.endsWith('current-ranked-stats')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'IV', leaguePoints: 43 } } };
       if (ruta.endsWith('gameflow-phase')) return fase;
+      if (ruta.includes('champ-select') && BAJAR) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 222, assignedPosition: 'bottom', ...hechizos }, { cellId: 1, championId: 412, assignedPosition: 'utility' }, { cellId: 2, championId: 103, assignedPosition: 'middle' }],
+        theirTeam: [{ championId: 51 }, { championId: 111 }, { championId: 134 }], actions: [[{ type: 'pick', actorCellId: 0, championId: 0, completed: false, isAllyAction: true }]], bans: { myTeamBans: [24], theirTeamBans: [] } };
       if (ruta.includes('champ-select')) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 266, assignedPosition: 'top', ...hechizos }, { cellId: 1, championId: 64 }, { cellId: 2, championId: 103 }, { cellId: 3, championId: 222 }],
         theirTeam: [{ championId: 122 }, { championId: 134 }, { championId: 111 }], actions: [[{ type: 'ban', actorCellId: 0, championId: 0, completed: false }], [5, 6].map(actorCellId => ({ type: 'pick', actorCellId, completed: true })), [{ type: 'pick', actorCellId: 7, completed: true }], [{ type: 'pick', actorCellId: 0, championId: 0, completed: false, isAllyAction: true }], [8, 9].map(actorCellId => ({ type: 'pick', actorCellId, completed: false }))],
         bans: { myTeamBans: [24], theirTeamBans: [164] } };

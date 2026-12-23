@@ -1,6 +1,7 @@
 import { conPeso, miTipo } from './aprender';
 import { tipoRival } from './linea';
 import { claseDe, necesidades, type Clase } from './build';
+import { DUELOS_BOT, encaje } from './bot';
 import type { Draft, Ficha, Partida, ParteNota, Pick, Rol } from './tipos';
 
 // Qué campeón de los tuyos encaja mejor en este momento del draft. Son puntos, no un porcentaje de victoria
@@ -15,7 +16,8 @@ const DUELOS: Record<number, Record<number, number>> = {
   36: { 238: 40, 23: 43, 39: 44, 887: 44, 48: 44.5, 67: 45, 13: 60, 85: 56.5, 80: 56.5, 54: 56.5, 122: 56.5, 79: 56 },
   82: { 34: 36.5, 238: 37.5, 74: 41.5, 62: 61, 68: 56.5, 517: 54.5 },
 };
-export const duelo = (a: number, b: number): number | null => DUELOS[a]?.[b] ?? (DUELOS[b]?.[a] != null ? 100 - DUELOS[b][a] : null);
+const TODOS: typeof DUELOS = { ...DUELOS, ...DUELOS_BOT };
+export const duelo = (a: number, b: number): number | null => TODOS[a]?.[b] ?? (TODOS[b]?.[a] != null ? 100 - TODOS[b][a] : null);
 
 type Enemigo = 'cc' | 'explosion' | 'tanques' | 'magico' | 'lejos' | 'cuerpo';
 type Aliado = 'cc' | 'frente' | 'proteccion';
@@ -42,7 +44,7 @@ const SUFRE: Record<Enemigo, string> = { cc: 'Su control le hace daño', explosi
 const CASTIGA: Record<Enemigo, string> = { cc: 'Aguanta bien su control', explosion: 'No lo pueden reventar', tanques: 'Funde a sus tanques', magico: 'Aguanta bien su daño mágico', lejos: 'Llega a sus campeones de atrás', cuerpo: 'Van mucho al cuerpo a cuerpo y le viene bien' };
 const PIDE: Record<Aliado, string> = { cc: 'Aprovecha el control de', frente: 'Tiene por delante a', proteccion: 'Lo protege' };
 
-export interface Mesa { draft: Draft; rol: Rol; rival: number; aMano: boolean; pool: number[]; partidas: Partida[]; puuid: string; fichas: Record<number, Ficha>; nombre: (id: number) => string }
+export interface Mesa { draft: Draft; rol: Rol; rival: number; aMano: boolean; /** abajo: tu support y el suyo */ socio?: number; sop?: number; pool: number[]; partidas: Partida[]; puuid: string; fichas: Record<number, Ficha>; nombre: (id: number) => string }
 
 const acotar = (x: number, t: number) => Math.min(t, Math.max(-t, x));
 const NOMBRES = { tu: 'Tú con él', linea: 'Tu línea', rival: 'Rival', ciego: 'Sin saber rival', equipo: 'Tu equipo', contra: 'Su equipo' } as const;
@@ -117,6 +119,7 @@ export function recomendar(m: Mesa): Pick[] {
       if (!ofrece.cc.length && (F[c]?.cc ?? 0) >= 2) pon('equipo', 3, 'Trae el control que os falta');
     }
     for (const [k, w] of Object.entries(r.pide) as [Aliado, number][]) if (ofrece[k].length) pon('equipo', w * Math.min(1, ofrece[k].length / 2 + (k === 'cc' ? 0 : .3)), `${PIDE[k]} ${quien(ofrece[k])}`);
+    if (m.rol === 'BOTTOM') for (const y of encaje(c, m.socio ?? 0, m.sop ?? 0, F, nombre)) pon(y.clave, y.puntos, y.texto);
     for (const a of d.aliados) {
       const js = m.partidas.flatMap(p => { const x = p.builds?.find(b => b[0] === c && b[1] === m.rol), y = p.builds?.find(b => b[0] === a && b !== x); return x && y && x[2] === y[2] ? [x[2]] : []; });
       const g = js.filter(Boolean).length;

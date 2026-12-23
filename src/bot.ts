@@ -1,0 +1,209 @@
+import { conPeso, misTramos } from './aprender';
+import type { Draft, Ficha, Leccion, Partida, Plan, Rol } from './tipos';
+
+// La línea de abajo es un dos contra dos: manda más con quién vas y contra qué support que el cruce entre tiradores.
+// Las habilidades y los enfriamientos los da el cliente; lo demás es criterio propio, no estadística
+
+/** engancha: entra o agarra; pega: desgasta de lejos; protege: cura y escuda; mata: busca el todo o nada */
+export type Estilo = 'engancha' | 'pega' | 'protege' | 'mata';
+type Fuerza = [number, number, number]; // niveles 1-2, 3-5 y 6 en adelante, del 1 al 5
+type Tecla = 'P' | 'Q' | 'W' | 'E' | 'R';
+interface Mio { fuerza: Fuerza; combo: string; momento: string; con: Record<Estilo, string>; contra: Record<Estilo, string>; /** cuánto le viene bien cada tipo de support, de -4 a 4 */ bien: Record<Estilo, number>; mal: Record<Estilo, number> }
+
+const MIOS: Record<number, Mio> = {
+  67: { fuerza: [2, 3, 5], momento: 'La Espada del Rey Arruinado y el nivel 6. Hasta ahí, llegar vivo ya es ganar.',
+    combo: 'Golpe, Q y otros dos golpes seguidos al mismo: al tercero salta la W. La E, contra un muro o para quitarte a alguien de encima.',
+    con: { engancha: 'Ve solo cuando él ya haya agarrado a alguien: Q hacia ellos, tres golpes y E si queda un muro detrás.', pega: 'Deja que desgaste él y farmea. Entra cuando el rival baje de media vida, no antes.', protege: 'Es tu mejor pareja: cambios de tres golpes en cuanto te ponga el escudo, y fuera.', mata: 'No le sigas en todas. Ve cuando puedas pegar tres veces seguidas al mismo.' },
+    contra: { engancha: 'Guarda la E para el que entre: lo empujas y se acabó la jugada. No uses la Q hacia delante si aún tiene su agarre.', pega: 'Es tu peor línea: te pegan de más lejos. Cede minions, quédate a rango de experiencia y espera a la Espada.', protege: 'No te van a matar, así que haz cambios cortos y crece. Tú escalas mejor.', mata: 'No gastes la E para hacer daño: es lo que te salva cuando salten.' },
+    bien: { engancha: 2, pega: -1, protege: 3, mata: 0 }, mal: { engancha: -1, pega: -3, protege: 1, mata: -1 } },
+  145: { fuerza: [3, 4, 4], momento: 'Cuando evolucione la Q. Desde ahí, si uno se queda solo, lo matas.',
+    combo: 'Golpes hasta llegar a la quinta carga y Q cuando no haya minions cerca, para que todos los misiles vayan a él. La W, para añadir cargas a quien ya no se mueve.',
+    con: { engancha: 'Tu mejor pareja: su control también pone cargas. En cuanto agarre a alguien, W, golpes y Q.', pega: 'Tienes menos alcance que ellos. Usa la W cuando el suyo ya haya acertado y no fuerces cuerpo a cuerpo.', protege: 'No vais a matar pronto. Farmea, cambia golpes con su escudo puesto y espera a tu evolución.', mata: 'Ve con él al nivel 2 y 3: los dos sobre el mismo y se muere.' },
+    contra: { engancha: 'Ponte detrás de los minions y guarda la E para alejarte. Si falla, contesta tú.', pega: 'No les regales vida: colócate a un lado de la oleada, nunca detrás de los minions que van a morir.', protege: 'Espera a que gaste el escudo y entonces entra con todo. Si lo tiene, no vayas.', mata: 'Si se te echan encima, Q al que esté solo: a esa distancia pegas tú más.' },
+    bien: { engancha: 3, pega: -1, protege: 0, mata: 2 }, mal: { engancha: 0, pega: -2, protege: 1, mata: -1 } },
+  222: { fuerza: [3, 3, 4], momento: 'El primer objeto y los Huracanes. Si llegas igualada, las peleas son tuyas.',
+    combo: 'Carga la minigun con los minions y pégales con ella de cerca. Cohetes para llegar más lejos o darle a los dos. La E, a los pies de quien ya no se mueve.',
+    con: { engancha: 'Cuando agarre, E justo encima y a pegar. Ten la minigun cargada antes de que lo intente.', pega: 'Empujad con los cohetes y que él desgaste. Ganáis por torre, no por matar.', protege: 'Farmea tranquila y pega con los cohetes cada vez que se acerquen a por un minion.', mata: 'Sigue solo si el objetivo está frenado: no tienes con qué perseguir ni con qué huir.' },
+    contra: { engancha: 'No tienes huida: siempre con minions delante y la E guardada para tus pies cuando entren.', pega: 'Pega con los cohetes desde el borde y no te quedes quieta. Si te bajan a media vida, vuelve a base.', protege: 'Tu mejor línea: nadie te amenaza. Empuja, castiga y coge las placas.', mata: 'Desde el nivel 2 juega un paso más atrás. Si entran, E entre tú y ellos antes de pegar.' },
+    bien: { engancha: 2, pega: 1, protege: 3, mata: 0 }, mal: { engancha: -3, pega: -1, protege: 2, mata: -2 } },
+  81: { fuerza: [3, 3, 3], momento: 'El Brillo y luego la Fuerza de trinidad. Con cada Q pegas el doble.',
+    combo: 'W primero y Q después para que explote. La Q se para en los minions, así que muévete hasta tener hueco. La E, casi siempre para salir.',
+    con: { engancha: 'En cuanto agarre: W, Q, golpe y Q. Entra con la E solo si el rival ya ha gastado lo suyo.', pega: 'Tu mejor pareja: entre los dos no les dejáis acercarse a farmear. Tirad a la vez.', protege: 'Cambios de una Q y atrás. No buscas matar: buscas llegar al Brillo sin perder vida.', mata: 'Ten la W preparada para cuando salte: marca y remata sin entrar tú.' },
+    contra: { engancha: 'Tu E esquiva casi cualquier agarre, así que no la gastes para pegar. Sin ella, detrás de los minions.', pega: 'Tú también llegas lejos: tira Q entre los minions y no te quedes parado al farmear.', protege: 'Le cuesta más a él curar que a ti pegar: gástale el maná con Q sueltas.', mata: 'Cuando salte, E hacia atrás y a pegar mientras vuelve.' },
+    bien: { engancha: 1, pega: 3, protege: 1, mata: 1 }, mal: { engancha: 2, pega: 0, protege: -1, mata: 1 } },
+  804: { fuerza: [2, 3, 5], momento: 'El 6 y los dos primeros objetos. Con la R activa, la pelea es tuya.',
+    combo: 'Pega para cargar la Q y actívala cuando puedas quedarte pegando un rato. W para frenar y E para colocarte. Con la R, la E pasa a ser un desplazamiento.',
+    con: { engancha: 'Llega con la Q cargada en los minions. Cuando agarre, actívala y no pares de pegar.', pega: 'Tiene más alcance que tú: que castigue él y tú coge los minions.', protege: 'Tu mejor pareja: con escudo y velocidad puedes quedarte pegando con la Q activa.', mata: 'Entra después, nunca a la vez. Antes del 6 no tienes con qué escapar.' },
+    contra: { engancha: 'Hasta el 6 solo tienes la W para frenar y la E para correr. Minions delante y lejos de los arbustos.', pega: 'Te superan en alcance. Guarda la vida y acércate solo cuando hayan tirado lo suyo.', protege: 'Línea tranquila: crece y desde el 6 búscalos tú.', mata: 'W en cuanto salten y E hacia atrás. No actives la Q hasta que hayan gastado su entrada.' },
+    bien: { engancha: 2, pega: 0, protege: 3, mata: 0 }, mal: { engancha: -2, pega: -2, protege: 2, mata: -2 } },
+  157: { fuerza: [3, 4, 5], momento: 'El 6 con un support que levante, y luego el Arcoescudo.',
+    combo: 'Carga dos Q en los minions, acércate con la E entre ellos y suelta el tornado. La R entra con cualquiera que esté en el aire, aunque lo levante tu support.',
+    con: { engancha: 'Tu mejor pareja. Si levanta a alguien, desde el 6 tu R entra sola. Entra con él, no antes.', pega: 'Encajáis mal: él quiere distancia y tú cercanía. Farmea y entra cuando el rival haya gastado sus frenos.', protege: 'Que te ponga el escudo justo cuando entres con la E. Cambios cortos y vuelve por los minions.', mata: 'Todo o nada juntos al nivel 2 y 3. Avísale cuando tengas el tornado.' },
+    contra: { engancha: 'Guarda el muro para su agarre. Y no te muevas por minions que te lleven hasta él.', pega: 'Muy difícil: el muro para sus proyectiles, pero dura poco. Entra justo después de que tiren lo gordo.', protege: 'No te pueden parar: tornado, entra y al de atrás. Es de tus mejores líneas.', mata: 'De cerca ganas tú si llevas el escudo de la pasiva cargado.' },
+    bien: { engancha: 4, pega: -3, protege: 1, mata: 2 }, mal: { engancha: 0, pega: -3, protege: 2, mata: 1 } },
+  42: { fuerza: [3, 4, 4], momento: 'El Segador de esencia y el nivel 6. Con los cohetes ya castigas de lejos.',
+    combo: 'Q de lejos y golpe. Para pelear de verdad, E pegado a él, que le baja las defensas, y golpes. La W, para salir: entrar con ella es quedarse sin huida.',
+    con: { engancha: 'Cuando agarre, acércate con la E encendida y Q. A esa distancia pocos te aguantan.', pega: 'Q a la vez que él y atrás. Desde el 6, cohetes cada vez que se acerquen a la oleada.', protege: 'Aprovecha su escudo o su velocidad para acercarte con la E y volver.', mata: 'Entra con él en los niveles 2 y 3: Q y E a la vez hacen mucho daño pronto.' },
+    contra: { engancha: 'La W te saca de casi todo. Mientras la tengas puedes pegar; sin ella, detrás de los minions.', pega: 'Contesta con la Q y no te acerques con la E. Desde el 6 los cohetes igualan el alcance.', protege: 'Apriétale pronto: Q en cuanto gaste el escudo y E si te deja acercarte.', mata: 'Si saltan, E mientras retrocedes. Guarda la W hasta que hayan gastado el control.' },
+    bien: { engancha: 3, pega: 1, protege: 1, mata: 2 }, mal: { engancha: 0, pega: 0, protege: 1, mata: 0 } },
+};
+
+/** Supports: [estilo, fuerza, tecla que decide, qué hacer si lo tienes en contra, qué hacer si va contigo] */
+const SUPPORTS: Record<number, [Estilo, Fuerza, Tecla, string, string]> = {
+  412: ['engancha', [4, 4, 4], 'Q', 'El gancho se para en los minions: ponte detrás de ellos. Si lo falla, tenéis un buen rato para pegarle.', 'No te adelantes a su gancho: ve cuando lo acierte. Y si te tira la linterna, púlsala.'],
+  111: ['engancha', [4, 4, 5], 'Q', 'El ancla se para en los minions y también en los muros. No te pegues a él: su primer golpe te sujeta.', 'Con el ancla tienes tiempo de sobra: detrás vienen su golpe y su E. Pega desde el primer segundo.'],
+  89: ['engancha', [4, 5, 5], 'E', 'Su espada atraviesa los minions: no te tapan. Sal de lado. Si la falla, no puede entrar.', 'Pégale al que ella marque: cada marca que revientas es daño gratis. A los niveles 2, 3 y 6 vais a matar.'],
+  53: ['engancha', [3, 4, 4], 'Q', 'Un gancho y estás muerto, pero se para en los minions. No pises su lado de la oleada si no hay ninguno en medio.', 'Quita minions de en medio para que tenga hueco. Cuando traiga a uno, todo sobre él.'],
+  497: ['engancha', [2, 4, 5], 'W', 'Se ve caer: sal del círculo y se queda vendido entre vosotros. Desde el 6, no estéis juntos.', 'Entra muy rápido y vuelve a ti. Pega a quien levante, y no te alejes para que pueda volver.'],
+  12: ['engancha', [3, 4, 5], 'W', 'Te embiste desde lejos y luego te levanta. No te quedes entre él y su torre. Si gasta una de las dos, ya no hay jugada.', 'Espera a que levante con la Q. Desde el 6 puede aguantar la torre por ti: buscad a quien se quede bajo ella.'],
+  201: ['protege', [4, 4, 4], 'Q', 'Si te da, tres golpes más de cualquiera te aturden. Aléjate hasta que se vaya la marca. Su escudo para tus proyectiles.', 'En cuanto acierte la Q, pega tú: tus golpes completan el aturdido. Cuando ponga el escudo, quédate detrás.'],
+  526: ['engancha', [3, 4, 5], 'W', 'Salta desde el caballo y, a pie, es muy lenta. Sal de lado y pégale entonces.', 'Entra cuando caiga la W. Con la R os los junta: guarda lo que pegue en área.'],
+  555: ['mata', [3, 5, 5], 'Q', 'Si la carga mucho rato, lanza el gancho: ponte detrás de los minions. Desde el 6 no juegues por debajo de media vida.', 'Tú bajas y él remata. Con su E aturde al volver: pega en ese momento.'],
+  44: ['engancha', [3, 4, 4], 'E', 'El aturdido sale en línea y tarda: muévete de lado. Cuidado, que también sale desde su tirador.', 'Su E sale también desde ti si te ha puesto la W: colócate para que les dé.'],
+  78: ['engancha', [3, 4, 4], 'E', 'Te clava contra los muros: juega por el centro de la línea. Y su W corta los saltos.', 'Llevad la pelea cerca del muro. Si os saltan, ponte dentro de su W.'],
+  117: ['protege', [4, 4, 4], 'W', 'Te convierte en bicho y no puedes hacer nada. Pelea solo cuando la haya gastado.', 'Pega con su escudo puesto: su hada pega contigo. Pídele la W para ti cuando vayas a quedarte pegando.'],
+  40: ['protege', [4, 3, 4], 'Q', 'El tornado corta tu entrada. Espera a que lo tire. Al principio desgasta mucho con la W.', 'Su escudo te da daño: pega justo cuando te lo ponga. Si saltan, quédate cerca y ella los echa.'],
+  267: ['protege', [4, 4, 4], 'Q', 'La burbuja tarda en caer: muévete siempre. Si la falla, es vuestro momento.', 'Pega cuando te bendiga con la E: tus golpes frenan y así le entra la burbuja.'],
+  16: ['protege', [3, 3, 3], 'Q', 'Si te da, se cura. Esquívala y se queda sin aguante. Id a por ella: es blanda y no huye.', 'Cambia golpes sin miedo a perder vida, que te la devuelve. Pero no os dejéis pillar: no tiene cómo pararlos.'],
+  37: ['protege', [4, 3, 4], 'Q', 'Os desgasta sola a poco que os acerquéis. Es de papel: si la cogéis, muere. Desde el 6 os para a los dos.', 'Pega cada vez que ella pegue: su aura te da daño. No alarguéis si os entran.'],
+  902: ['protege', [3, 3, 4], 'Q', 'Con el balón os echa si entráis. Haced que lo gaste primero.', 'Su W te da alcance y vida: quédate cerca del fuego y pega desde más lejos.'],
+  350: ['protege', [2, 2, 4], 'Q', 'Mientras va subida no se la puede tocar: ve a por su tirador, que está solo. Pégale cuando se baje.', 'Es un uno contra dos: no te pongas a tiro de agarres. Crece y desde el 6 id juntos.'],
+  43: ['pega', [5, 4, 3], 'Q', 'La Q se para en el primer minion, pero estalla y salpica. Ponte lejos de la oleada, no detrás.', 'Aprovecha los dos primeros niveles: es cuando más pegáis. Que tire la Q cuando no haya minions en medio.'],
+  147: ['pega', [3, 4, 5], 'E', 'Si ya estás frenado, te sujeta. No os pongáis en línea: su R os coge a los dos.', 'Pega a quien ella sujete. Desde el 6, una R bien puesta es pelea ganada.'],
+  888: ['protege', [3, 4, 5], 'Q', 'Te sujeta y te lanza. Sal de su línea y no os pongáis uno detrás del otro. Con su R os pegáis entre vosotros.', 'Pega a quien ella haya marcado. Si caes con su W puesta, sigue pegando: matar te salva.'],
+  235: ['pega', [3, 3, 4], 'W', 'Si le da a alguien, sujeta a los de alrededor. No estéis juntos. Es frágil y no tiene huida.', 'Empieza ella con la W y tú sigues. Desde el 6 te escuda desde cualquier parte.'],
+  99: ['pega', [4, 4, 4], 'Q', 'Sujeta a los dos primeros que toca: un solo minion delante no te salva. Cuando la falle, id a por ella.', 'Cuando sujete a uno, todo sobre él. Que la guarde también para el que salte sobre ti.'],
+  63: ['pega', [4, 5, 5], 'Q', 'Solo aturde si ya estás ardiendo. Si te quema, sal de lado. No estéis pegados: su R rebota.', 'Hace el daño él solo: tú asegura los minions y remata.'],
+  143: ['pega', [4, 5, 4], 'E', 'Las raíces atraviesan los minions. Muévete de lado y rompe las plantas de un par de golpes.', 'Pega a quien ella sujete, y quédate cerca de sus plantas si os entran.'],
+  161: ['pega', [4, 4, 5], 'E', 'Su E os levanta y ahí os cae todo. Se ve en el suelo: sal enseguida. Sin ella, no puede pararos.', 'Que levante él y pega tú. Está vendido si le saltan: ponte entre los dos.'],
+  101: ['pega', [3, 4, 5], 'E', 'La bola aturde al primero que toca, y vale un minion. No te quedes quieto al farmear.', 'Que desgaste él. Si os saltan, su E es lo único que tenéis: no la gastéis para pegar.'],
+  25: ['pega', [3, 4, 4], 'Q', 'Se para en el primero que toca: con un minion delante no te llega. Si te da, son casi tres segundos quieto.', 'Pídele el escudo negro cuando vayas a entrar: no te pueden parar. Y pega a quien sujete.'],
+  50: ['pega', [3, 4, 5], 'E', 'La garra sujeta a la vuelta, no a la ida. Aléjate de donde vaya a volver. Desde el 6 no peleéis pegados a él.', 'Pega a quien traiga. De cerca aguanta mucho: que vaya él delante.'],
+  432: ['protege', [4, 4, 4], 'Q', 'Aturde si detrás de ti hay un muro u otro de los vuestros. Ponte en campo abierto.', 'Se irá a por campanas: juega atrás mientras falte. Cuando aturda, ve.'],
+  26: ['protege', [3, 4, 4], 'Q', 'Con dos bombas seguidas te aturde. En cuanto lleves una, aléjate de los tuyos y de la otra.', 'Pega cuando aturda y usa su velocidad para entrar o salir. Desde el 6 te revive: puedes arriesgar.'],
+  57: ['engancha', [3, 4, 4], 'W', 'Cuando te apunta ya no se esquiva. No te alejes de tu support. Y ojo con los arbustos: guarda ahí sus brotes.', 'Pega en cuanto se lance: sujeta seguro. Pasa por los arbustos con él.'],
+  22: ['pega', [4, 4, 4], 'W', 'La andanada se para en los minions: quédate detrás. Desde el 6 su flecha es una pelea segura: ten algo para esquivarla.', 'Pega a quien ella frene. Desde el 6, espera a la flecha y ve con todo.'],
+  80: ['mata', [5, 5, 3], 'W', 'Aturde seguro y desde el nivel 2. No te pongas a su alcance si no puedes contestar. Luego se queda sin nada.', 'Id a matar pronto: cada minuto que pasa vale menos. Cuando salte, todo sobre el mismo.'],
+  518: ['pega', [3, 4, 5], 'E', 'Atraviesa los minions y sujeta más tiempo cuantos más toque. No te escondas detrás de ellos.', 'Pega a quien sujete. Desde el 6 puede entrar disfrazada: estate listo.'],
+  223: ['engancha', [3, 4, 4], 'Q', 'Con tres golpes te sujeta. Que no te lleguen esas tres cargas: aléjate a la segunda.', 'Puede tragarte para salvarte: juega cerca de él. Pega a quien haya frenado.'],
+  800: ['pega', [4, 4, 4], 'W', 'Devuelve los proyectiles. No tires nada gordo mientras tenga el escudo delante.', 'Pega a quien ella sujete con la E. Está sola si le saltan.'],
+};
+
+/** Tiradores y demás de abajo: [fuerza, tecla que hay que respetar, qué hacer] */
+const TIRADORES: Record<number, [Fuerza, Tecla, string]> = {
+  222: [[3, 3, 4], 'E', 'No tiene huida: solo la E para pararos. Cuando la gaste, el primero que la agarre la mata.'],
+  145: [[3, 4, 4], 'P', 'A la quinta carga te revienta. Corta el cambio antes y quédate cerca de los minions, que reparten su Q.'],
+  202: [[4, 4, 4], 'P', 'La cuarta bala pega muchísimo: aléjate. Y mientras recarga, ve a por él.'],
+  81: [[3, 3, 3], 'E', 'Su Q se para en los minions. Cuando gaste la E, ya no tiene cómo escapar.'],
+  51: [[5, 4, 3], 'W', 'Te supera en alcance. No pises las trampas: cada una es un golpe gordo. Sobrevive a la línea y luego baja mucho.'],
+  22: [[4, 4, 4], 'W', 'Te frena con cada golpe. Detrás de los minions no te llega la andanada. No tiene huida.'],
+  15: [[3, 3, 4], 'E', 'Su escudo se come una habilidad. Gástaselo con algo flojo antes del control bueno.'],
+  21: [[4, 4, 5], 'Q', 'Rebota: si mata un minion, te da el doble. No te pongas detrás de uno a punto de morir. Guarda un control para cortar su R.'],
+  18: [[4, 5, 4], 'E', 'Si te pone la bomba, aléjate: cada golpe la hace más gorda. No pelees bajo de vida, que salta y se le recarga.'],
+  67: [[2, 3, 5], 'E', 'No te quedes con un muro detrás. Es floja al principio: castígala antes de la Espada.'],
+  96: [[2, 3, 4], 'W', 'Mientras le dura, pega de muy lejos. Retrocede y vuelve cuando se le acabe. No tiene huida.'],
+  29: [[2, 3, 4], 'Q', 'Si desaparece, juega atrás: vuelve pegando más rápido. Al principio es flojo.'],
+  429: [[4, 5, 4], 'E', 'Cada golpe te clava una lanza y luego las arranca todas. Corta pronto y no te vayas con muchas puestas.'],
+  119: [[5, 5, 4], 'Q', 'Tiene que recoger las hachas: ve hacia donde caen. Al principio no le ganas un cara a cara.'],
+  498: [[3, 4, 5], 'E', 'Las plumas del suelo vuelven y sujetan. Mira dónde están antes de pelear y sal de esa línea.'],
+  360: [[3, 5, 5], 'W', 'Borra los proyectiles durante un momento. Espera a que la gire antes de tirar lo bueno. Quiere que os juntéis.'],
+  895: [[2, 4, 5], 'W', 'Esquiva todos los golpes. Aléjate mientras le dure. Hasta que se acerque no hace nada: no la dejes farmear.'],
+  221: [[3, 3, 4], 'E', 'Cruza muros con ella y se escapa. Cuando la gaste, es blanda.'],
+  901: [[1, 2, 4], 'E', 'Al principio no hace daño: apriétale ya. Cuanto más dure la partida, peor.'],
+  804: [[2, 3, 5], 'Q', 'Con ella activa pega más rápido y salpica. Retrocede hasta que se le acabe. Antes del 6 casi no puede huir.'],
+  110: [[4, 4, 4], 'Q', 'Se ve cómo la carga: muévete de lado. No tiene huida. Desde el 6, no estéis pegados: su R pasa de uno a otro.'],
+  42: [[3, 4, 4], 'W', 'Es su única huida. Si la usa para entrar, a por él.'],
+  236: [[4, 5, 4], 'E', 'Entra, pega dos veces y sale. Contéstale cuando la haya gastado. Tiene poco alcance.'],
+  523: [[3, 4, 5], 'P', 'Mira qué arma lleva: la verde pega de lejos, la morada te sujeta y la roja lo cura. No tiene huida.'],
+  115: [[4, 4, 4], 'W', 'Es su única forma de apartaros. Cuando la gaste, entrad. Y cuidado con las placas: tira las torres muy rápido.'],
+  157: [[3, 4, 5], 'Q', 'Con el tornado cargado, aléjate de tus minions. Su muro para los proyectiles: espera a que lo ponga.'],
+  235: [[3, 3, 4], 'W', 'Sujeta al que toca y a los de alrededor. No estéis juntos. No tiene huida.'],
+  50: [[3, 4, 5], 'E', 'La garra sujeta a la vuelta. Desde el 6 no peleéis pegados a él.'],
+  30: [[3, 4, 5], 'Q', 'Muévete sin parar y no le des solo a ti: a uno suelto le pega el doble. Al morir sigue tirando: aléjate.'],
+  800: [[4, 4, 4], 'W', 'Devuelve los proyectiles. No tires nada gordo mientras tenga el escudo.'],
+  45: [[2, 3, 5], 'E', 'Dentro de la jaula no toques el borde. Cuando la gaste, no tiene nada más para pararos.'],
+  85: [[3, 4, 5], 'E', 'Con tres marcas te aturde. Aléjate a la segunda. Si entra corriendo, ya no puede salir.'],
+};
+
+/** Lo que solo pasa con esa pareja o en ese cruce: «mío+support» y «mío:rival» */
+const PAREJAS: Record<string, string> = {
+  '157+111': 'Su Q y su R te dejan entrar: con la R levanta y tu R sale sola.', '157+12': 'Su Q levanta a los dos: es tu R desde el nivel 6.', '157+497': 'Su W levanta en área: tu R os coge a todos.', '157+526': 'Su W los levanta al caer: ten la R lista.', '157+53': 'Gancho y su E, que levanta: ahí entra tu R.', '157+40': 'Su tornado y el tuyo valen igual: con cualquiera entra tu R.', '157+117': 'Su R sobre ti levanta a los que tengas al lado: entra y pídesela.', '157+161': 'Su E levanta: es de los pocos de lejos con los que tu R entra sola.',
+  '67+117': 'Con su W y su escudo te quedas pegando hasta el tercer golpe.', '67+16': 'Te devuelve lo que te quiten en cada cambio: alárgalos.', '67+40': 'Ella los aparta y tú también: a vosotros no se os entra.', '67+12': 'Él los empuja y tú los clavas: buscad un muro.',
+  '145+111': 'Cada control suyo es una carga tuya: con ancla y golpe ya llevas dos.', '145+89': 'Encadena tres controles: llegas a la quinta carga casi sin pegar.', '145+412': 'Desde el 6, su gancho marca al objetivo y tu R te lleva hasta él.', '145+555': 'Lo que él sujeta, tú lo revientas. Desde el 6 no debería escaparse nadie bajo de vida.',
+  '222+201': 'De tus mejores parejas: sus marcas las completas tú con la minigun y su escudo te protege.', '222+412': 'Su linterna es la huida que no tienes. Pon la E donde caiga el gancho.', '222+117': 'Con su escudo y su velocidad, la minigun no se despega.', '222+111': 'Pon tu E debajo del que ancle: se come dos controles.', '222+99': 'Ella sujeta y tú pones la E debajo.',
+  '81+43': 'Entre su Q y la tuya no les dejáis tocar un minion. Apretad los dos primeros niveles.', '81+99': 'Si ella sujeta, tu W y tu Q entran seguro.', '81+89': 'Quien ella marque lo rematas con W y Q sin acercarte.',
+  '804+902': 'Su W te da alcance justo donde te falta.', '804+117': 'Con velocidad y escudo, la Q activa dura entera.', '804+201': 'Sus marcas saltan enseguida con tu Q activa.',
+  '42+267': 'Su E hace que tus golpes frenen, y así sale la burbuja.', '42+89': 'Ella sujeta y tú pones la E encima: a los niveles 2 y 3 matáis.', '42+53': 'Si trae a uno, enciende la E antes de que toque el suelo.', '42+111': 'Ancla y tu E pegado: baja defensas y no se mueve.',
+};
+const CRUCES: Record<string, string> = {
+  '157:412': 'Tu muro para el gancho.', '157:53': 'Tu muro para el gancho.', '157:111': 'Tu muro para el ancla.', '157:89': 'Tu muro para su espada.', '157:99': 'Tu muro para casi todo lo suyo, también la Q.', '157:25': 'Tu muro para su Q.', '157:51': 'Tu muro para su R y sus golpes.', '157:22': 'Tu muro para su flecha.', '157:161': 'Es de tus peores líneas. Hasta el 6 no fuerces nada.', '157:201': 'Te aturde en cuanto entras a pegar. Espera a que falle la Q.',
+  '67:51': 'Te saca mucho alcance. No le discutas los dos primeros niveles.', '67:412': 'Tu E le corta la entrada, y también si viene por la linterna.', '67:89': 'Empújala en cuanto llegue: si gastas la E antes, te mata.', '67:555': 'No escondas la vida baja: tu E no llega si ya te ha sujetado.', '67:235': 'Tu Q esquiva bien su W. Entra justo después.',
+  '145:222': 'De cerca le ganas. Haz que gaste la E y entra.', '145:51': 'Te saca alcance: cógele los minions con la Q y espera al 6.', '145:117': 'No tires la R hasta que haya usado su W: te convierte al llegar.', '145:25': 'Su escudo negro impide que los tuyos pongan cargas con el control.',
+  '222:53': 'Sin huida, un gancho es la muerte. Siempre un minion en medio.', '222:89': 'Tus minions no paran su espada. Pon la E a tus pies en cuanto salga.', '222:157': 'Su muro para tus cohetes y tu R. Usa la minigun cuando ya no lo tenga.', '222:115': 'Os empuja y os quita torres. No dejes que le salga gratis: cohetes desde el borde.', '222:555': 'Por debajo de media vida, vuelve a base aunque pierdas una oleada.',
+  '81:157': 'Tu peor cruce: su muro te para Q y W. Farmea de lado y no pelees hasta que lo ponga.', '81:25': 'Si te sujeta sin E, no sales. Quédate detrás de un minion.', '81:360': 'Su W borra tu Q y tu W. Espera a que la gire.', '81:145': 'Con la E la dejas siempre sin llegar. Q entre los minions y fuera.',
+  '804:51': 'No le discutas los primeros niveles. Espera al 6.', '804:145': 'Se te echa encima desde el 6: guarda la R para ese momento.', '804:161': 'Te toca siempre primero. Muévete de lado y no te quedes a pegar.', '804:67': 'Te gana desde la Espada: castígala antes.',
+  '42:30': 'Tu peor cruce: te gana de lejos y al morir sigue pegando. No te quedes a rematarlo.', '42:115': 'Te gana de lejos. Usa la W para cruzar solo si ya ha gastado la suya.', '42:85': 'Le ganas de lejos: no dejes que se acerque gratis.', '42:67': 'Castígala pronto con la Q: luego te supera.',
+};
+
+/** % de victorias en los cruces más claros, Emerald+ del parche 16.24 (OP.GG, diciembre de 2026). Solo los que publican */
+export const DUELOS_BOT: Record<number, Record<number, number>> = { 67: { 136: 44 }, 145: { 96: 43.5 }, 222: { 163: 41, 85: 55 }, 81: { 157: 41.5 }, 804: { 161: 42, 145: 53.5 }, 157: { 161: 41.5, 110: 58.5 }, 42: { 30: 35.5, 85: 58.5 } };
+
+export const estiloDe = (c: number, f?: Ficha): Estilo | null => SUPPORTS[c]?.[0] ?? (!c || !f ? null : f.roles.includes('tank') ? 'engancha' : f.roles[0] === 'support' ? 'protege' : f.roles[0] === 'assassin' || f.roles[0] === 'fighter' ? 'mata' : 'pega');
+export const RIVALES_BOT = Object.keys(TIRADORES).map(Number);
+export const CON_PLAN_BOT = { mios: Object.keys(MIOS).map(Number), supports: Object.keys(SUPPORTS).map(Number), tiradores: RIVALES_BOT, parejas: Object.keys(PAREJAS), cruces: Object.keys(CRUCES) };
+
+/** Lo que suma o resta cada support a tu campeón, para recomendar pick */
+export function encaje(mio: number, socio: number, sop: number, F: Record<number, Ficha>, nombre: (c: number) => string) {
+  const yo = MIOS[mio], a = estiloDe(socio, F[socio]), b = estiloDe(sop, F[sop]), r: { clave: 'equipo' | 'contra'; puntos: number; texto: string }[] = [];
+  if (!yo) return r;
+  if (a) { const x = yo.bien[a] + (PAREJAS[`${mio}+${socio}`] ? 1.5 : 0); r.push({ clave: 'equipo', puntos: x, texto: `${x > 0 ? 'Encaja con' : 'No encaja con'} ${nombre(socio)} en línea` }); }
+  if (b) r.push({ clave: 'contra', puntos: yo.mal[b], texto: `${yo.mal[b] > 0 ? 'Lleva bien la línea' : 'Sufre en línea'} contra ${nombre(sop)}` });
+  return r;
+}
+
+/** Los dos supports de una partida guardada: el tuyo y el de enfrente */
+export function supports(p: Partida): { socio: number; sop: number } {
+  const l = (p.builds ?? []).filter(b => b[1] === 'UTILITY');
+  return { socio: l.find(b => b[2] === p.gana)?.[0] ?? 0, sop: l.find(b => b[2] !== p.gana)?.[0] ?? 0 };
+}
+/** Cómo te va en línea con ese support y contra el otro */
+export function leccionesBot(x: { mio: number; partidas: Partida[]; puuid: string; socio: number; sop: number; nombre: (c: number) => string }): Leccion[] {
+  const mias = x.partidas.filter(p => p.puuid === x.puuid && p.rol === 'BOTTOM'), r: Leccion[] = [];
+  const di = (l: Partida[], que: string, consejo: string) => {
+    if (l.length < 2) return;
+    const w = conPeso(l, p => p.gana ? 1 : 0).media, con = l.filter(p => p.metricas.muertesLinea != null), mueren = con.length ? con.reduce((s, p) => s + p.metricas.muertesLinea!, 0) / con.length : 0, mal = w <= .4 || mueren >= 2;
+    r.push({ que: mal ? 'mal' : w >= .6 ? 'bien' : '', texto: `${que} ganas ${l.filter(p => p.gana).length} de ${l.length}${con.length ? `, con ${mueren.toLocaleString('es-ES', { maximumFractionDigits: 1 })} ${mueren === 1 ? 'muerte' : 'muertes'} en línea de media` : ''}.`, consejo: mal ? consejo : '' });
+  };
+  if (x.sop) di(mias.filter(p => supports(p).sop === x.sop), `Contra ${x.nombre(x.sop)} de support`, SUPPORTS[x.sop]?.[3] ?? '');
+  if (x.socio) di(mias.filter(p => supports(p).socio === x.socio), `Con ${x.nombre(x.socio)} de support`, SUPPORTS[x.socio]?.[4] ?? '');
+  return r;
+}
+
+const TRAMOS = ['Niveles 1 y 2', 'Niveles 3 a 5', 'Del 6 en adelante'];
+export function planDeBot(x: { mio: number; rival: number; rol: Rol; socio?: number; sop?: number; partidas?: Partida[]; puuid?: string; fichas: Record<number, Ficha>; nombre: (c: number) => string }): Plan | null {
+  const { mio, rival, socio = 0, sop = 0 } = x;
+  if (x.rol !== 'BOTTOM' || !mio || !rival && !socio && !sop) return null;
+  const yo = MIOS[mio], el = TIRADORES[rival], S = SUPPORTS[socio], E = SUPPORTS[sop], a = estiloDe(socio, x.fichas[socio]), b = estiloDe(sop, x.fichas[sop]);
+  if (!yo && !el && !S && !E) return null;
+  const mia = yo?.fuerza ?? TIRADORES[mio]?.[0];
+  // sin los dos tiradores no se sabe quién manda; al support que falta se le da lo normal
+  const dif = mia && el ? mia.map((f, i) => (f + (S?.[1][i] ?? 3.5) - el[0][i] - (E?.[1][i] ?? 3.5)) * .75) : [];
+  const pct = DUELOS_BOT[mio]?.[rival] ?? (DUELOS_BOT[rival]?.[mio] != null ? 100 - DUELOS_BOT[rival][mio] : null), sesgo = pct == null ? 0 : Math.max(-1, Math.min(1, (pct - 50) / 6));
+  const tuyos = rival ? misTramos({ mio, rival, rol: 'BOTTOM', partidas: x.partidas ?? [], puuid: x.puuid ?? '' }) : null;
+  const segun = (d: number) => d >= 1 ? 'pelea' as const : d <= -1 ? 'cuidado' as const : 'igual' as const;
+  const tramos: Plan['tramos'] = (dif.length || tuyos ? TRAMOS : []).map((cuando, i) => {
+    const d = (dif[i] ?? 0) + sesgo, t = tuyos?.[i], que = segun(d + (t?.cambio ?? 0)), papel = segun(d);
+    return { cuando, que, ...(t?.texto ? { tuyo: t.texto, ...(dif.length && papel !== que ? { papel } : {}) } : {}) };
+  });
+  const clave = (c: number, tecla: string, texto: string) => { const s = x.fichas[c]?.habilidades?.[tecla]; return { tecla, nombre: s?.nombre ?? '', segundos: s && s.segundos >= 4 ? s.segundos : 0, texto }; };
+  const pronto = tramos.slice(0, 2), mal = pronto.filter(t => t.que === 'cuidado').length, bien = pronto.filter(t => t.que === 'pelea').length;
+  const ola = mal > bien ? b === 'engancha' || b === 'mata' ? 'Que choque cerca de vuestra torre, con minions siempre entre su support y tú. Si os empujan, mejor: así viene vuestro jungla.' : 'Cede la oleada antes que la vida. Bajo la torre farmea con calma y no contestes a cada golpe.'
+    : bien > mal ? a === 'pega' ? 'Empujad desde el principio: subid antes al 2 y desgastadlos bajo su torre. Con visión en el río.' : a === 'engancha' || a === 'mata' ? 'Subid antes al 2 y buscad la pelea ahí. No la metáis en su torre: tu support necesita sitio para entrar.' : 'Tenedla en el centro y castigad cada minion que quieran coger.'
+    : 'Pelead por subir antes al 2: quien llega primero manda. Luego, en el centro y sin empujar sin visión.';
+  const cruce = [socio && PAREJAS[`${mio}+${socio}`], sop && CRUCES[`${mio}:${sop}`], rival && CRUCES[`${mio}:${rival}`]].filter(Boolean).join(' ');
+  return { mio, rival, tramos, espera: el ? clave(rival, el[1], el[2]) : null, golpes: b && yo ? yo.contra[b] : '', combo: yo?.combo ?? '', cruce, ola: tramos.length ? ola : '', momento: yo?.momento ?? '', conocido: !!el || !rival, propio: !!yo,
+    bot: { socio, sop, con: a && yo ? yo.con[a] : '', consejo: S?.[4] ?? '', ojo: E ? clave(sop, E[2], E[3]) : null } };
+}
+/** El support de tu equipo: el que diga el cliente o, si no lo dice, el que más pinta tiene */
+export const socioDe = (d: Draft | null, elegido: number) => elegido || d?.socio || 0;
+export const sopDe = (d: Draft | null, elegido: number) => { const x = d?.rivales.find(r => r.rol === 'UTILITY'); return x?.real ? x.campeon : elegido || x?.campeon || 0; };

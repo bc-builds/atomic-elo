@@ -1,5 +1,6 @@
 import { A_DISTANCIA } from './build';
 import { misTramos } from './aprender';
+import { planDeBot } from './bot';
 import { duelo } from './picks';
 import type { Ficha, Partida, Plan, Rol } from './tipos';
 
@@ -112,7 +113,8 @@ const tipoDe = (c: number, f?: Ficha): Tipo => A_DISTANCIA.has(c) || ['marksman'
 /** null si no se sabe: mejor eso que meterlo en el saco que no es */
 export const tipoRival = (c: number, f?: Ficha): Tipo | null => RIVALES[c]?.[0] ?? (f || A_DISTANCIA.has(c) ? tipoDe(c, f) : null);
 
-export function planDeLinea(x: { mio: number; rival: number; rol: Rol; partidas?: Partida[]; puuid?: string; fichas: Record<number, Ficha>; nombre: (c: number) => string }): Plan | null {
+export function planDeLinea(x: { mio: number; rival: number; rol: Rol; socio?: number; sop?: number; partidas?: Partida[]; puuid?: string; fichas: Record<number, Ficha>; nombre: (c: number) => string }): Plan | null {
+  if (x.rol === 'BOTTOM') return planDeBot(x);
   if (x.rol !== 'TOP' || !x.mio || !x.rival || x.mio === x.rival) return null;
   const yo = MIOS[x.mio], el = RIVALES[x.rival], ficha = x.fichas[x.rival];
   if (!yo && !el) return null;

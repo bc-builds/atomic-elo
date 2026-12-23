@@ -6,6 +6,7 @@ import { candidatos, DE, esFallo, FALLOS, ganadas, medibles, progreso as avance,
 import { foco } from '../src/repaso';
 import { FASES, mediaFases, repartir, type Fase } from '../src/fases';
 import { csEsperados } from '../src/vivo';
+import { socioDe, sopDe } from '../src/bot';
 import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
 import type { Baneo, Build, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
@@ -22,7 +23,7 @@ const ANIMOS = ['', 'Fatal', 'Mal', 'Normal', 'Bien', 'Genial'];
 
 let e: Estado;
 let vista: Vista = 'inicio', rol: MiRol | null = null, cola = 'solo', metrica: Metrica = 'csMin', abierta: number | null = null;
-let dMio = 0, dRival = 0, sucio = false, pendiente = false, repasada = 0, busca = '';
+let dMio = 0, dRival = 0, dSocio = 0, dSop = 0, sucio = false, pendiente = false, repasada = 0, busca = '';
 const visor = new Visor();
 let atras = 0; // semanas hacia atrás en el resumen
 let suelto = ''; // vídeo abierto de una partida que no está en el historial
@@ -237,12 +238,16 @@ const objeto = (p: PiezaBuild) => `<li>${iconoDe(p)}<div><b>${esc(p.nombre)}</b>
 const TRAMO = { pelea: 'Busca pelea', igual: 'Igualado: solo si falla algo', cuidado: 'Juega seguro' };
 function panelPlan(p: Plan | null) {
   if (!p) return '';
-  const punto = (t: string, x: string) => x ? `<h3>${t}</h3><p>${esc(x)}</p>` : '', s = p.espera;
-  return `<section class="panel build plan"><h2>Cómo jugar la línea: ${esc(campeon(p.mio))} contra ${esc(campeon(p.rival))}</h2>
+  const punto = (t: string, x: string) => x ? `<h3>${t}</h3><p>${esc(x)}</p>` : '', s = p.espera, b = p.bot;
+  const ojo = (s: Plan['espera'], de = '') => s ? `<h3>${s.tecla === 'P' ? `Vigila ${de ? `la pasiva de ${de}` : 'su pasiva'}` : `Espera a ${de ? `la ${s.tecla} de ${de}` : `su ${s.tecla}`}`}</h3><p>${s.nombre ? `<b>${esc(s.nombre)}</b>${s.segundos ? `, ${s.segundos} s al nivel 1` : ''}. ` : ''}${esc(s.texto)}</p>` : '';
+  const abajo = b && `<div class="columnas"><div>${b.socio ? `${punto(`Con ${campeon(b.socio)}`, [b.consejo, b.con].filter(Boolean).join(' '))}` : `<h3>Con tu support</h3><p>Aún no se sabe quién es. Si ya lo sabes, elígelo abajo.</p>`}${punto('Lo especial de esta línea', p.cruce)}</div>
+  <div>${b.sop ? ojo(b.ojo, esc(campeon(b.sop))) + punto(`Contra ${campeon(b.sop)}`, p.golpes) : '<h3>Contra su support</h3><p>Aún no ha salido. Es lo que más cambia tu línea.</p>'}${s ? ojo(s, esc(campeon(p.rival))) : ''}</div>
+  <div>${punto('La oleada', p.ola)}${punto('Tu combo', p.combo)}${punto('Tu momento', p.momento)}</div></div>`;
+  return `<section class="panel build plan"><h2>Cómo jugar la línea: ${esc(campeon(p.mio))}${b?.socio ? ` y ${esc(campeon(b.socio))}` : ''}${p.rival || b?.sop ? ` contra ${[p.rival, b?.sop].filter(Boolean).map(c => esc(campeon(c!))).join(' y ')}` : ''}</h2>
   ${p.tramos.length ? `<ul class="tramos">${p.tramos.map(t => `<li class="${t.que}"><span>${t.cuando}</span><b>${TRAMO[t.que]}</b>${t.tuyo ? `<span class="tuyo">Tú: ${esc(t.tuyo)}.${t.papel ? ` Sobre el papel, «${TRAMO[t.papel].toLowerCase()}».` : ''}</span>` : ''}</li>`).join('')}</ul>` : ''}
-  <div class="columnas"><div>${s ? `<h3>${s.tecla === 'P' ? 'Vigila su pasiva' : `Espera a su ${s.tecla}`}</h3><p>${s.nombre ? `<b>${esc(s.nombre)}</b>${s.segundos ? `, ${s.segundos} s al nivel 1` : ''}. ` : ''}${esc(s.texto)}</p>` : ''}${punto('En este cruce', p.cruce)}</div>
+  ${abajo || `<div class="columnas"><div>${ojo(s)}${punto('En este cruce', p.cruce)}</div>
   <div>${punto('Cómo cambiar golpes', p.golpes)}${punto('Tu combo', p.combo)}</div>
-  <div>${punto('La oleada', p.ola)}${punto('Tu momento', p.momento)}</div></div>
+  <div>${punto('La oleada', p.ola)}${punto('Tu momento', p.momento)}</div></div>`}
   <p class="pie">${!p.conocido ? `No tengo plan propio contra ${esc(campeon(p.rival))}, así que va por su tipo de campeón. ` : !p.propio ? `De ${esc(campeon(p.mio))} no tengo plan: esto es solo lo que hace tu rival. ` : ''}Son consejos, no estadística${p.tramos.some(t => t.tuyo) ? '; lo que pone «Tú» sí sale de tus partidas' : ''}. Si algo no te cuadra, apúntalo en las notas del matchup.</p></section>`;
 }
 function panelRunas(r: Runas | null, mio: number) {
@@ -315,6 +320,7 @@ function draft() {
       <p class="pie">Roles según dónde se juega más cada campeón. Si tu rival es otro, púlsalo.</p>` : ''}
     <label>Tu campeón<select data-c="dMio">${opciones([['0', 'Elige'], ...nombres], String(mio))}</select></label>
     <label>Rival de línea<select data-c="dRival">${opciones([['0', 'Elige'], ...nombres], String(rival))}</select></label>
+    ${(d?.rol ?? r) === 'BOTTOM' ? `<label>Tu support<select data-c="dSocio">${opciones([['0', 'Elige'], ...nombres], String(socioDe(d, dSocio)))}</select></label><label>Su support<select data-c="dSop">${opciones([['0', 'Elige'], ...nombres], String(sopDe(d, dSop)))}</select></label>` : ''}
     ${mio && rival ? `<p>${mu.length ? `Has ganado ${mu.filter(p => p.gana).length} de ${mu.length}. Oro al 15 de media: ${formato('oro15', media(mu.map(p => p.metricas.oro15)))}.` : 'Nunca has jugado este matchup, al menos en el historial guardado.'}</p>${notaMatchup(mio, rival)}` : vacio('Elige los dos campeones para ver tu historial y tus notas.')}</section></div>`;
 }
 
@@ -443,11 +449,11 @@ async function hacer(q: string, x?: unknown) {
   if (!r.ok) avisar(r.error ?? 'Algo ha fallado.');
   return r;
 }
-const elegir = () => { if (vista === 'draft') void hacer('elegir', { mio: dMio, rival: dRival, rol: rolActual() }); };
+const elegir = () => { if (vista === 'draft') void hacer('elegir', { mio: dMio, rival: dRival, rol: e.draft?.rol ?? rolActual(), socio: dSocio, sop: dSop }); };
 async function traer(forzar = false) {
   const antes = e?.fase, marcado = e?.draft?.mio;
   e = await window.elo.estado();
-  if (e.fase === 'ChampSelect' && antes !== 'ChampSelect') { dMio = dRival = 0; if (!e.demo && !escribiendo()) vista = 'draft'; }
+  if (e.fase === 'ChampSelect' && antes !== 'ChampSelect') { dMio = dRival = dSocio = dSop = 0; if (!e.demo && !escribiendo()) vista = 'draft'; }
   if (e.draft && e.draft.mio !== marcado) dMio = 0; // has marcado otro en el cliente: manda ese
   if (e.repasada && e.repasada !== repasada) { repasada = e.repasada; if (e.fase !== 'ChampSelect' && !escribiendo()) { vista = 'partidas'; suelto = ''; abierta = repasada; scrollTo(0, 0); } }
   if (!forzar && escribiendo()) pendiente = true; else pintar();
@@ -530,6 +536,8 @@ document.addEventListener('change', async ev => {
     case 'metrica': metrica = t.value as Metrica; pintar(); break;
     case 'dMio': dMio = Number(t.value); pintar(); elegir(); break;
     case 'dRival': dRival = Number(t.value); pintar(); elegir(); break;
+    case 'dSocio': dSocio = Number(t.value); pintar(); elegir(); break;
+    case 'dSop': dSop = Number(t.value); pintar(); elegir(); break;
     case 'objetivo': await hacer('objetivo', { rol: rolActual(), clave: t.value }); t.blur(); await traer(true); break;
     case 'corregir': await hacer('rol', { id: t.dataset.id, rol: t.value }); await traer(true);
   }

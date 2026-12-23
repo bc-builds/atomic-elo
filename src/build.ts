@@ -41,16 +41,16 @@ const FONDO: Record<Clase, [number, number][]> = {
 };
 const BOTAS: Record<Clase, number> = { critico: 3006, impacto: 3006, letal: 3158, luchador: 0, tanque: 0, mago: 3020, magoLuchador: 3020 }; // 0: según el rival
 /** Base de cada campeón: tipo, primeros objetos, botas (0: según el rival) y otros que le van mejor de lo normal.
- *  Puesta a mano; tus partidas la van corrigiendo. Los seis primeros están contrastados con las estadísticas de Esmeralda+ del 16.24 */
+ *  Puesta a mano; tus partidas la van corrigiendo. Los seis primeros y los siete ADC de serie están contrastados con las estadísticas de Esmeralda+ del 16.24 */
 export const BASES: Record<number, [Clase, number[], number?, [number, number][]?]> = {
   39: ['luchador', [3153, 3181], 0, [[3091, 4], [6333, 3.5], [3026, 3], [2517, 2]]], 164: ['luchador', [3078, 3074], 0, [[6333, 4], [3026, 2.5]]], 777: ['critico', [3153, 6673, 3031], 3006, [[6333, 3.5]]],
   10: ['mago', [3115, 2510, 3089], 3009], 36: ['tanque', [3083, 3084, 3748], 3009, [[3065, 3.5]]], 82: ['magoLuchador', [3116, 4633, 6653], 0],
   // ADC
-  222: ['critico', [3032, 3085, 3031]], 202: ['critico', [6676, 3031, 3094], 3009], 145: ['impacto', [6672, 3124, 3115]], 81: ['letal', [3078, 3004, 6694], 3158], 51: ['critico', [3032, 3031, 3094]],
+  222: ['critico', [2523, 3085, 3031]], 202: ['critico', [6676, 3031, 3094], 3009], 145: ['impacto', [6672, 3124, 3302]], 81: ['letal', [3078, 3004, 3161], 3158, [[6694, 4.5]]], 51: ['critico', [3032, 3031, 3094]],
   22: ['critico', [3032, 3085, 3031]], 236: ['critico', [3508, 6675, 3031], 3158], 21: ['critico', [6676, 3031], 3009], 119: ['critico', [3072, 6676, 3031]], 18: ['critico', [3032, 3094, 3031]],
   67: ['impacto', [3153, 3124, 3302]], 96: ['impacto', [3153, 3124, 3302]], 110: ['impacto', [3153, 3124, 3302]], 429: ['impacto', [3153, 3124, 3302]], 29: ['critico', [3032, 3085, 3031]],
   15: ['critico', [3508, 6675, 3031]], 360: ['critico', [6676, 3031, 3072]], 498: ['critico', [3508, 6675, 3031]], 523: ['critico', [3032, 3031, 3085]], 895: ['critico', [3508, 3031, 3046]],
-  901: ['critico', [3508, 3094, 3031], 3158], 804: ['critico', [3032, 3085, 3031]], 221: ['critico', [3032, 3085, 3031]], 42: ['critico', [3078, 3031, 3094], 3158], 166: ['critico', [6676, 3031]], 235: ['critico', [6676, 3094, 3031], 3009],
+  901: ['critico', [3508, 3094, 3031], 3158], 804: ['critico', [6672, 3085, 3031]], 221: ['critico', [3032, 3085, 3031]], 42: ['critico', [3508, 6676, 3031], 0], 166: ['critico', [6676, 3031]], 235: ['critico', [6676, 3094, 3031], 3009],
   // top
   266: ['luchador', [6610, 3071]], 24: ['luchador', [3078, 6610]], 58: ['luchador', [6692, 3071]], 86: ['luchador', [6631, 3071]], 122: ['luchador', [6631, 3742]],
   875: ['luchador', [6631, 3053]], 114: ['luchador', [3074, 3078]], 92: ['luchador', [6692, 3071], 3158], 150: ['luchador', [3078, 3071]], 80: ['luchador', [6692, 3071]],
@@ -62,6 +62,8 @@ export const BASES: Record<number, [Clase, number[], number?, [number, number][]
   27: ['magoLuchador', [3116, 6653]], 887: ['magoLuchador', [3115, 4633]], 68: ['magoLuchador', [6653, 3157]], 50: ['magoLuchador', [3116, 6653]], 517: ['magoLuchador', [4633, 3157]],
   85: ['mago', [3157, 4645]], 17: ['mago', [3115, 6653]], 8: ['mago', [3152, 4645]], 13: ['mago', [6657, 3003]], 84: ['mago', [3152, 3157]],
 };
+/** Abajo se los hacen de otra manera */
+const BASES_BOT: Record<number, number[]> = { 157: [6673, 3031, 6333] };
 // lo que la ficha del cliente no dice. 2 es mucho, 1 es algo
 const CURAN: Record<number, number> = { 266: 2, 16: 2, 8: 2, 517: 2, 50: 2, 36: 2, 350: 2, 37: 1, 267: 1, 19: 2, 233: 2, 9: 1, 420: 1, 114: 1, 2: 1, 360: 1, 106: 1, 154: 1, 122: 1, 141: 1, 200: 1, 234: 1, 39: 1, 887: 1, 235: 1, 895: 1, 23: 1, 77: 1, 11: 1, 58: 1, 44: 1, 147: 1, 902: 1, 75: 1 };
 const ESCUDAN: Record<number, number> = { 117: 2, 40: 2, 43: 2, 147: 2, 875: 2, 98: 1, 427: 2, 61: 1, 157: 1, 92: 1, 223: 2, 72: 1, 14: 2, 82: 2, 99: 1, 350: 1, 497: 1, 888: 1, 164: 1 };
@@ -79,14 +81,14 @@ export const claseDe = (id: number, f?: Ficha): Clase => BASES[id]?.[0] ?? (!f ?
   : f.dano === 'magico' ? f.roles.includes('fighter') ? 'magoLuchador' : 'mago' : f.roles[0] === 'assassin' ? 'letal' : 'luchador');
 
 export interface Entrada {
-  mio: number; rol: Rol; rival: number; rivales: number[]; aliados: number[];
+  mio: number; rol: Rol; rival: number; /** solo abajo: tu support y el suyo */ socio?: number; sop?: number; rivales: number[]; aliados: number[];
   fichas: Record<number, Ficha>; objetos: Record<number, Objeto>; partidas: Partida[]; puuid?: string; nombre: (id: number) => string;
 }
 interface Aprieta { cuanto: number; quien: number[] }
 
 /** Cuánto aprieta cada cosa en esta partida, de 0 a 1, y por culpa de quién */
 export function necesidades(x: Entrada): Record<Necesidad, Aprieta> {
-  const { rivales: r, fichas } = x, peso = (c: number) => c === x.rival ? 1.6 : 1; // al de tu línea lo sufres más
+  const { rivales: r, fichas } = x, peso = (c: number) => c === x.rival ? 1.6 : c && c === x.sop ? 1.3 : 1; // al de tu línea lo sufres más
   const suma = (de: (c: number, f?: Ficha) => number, tope: number): Aprieta => {
     const l = r.map(c => ({ c, v: de(c, fichas[c]) * peso(c) })).filter(y => y.v > 0).sort((a, b) => b.v - a.v);
     return { cuanto: acotar(l.reduce((s, y) => s + y.v, 0) / tope), quien: l.map(y => y.c) };
@@ -136,7 +138,7 @@ export function armar(x: Entrada): Build | null {
   if (!mio || rol === 'UTILITY' || !Object.keys(O).length || !BASES[mio] && !ficha) return null;
   const clase = claseDe(mio, ficha), [, deSiempre, suyas, extra] = BASES[mio] ?? [clase, clase === 'mago' ? [6655, 4645] : []];
   // Mordekaiser cambia de primer objeto: Creagrietas para pelear cuerpo a cuerpo, Rylai para llegar a los que pegan de lejos
-  const base = mio === 82 && x.rival && !A_DISTANCIA.has(x.rival) && !['marksman', 'mage'].includes(x.fichas[x.rival]?.roles[0] ?? '') ? [4633, 3116, 6653] : deSiempre;
+  const base = mio === 82 && x.rival && !A_DISTANCIA.has(x.rival) && !['marksman', 'mage'].includes(x.fichas[x.rival]?.roles[0] ?? '') ? [4633, 3116, 6653] : rol === 'BOTTOM' && BASES_BOT[mio] || deSiempre;
   const nec = necesidades(x), v = vistos(x.partidas, mio, rol, O), fe = v.n / (v.n + 5);
   const hay = (id: number) => !!O[id]?.tienda && !(MELES_CRITICO.has(mio) && SOLO_A_DISTANCIA.has(id));
   const quien = (n: Necesidad) => nec[n].quien.slice(0, 3).map(x.nombre).join(', ');

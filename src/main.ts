@@ -92,7 +92,7 @@ app.whenReady().then(() => {
 
   const general: Capa = { ancho: ANCHO, alto: 236, win: null, dato: null, pagina: 'overlay', pos: 'overlayPos', donde: 'izquierda', muestra: () => new Seguidor().leer(vivoDemo(), aj()) };
   const objetos: Capa = { ancho: ANCHO, alto: 314, win: null, dato: null, pagina: 'objetos', pos: 'comprasPos', donde: 'derecha', muestra: () => COMPRA_DEMO };
-  const carga: Capa = { ancho: 440, alto: 392, win: null, dato: null, pagina: 'aviso', pos: 'avisoPos', donde: 'centro', muestra: () => AVISO_DEMO };
+  const carga: Capa = { ancho: 440, alto: 470, win: null, dato: null, pagina: 'aviso', pos: 'avisoPos', donde: 'centro', muestra: () => AVISO_DEMO };
   const capas = [general, objetos, carga];
   function poner(c: Capa, v: Capa['dato']) {
     if (v && !c.dato && moviendo) mover(); // al empezar la partida se fijan solos: si no, se comerían los clics

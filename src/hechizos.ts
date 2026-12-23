@@ -8,6 +8,10 @@ export interface DatosHechizos { [id: number]: { nombre: string; icono: string }
 /** Los más usados en top a finales de 2026 (OP.GG, Mobalytics y Mobafire) */
 export const HECHIZOS: Record<number, [number, number]> = { 39: [DESTELLO, PRENDER], 164: [DESTELLO, PRENDER], 777: [DESTELLO, EXTENUAR], 10: [DESTELLO, TELE], 36: [FANTASMAL, TELE], 82: [DESTELLO, PRENDER] };
 
+export const BARRERA = 21;
+/** Los más usados abajo en el 16.24 (OP.GG) */
+export const HECHIZOS_BOT: Record<number, [number, number]> = { 67: [DESTELLO, BARRERA], 145: [DESTELLO, BARRERA], 222: [DESTELLO, BARRERA], 81: [DESTELLO, BARRERA], 804: [DESTELLO, BARRERA], 157: [DESTELLO, EXTENUAR], 42: [DESTELLO, EXTENUAR] };
+
 /** Solo los de la Grieta */
 export const leerHechizos = (l: any): DatosHechizos => Object.fromEntries((Array.isArray(l) ? l : []).filter((h: any) => !h.gameModes || h.gameModes.includes('CLASSIC')).map((h: any) => [h.id, { nombre: h.name, icono: h.iconPath ?? '' }]));
 

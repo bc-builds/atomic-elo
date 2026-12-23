@@ -79,7 +79,8 @@ export function draftDe(j: any, campeones: Record<string, { alias: string }>, ..
   const yo = yoEnVivo(j), mio = idDe(yo, campeones);
   if (!mio || !enGrieta(j.gameData)) return null;
   const de = (suyos: boolean) => j.allPlayers.filter((p: any) => p !== yo && (p.team === yo.team) === suyos).map((p: any) => ({ campeon: idDe(p, campeones), real: aRol(p.position) })).filter((p: any) => p.campeon);
-  return { rol: aRol(yo.position), mio, rivales: repartir(de(false), ...roles), aliados: de(true).map((p: any) => p.campeon), fuera: [], turno: null };
+  const socio = j.allPlayers.find((p: any) => p !== yo && p.team === yo.team && aRol(p.position) === 'UTILITY');
+  return { rol: aRol(yo.position), mio, socio: socio ? idDe(socio, campeones) : 0, rivales: repartir(de(false), ...roles), aliados: de(true).map((p: any) => p.campeon), fuera: [], turno: null };
 }
 
 /** En partida sí se sabe la posición de verdad: se guarda para no tener que adivinarla luego */

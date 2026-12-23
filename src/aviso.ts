@@ -10,12 +10,12 @@ export interface Mesa {
 }
 /** «partidas» son las tuyas de ese rol */
 export function avisar(x: Mesa): Aviso {
-  const o = x.objetivo && FALLOS[x.objetivo.clave as Fallo], plan = x.plan?.mio === x.mio && x.plan.rival === x.rival ? x.plan : null, s = plan?.espera, mala = x.lecciones.find(l => l.que === 'mal'), cuidado = plan?.tramos.find(t => t.que === 'cuidado');
+  const o = x.objetivo && FALLOS[x.objetivo.clave as Fallo], plan = x.plan?.mio === x.mio && x.plan.rival === x.rival ? x.plan : null, b = plan?.bot, s = b?.ojo ?? plan?.espera, quien = b ? x.nombre(b.ojo ? b.sop : x.rival) : '', mala = x.lecciones.find(l => l.que === 'mal'), cuidado = plan?.tramos.find(t => t.que === 'cuidado');
   // manda lo que te ha pasado a ti; si no hay nada, lo que hace el rival
-  const peligro = !x.rival ? '' : mala ? [mala.texto, mala.consejo].filter(Boolean).join(' ') : x.ojo ? `${x.ojo}.` : s ? `${s.tecla === 'P' ? 'Vigila su pasiva' : `Espera a su ${s.tecla}`}${s.nombre ? ` (${s.nombre})` : ''}. ${s.texto}` : cuidado ? `${cuidado.cuando}: juega seguro.` : '';
+  const peligro = !x.rival && !b ? '' : mala ? [mala.texto, mala.consejo].filter(Boolean).join(' ') : x.ojo ? `${x.ojo}.` : s ? `${s.tecla === 'P' ? `Vigila ${quien ? `la pasiva de ${quien}` : 'su pasiva'}` : `Espera a ${quien ? `la ${s.tecla} de ${quien}` : `su ${s.tecla}`}`}${s.nombre ? ` (${s.nombre})` : ''}. ${s.texto}` : cuidado ? `${cuidado.cuando}: juega seguro.` : '';
   const contra = x.rival ? x.partidas.filter(p => p.rival === x.rival).sort((a, b) => b.fecha - a.fecha) : [], ult = contra[0];
   const suyo = (p: Partida) => [x.diario[p.id]?.nota ?? '', ...(x.marcas[p.id] ?? []).map(m => m.texto || m.tema)].map(t => t.trim()).filter(Boolean).join('. ');
   const nota = x.notas[`${x.mio}:${x.rival}`]?.trim() || contra.map(suyo).find(Boolean) || '';
-  return { titulo: x.rival ? `${x.nombre(x.mio)} contra ${x.nombre(x.rival)}` : x.nombre(x.mio), objetivo: o ? { nombre: o.nombre, regla: o.regla } : null, peligro: corta(peligro, 180), nota: corta(nota, 160),
+  return { titulo: x.rival ? `${x.nombre(x.mio)}${b?.socio ? ` y ${x.nombre(b.socio)}` : ''} contra ${x.nombre(x.rival)}${b?.sop ? ` y ${x.nombre(b.sop)}` : ''}` : x.nombre(x.mio), objetivo: o ? { nombre: o.nombre, regla: o.regla } : null, peligro: corta(peligro, b ? 150 : 180), nota: corta(nota, b ? 100 : 160), ...(b?.socio && (b.consejo || b.con) ? { con: corta(`Con ${x.nombre(b.socio)}: ${b.consejo || b.con}`, 130) } : {}),
     ultima: ult ? `La última vez ${ult.gana ? 'ganaste' : 'perdiste'}${ult.campeon === x.mio ? '' : ` con ${x.nombre(ult.campeon)}`}: ${ult.k}/${ult.d}/${ult.a}` : '' };
 }

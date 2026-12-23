@@ -59,6 +59,8 @@ export interface Ajustes {
   opacidadTab: number;
   /** tus campeones, para recomendarte pick */
   pool: Record<MiRol, number[]>;
+  /** los ADC de serie ya se han puesto una vez */
+  adcPuestos: boolean;
   /** dejar que la app lleve la repetición al minuto: toca una línea de game.cfg */
   saltar: boolean;
   /** grabar las partidas para verlas en la app, y cuánto pueden ocupar entre todas, en GB */
@@ -97,7 +99,7 @@ export interface Datos {
 }
 /** «seguro» va de 0 a 100; «real» es que lo ha dicho el cliente, no la predicción */
 export interface RivalDraft { campeon: number; rol: Rol; seguro: number; real: boolean }
-export interface Draft { rol: Rol | null; mio: number; rivales: RivalDraft[]; aliados: number[]; fuera: number[]; turno: Turno | null; /** aún tienes que banear */ banea?: boolean; /** los que llevas puestos: tecla D y tecla F */ hechizos?: [number, number] }
+export interface Draft { rol: Rol | null; mio: number; /** el support de tu equipo */ socio?: number; rivales: RivalDraft[]; aliados: number[]; fuera: number[]; turno: Turno | null; /** aún tienes que banear */ banea?: boolean; /** los que llevas puestos: tecla D y tecla F */ hechizos?: [number, number] }
 /** Rivales que aún eligen antes y después de ti, y si ya has bloqueado */
 export interface Turno { antes: number; despues: number; hecho: boolean }
 export interface ParteNota { clave: 'tu' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
@@ -125,12 +127,14 @@ export interface Build {
 export interface Baneo { campeon: number; motivos: string[] }
 /** Lo que sale de tus partidas en ese cruce o en los más parecidos */
 /** Lo que sale en la pantalla de carga */
-export interface Aviso { titulo: string; objetivo: { nombre: string; regla: string } | null; peligro: string; nota: string; ultima: string }
+export interface Aviso { titulo: string; objetivo: { nombre: string; regla: string } | null; peligro: string; /** abajo: cómo jugar con tu support */ con?: string; nota: string; ultima: string }
 export interface Leccion { que: 'bien' | 'mal' | ''; texto: string; consejo: string }
 export interface Plan {
   mio: number; rival: number; tramos: { cuando: string; que: 'pelea' | 'igual' | 'cuidado'; /** lo que te ha pasado a ti en ese rato */ tuyo?: string; /** lo que diría sin tus partidas, si cambia */ papel?: 'pelea' | 'igual' | 'cuidado' }[];
   espera: { tecla: string; nombre: string; segundos: number; texto: string } | null;
   golpes: string; combo: string; cruce: string; ola: string; momento: string; conocido: boolean; propio: boolean;
+  /** solo abajo: tu support y el suyo, cómo jugar con uno y qué esperar del otro */
+  bot?: { socio: number; sop: number; con: string; consejo: string; ojo: Plan['espera'] };
 }
 export interface Hechizo { id: number; nombre: string; motivo: string }
 /** Las nueve en el orden del cliente: cuatro, dos y tres fragmentos. «riot» es que la base es la recomendada del cliente */

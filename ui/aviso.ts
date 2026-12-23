@@ -8,6 +8,7 @@ const capa = document.getElementById('capa')!;
   capa.innerHTML = `<h1>${esc(a.titulo)}</h1>
     ${a.objetivo ? parte('Tu objetivo', `<div><b class="inv">${esc(a.objetivo.nombre)}</b> ${esc(a.objetivo.regla)}</div>`) : ''}
     ${parte('Ojo con esto', a.peligro && `<div>${esc(a.peligro)}</div>`)}
+    ${parte('Con tu support', a.con ? `<div>${esc(a.con)}</div>` : '')}
     ${parte('Lo que apuntaste', a.nota && `<div class="cita">${esc(a.nota)}</div>`)}
     <p>${mover ? 'Arrástrame. Ctrl+Shift+M para fijar' : esc(a.ultima)}</p>`;
 });

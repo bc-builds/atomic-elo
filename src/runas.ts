@@ -1,7 +1,8 @@
 import { A_DISTANCIA, necesidades, type Entrada } from './build';
 import { duelo } from './picks';
 import { miDuelo } from './aprender';
-import { elegirHechizos, HECHIZOS, type DatosHechizos } from './hechizos';
+import { elegirHechizos, HECHIZOS, HECHIZOS_BOT, type DatosHechizos } from './hechizos';
+import { estiloDe } from './bot';
 import type { Fuente, Runas } from './tipos';
 
 // Runas para esta partida: la página de siempre de tu campeón, con los cambios que pide el rival de línea y su equipo
@@ -20,6 +21,17 @@ const PAGINAS: Record<number, [number, number[], number, number[], number[]]> = 
   10: [PRECISION, [8005, 9101, 9104, 8299], BRUJERIA, [8234, 8236], [F.ataque, F.fuerza, F.vida]],
   36: [VALOR, [8437, 8446, 8444, 8451], INSPIRACION, [8304, 8410], [F.fuerza, F.vidaNivel, F.vidaNivel]],
   82: [PRECISION, [8010, 9111, 9105, 8299], VALOR, [8473, 8453], [F.fuerza, F.fuerza, F.vida]],
+};
+
+/** Lo mismo abajo, en el 16.24 (OP.GG y Mobalytics, diciembre de 2026) */
+const PAGINAS_BOT: typeof PAGINAS = {
+  67: [PRECISION, [8008, 9111, 9104, 8014], VALOR, [8444, 8451], [F.ataque, F.fuerza, F.vida]],
+  145: [PRECISION, [8008, 8009, 9103, 8014], INSPIRACION, [8304, 8345], [F.ataque, F.fuerza, F.vida]],
+  222: [PRECISION, [8008, 8009, 9104, 8017], INSPIRACION, [8321, 8313], [F.ataque, F.fuerza, F.vida]],
+  81: [PRECISION, [8008, 8009, 9103, 8014], INSPIRACION, [8304, 8345], [F.ataque, F.fuerza, F.vida]],
+  804: [PRECISION, [8008, 9111, 9104, 8017], INSPIRACION, [8304, 8345], [F.ataque, F.fuerza, F.vida]],
+  157: [PRECISION, [8008, 9101, 9104, 8299], VALOR, [8444, 8451], [F.ataque, F.fuerza, F.vida]],
+  42: [PRECISION, [8010, 8009, 9104, 8017], INSPIRACION, [8321, 8313], [F.fuerza, F.fuerza, F.vida]],
 };
 
 export function leerRunas(perks: any, estilos: any): DatosRunas {
@@ -43,7 +55,7 @@ export function ordenar(D: DatosRunas, principal: number, segunda: number, ids: 
 export async function recomendarRunas(x: Entrada, D: DatosRunas, deRiot: () => Promise<any[]>, H: DatosHechizos = {}): Promise<Runas | null> {
   if (!x.mio || !Object.keys(D.estilos).length) return null;
   const motivos: Runas['motivos'] = {}, R0 = x.fichas[x.rival], nec = necesidades(x), n = x.nombre;
-  let base = x.rol === 'TOP' ? PAGINAS[x.mio] : undefined, riot = false, deEllos: number[] | undefined;
+  let base = x.rol === 'TOP' ? PAGINAS[x.mio] : x.rol === 'BOTTOM' ? PAGINAS_BOT[x.mio] : undefined, riot = false, deEllos: number[] | undefined;
   if (base && !ordenar(D, base[0], base[2], [...base[1], ...base[3]], base[4])) base = undefined; // el parche ha quitado alguna
   if (!base) {
     const p = (await deRiot())[0], ids = [p?.keystone?.id, ...(p?.perks ?? []).map((y: any) => y.id)].filter(Boolean);
@@ -72,6 +84,10 @@ export async function recomendarRunas(x: Entrada, D: DatosRunas, deRiot: () => P
     const linea = [8429, R.segundo, R.huesos], final = [R.crecer, 8453, R.inquebrantable];
     if (lejos) cambia(linea, R.segundo, `${n(x.rival)} te pega de lejos`);
     else if (enLinea && x.rival && (R0?.roles[0] === 'assassin' || R0?.roles[0] === 'fighter' && x.mio !== 36)) cambia(linea, R.huesos, `Para los cambios de golpes con ${n(x.rival)}`);
+    // abajo lo que manda es el support de enfrente
+    const sop = x.rol === 'BOTTOM' ? x.sop ?? 0 : 0, est = estiloDe(sop, x.fichas[sop]);
+    if (est === 'pega') cambia(linea, R.segundo, `${n(sop)} te desgasta de lejos`);
+    else if (est === 'engancha' || est === 'mata') cambia(linea, R.huesos, `Para cuando entre ${n(sop)}`);
     if (control) cambia(final, R.inquebrantable, `Mucho control: ${nec.cc.quien.slice(0, 2).map(n).join(', ')}`);
     else if (x.rivales.length >= 4) { const i = ids.indexOf(R.inquebrantable); if (i >= 0) { ids[i] = R.crecer; motivos[R.crecer] = 'Tienen poco control'; } }
   }
@@ -80,9 +96,9 @@ export async function recomendarRunas(x: Entrada, D: DatosRunas, deRiot: () => P
 
   const orden = ordenar(D, principal, segunda, ids, frag);
   if (!orden) return null;
-  const suyos = x.rol === 'TOP' ? HECHIZOS[x.mio] : undefined;
+  const suyos = x.rol === 'TOP' ? HECHIZOS[x.mio] : x.rol === 'BOTTOM' ? HECHIZOS_BOT[x.mio] : undefined, arriba = x.rol === 'TOP';
   if (!suyos && !deEllos) deEllos = (await deRiot())[0]?.summonerSpellIds;
-  const hechizos = elegirHechizos({ base: suyos ?? deEllos, propio: !!suyos, jungla: x.rol === 'JUNGLE', D: H, tanque: x.rival && R0?.roles[0] === 'tank' ? n(x.rival) : '',
+  const hechizos = elegirHechizos({ base: suyos ?? deEllos, propio: !!suyos && arriba, jungla: x.rol === 'JUNGLE', D: H, tanque: x.rival && R0?.roles[0] === 'tank' ? n(x.rival) : '',
     motivoLinea: !dura ? '' : lejos ? `${n(x.rival)} te pega de lejos` : `Línea difícil contra ${n(x.rival)}${porTi}` });
   const pieza = (id: number) => ({ id, nombre: D.nombres[id]?.nombre ?? String(id) });
   return { mio: x.mio, rival: x.rival, riot, hechizos, pagina: nombrePagina(n(x.mio), x.rival ? n(x.rival) : ''), principal: { id: principal, nombre: D.estilos[principal].nombre }, segunda: { id: segunda, nombre: D.estilos[segunda].nombre }, runas: orden.map(pieza),

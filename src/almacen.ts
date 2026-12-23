@@ -3,9 +3,10 @@ import { join } from 'node:path';
 import { METAS } from './metricas';
 import type { Datos } from './tipos';
 
+const ADC = [67, 145, 222, 81, 804, 157, 42]; // Vayne, Kai'Sa, Jinx, Ezreal, Yunara, Yasuo y Corki
 export const vacio = (): Datos => ({
   puuid: '', partidas: [], diario: {}, notas: {}, semana: [], rangos: {}, pistas: {}, campeones: {}, rolesRiot: {}, paginaRunas: null, objetivos: {}, logros: [], videos: {}, marcas: {}, semanaVista: 0, hondo: [],
-  ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, tienda: false, runasSolas: false, flash: '', leerCs: true, sinFiltro: false, carga: true, avisoPos: null, grabar: false, gigas: 30, overlayPos: null, compras: true, comprasPos: null, opacidad: 85, opacidadTab: 100, pool: { TOP: [39, 164, 777, 10, 36, 82], BOTTOM: [] }, saltar: false, avisoOro: 1300, derrotas: 2 },
+  ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, tienda: false, runasSolas: false, flash: '', leerCs: true, sinFiltro: false, carga: true, avisoPos: null, grabar: false, gigas: 30, overlayPos: null, compras: true, comprasPos: null, opacidad: 85, opacidadTab: 100, pool: { TOP: [39, 164, 777, 10, 36, 82], BOTTOM: [...ADC] }, adcPuestos: true, saltar: false, avisoOro: 1300, derrotas: 2 },
 });
 
 export class Almacen {
@@ -20,6 +21,9 @@ export class Almacen {
       const m = d.ajustes?.metas;
       this.datos = { ...base, ...d, ajustes: { ...base.ajustes, ...d.ajustes,
         metas: { TOP: { ...base.ajustes.metas.TOP, ...m?.TOP }, BOTTOM: { ...base.ajustes.metas.BOTTOM, ...m?.BOTTOM } } } };
+      // quien venía de antes y no tenía ninguno de ADC, los recibe una vez
+      const a = this.datos.ajustes;
+      if (!d.ajustes?.adcPuestos && !a.pool.BOTTOM?.length) a.pool = { ...a.pool, BOTTOM: [...ADC] };
       if (this.datos.ajustes.opacidad === 55) this.datos.ajustes.opacidad = 85; // el valor de serie antiguo se veía poco
     } catch { // roto: se aparta en vez de machacarlo
       renameSync(this.archivo, `${this.archivo}.roto-${Date.now()}`);

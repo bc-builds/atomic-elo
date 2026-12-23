@@ -32,6 +32,7 @@ import { cerrarMp4 } from '../src/mp4';
 import { cambio, otroLunes, resumir } from '../src/semana';
 import { leerMinutos, mediaFases, repartir as porFases } from '../src/fases';
 import { avisar } from '../src/aviso';
+import { CON_PLAN_BOT, encaje, estiloDe, leccionesBot, planDeBot, supports } from '../src/bot';
 import { peores, ratos } from '../ui/visor';
 import { CIFRAS } from '../src/cifras';
 import { leerCifras, sitioCs, type Trozo } from '../src/pantalla';
@@ -155,7 +156,7 @@ test('build: cambia según el daño, los tanques y las curas del rival', () => {
 });
 test('build: ni armadura contra un equipo mágico, ni se salta el orden de su base', () => {
   assert.ok(!lleva(build(122, 'TOP', [AP, AP, AP, AP, AP])).includes(3742)); assert.ok(lleva(build(122, 'TOP', [AD, AD, AD, AD, AD])).includes(3742));
-  assert.deepEqual(lleva(build(81, 'BOTTOM', [TANQUE, TANQUE, TANQUE, AP, TIRADOR])).slice(0, 3), [3078, 3004, 6694]);
+  assert.deepEqual(lleva(build(81, 'BOTTOM', [TANQUE, TANQUE, TANQUE, AP, TIRADOR])).slice(0, 3), [3078, 3004, 3161]); assert.ok(lleva(build(81, 'BOTTOM', [TANQUE, TANQUE, TANQUE, AP, TIRADOR])).includes(6694));
   assert.ok(!build(222, 'BOTTOM', [TANQUE, AD]).variables.some(v => v.otras.some(c => c.id === 3153)));
 });
 const ADCS = new Set([222, 202, 145, 81, 51, 22, 236, 21, 119, 18, 67, 96, 110, 429, 29, 15, 360, 498, 523, 895, 901, 804, 221, 42, 166, 235]);
@@ -855,4 +856,45 @@ test('cliente: lee el lockfile y se identifica por HTTPS', async () => {
   await buscarCliente(c)!.put('/x', { a: 'ñ' }); assert.equal(recibido, '{"a":"ñ"}');
   await buscarCliente(c)!.post('/x', { b: 1 }); assert.equal(recibido, 'POST{"b":1}');
   srv.closeAllConnections(); srv.close();
+});
+
+const SIETE = [67, 145, 222, 81, 804, 157, 42];
+const bot = (mio: number, rival: number, socio = 0, sop = 0, extra: any = {}) => planDeBot({ mio, rival, rol: 'BOTTOM', socio, sop, fichas: {}, nombre: String, ...extra });
+test('plan de bot: los siete con y contra todos, sin huecos', () => {
+  assert.deepEqual([...CON_PLAN_BOT.mios].sort(), [...SIETE].sort());
+  for (const mio of SIETE) for (const rival of CON_PLAN_BOT.tiradores) for (const s of CON_PLAN_BOT.supports) {
+    const p = bot(mio, rival, s, s)!;
+    assert.equal(p.tramos.length, 3); assert.ok(p.golpes && p.combo && p.ola && p.momento && p.espera!.texto && p.bot!.con && p.bot!.consejo && p.bot!.ojo!.texto, `${mio} ${rival} ${s}`);
+  }
+  for (const c of CON_PLAN_BOT.parejas) { const [a, b] = c.split('+').map(Number); assert.ok(SIETE.includes(a) && CON_PLAN_BOT.supports.includes(b), c); }
+  for (const c of CON_PLAN_BOT.cruces) { const [a, b] = c.split(':').map(Number); assert.ok(SIETE.includes(a) && (CON_PLAN_BOT.supports.includes(b) || CON_PLAN_BOT.tiradores.includes(b)), c); }
+});
+test('plan de bot: el support cambia la línea, y con datos a medias no se inventa nada', () => {
+  const q = (x: any) => x.tramos.map((t: any) => t.que);
+  assert.notDeepEqual(q(bot(222, 51, 89, 350)), q(bot(222, 51, 350, 89))); // con Leona o contra Leona no es lo mismo
+  const solo = bot(222, 0, 0, 111)!; assert.deepEqual(solo.tramos, []); assert.equal(solo.ola, ''); assert.equal(solo.espera, null); assert.match(solo.bot!.ojo!.texto, /ancla/); assert.equal(solo.bot!.con, '');
+  assert.equal(bot(222, 0), null); assert.equal(planDeBot({ mio: 222, rival: 51, rol: 'TOP', fichas: {}, nombre: String }), null);
+  const raro = bot(222, 51, 9001, 9002, { fichas: { 9001: { roles: ['tank'] }, 9002: { roles: ['mage'] } } })!; assert.ok(raro.bot!.con && raro.golpes); assert.equal(raro.bot!.ojo, null);
+  assert.equal(planDeLinea({ mio: 222, rival: 51, rol: 'BOTTOM', socio: 412, fichas: {}, nombre: String })!.bot!.socio, 412);
+  assert.equal(estiloDe(0), null); assert.ok(encaje(157, 111, 0, {}, String)[0].puntos > 0 && encaje(157, 43, 0, {}, String)[0].puntos < 0); assert.deepEqual(encaje(266, 111, 89, {}, String), []);
+});
+test('bot: tus partidas con y contra cada support', () => {
+  const j = (id: number, gana: boolean, socio: number, sop: number) => p({ id, puuid: 'yo', rol: 'BOTTOM', campeon: 222, gana, builds: [[socio, 'UTILITY', gana ? 1 : 0, []], [sop, 'UTILITY', gana ? 0 : 1, []]].map(x => [x[0], x[1], x[2] ? true : false, x[3]]) as any });
+  const l = [j(1, false, 412, 53), j(2, false, 412, 53), j(3, true, 117, 111)];
+  assert.deepEqual([supports(l[0]), supports(l[2])], [{ socio: 412, sop: 53 }, { socio: 117, sop: 111 }]);
+  const r = leccionesBot({ mio: 222, partidas: l, puuid: 'yo', socio: 412, sop: 53, nombre: c => 'C' + c });
+  assert.deepEqual(r.map(x => [x.que, x.texto]), [['mal', 'Contra C53 de support ganas 0 de 2, con 1 muerte en línea de media.'], ['mal', 'Con C412 de support ganas 0 de 2, con 1 muerte en línea de media.']]); assert.ok(r[0].consejo);
+  assert.deepEqual(leccionesBot({ mio: 222, partidas: l, puuid: 'yo', socio: 117, sop: 111, nombre: String }), []); // una no dice nada
+});
+test('ADC de serie: se ponen una vez y no pisan los tuyos', () => {
+  const con = (ajustes: any) => { const c = mkdtempSync(join(tmpdir(), 'elo-')); writeFileSync(join(c, 'datos.json'), JSON.stringify({ ajustes })); return new Almacen(c).datos.ajustes.pool.BOTTOM; };
+  assert.deepEqual(con({ pool: { TOP: [39], BOTTOM: [] } }), SIETE); assert.deepEqual(con({ pool: { TOP: [39], BOTTOM: [51] } }), [51]); assert.deepEqual(con({ adcPuestos: true, pool: { TOP: [39], BOTTOM: [] } }), []);
+});
+test('champ select: se sabe quién es tu support', () => {
+  const s = (cs: any[]) => leerDraft({ localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 222, assignedPosition: 'bottom' }, ...cs], theirTeam: [] }, new Map() as any, {} as any)!.socio;
+  assert.equal(s([{ cellId: 1, championId: 266, assignedPosition: 'top' }, { cellId: 2, championId: 412, assignedPosition: 'utility' }]), 412); assert.equal(s([]), 0);
+});
+test('tarjeta de carga de bot: su support, el tuyo y sin pasarse', () => {
+  const x = avisar({ mio: 222, rival: 51, partidas: [], plan: bot(222, 51, 412, 111), lecciones: [], ojo: '', notas: { '222:51': 'a '.repeat(200) }, diario: {}, marcas: {}, nombre: c => 'C' + c });
+  assert.equal(x.titulo, 'C222 y C412 contra C51 y C111'); assert.match(x.peligro, /^Espera a la Q de C111/); assert.match(x.con!, /^Con C412: /); assert.ok(x.peligro.length <= 150 && x.con!.length <= 130 && x.nota.length <= 100);
 });
