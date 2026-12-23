@@ -7,6 +7,7 @@ import { foco } from '../src/repaso';
 import { FASES, mediaFases, repartir, type Fase } from '../src/fases';
 import { csEsperados } from '../src/vivo';
 import { socioDe, sopDe } from '../src/bot';
+import { CAPAS, NOMBRES, TAMANOS } from '../src/capas';
 import { mediaBot, repasarBot } from '../src/repasobot';
 import { chequear, resumen } from '../src/chequeo';
 import { rivalDe } from '../src/roles';
@@ -433,6 +434,17 @@ async function meter(id: number) {
   document.querySelector<HTMLElement>('[data-c=pool]')?.focus({ preventScroll: true });
 }
 
+/** Qué sale de cada overlay. Se guarda solo, y si los estás colocando cambian al momento */
+function panelOverlays() {
+  const a = e.ajustes, casilla = (n: string, texto: string, si: boolean) => `<label class="marca"><input type="checkbox" name="${n}" ${si ? 'checked' : ''}><span>${texto}</span></label>`;
+  return `<section class="panel overlays"><div class="cab"><h2>Overlays</h2><div class="grupo">${boton('capasDeSerie', '', 'Dejarlos como venían')}${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover los overlays', 'accion lleno')}</div></div>
+  <p>Marca lo que quieras ver. Se guarda solo, y con «Ver y mover» lo ves cambiar al momento.</p>
+  <form data-auto="overlays"><div class="piezas">${NOMBRES.map(c => `<fieldset><legend>${CAPAS[c].nombre}</legend><p>${CAPAS[c].que}</p>${casilla(CAPAS[c].ajuste, '<b>Mostrarlo</b>', a[CAPAS[c].ajuste])}
+    <div class="partes">${CAPAS[c].partes.map(([k, n]) => casilla(`${c}.${k}`, n, !a.fuera.includes(`${c}.${k}`))).join('')}</div>
+    <label>Tamaño<select name="tamano.${c}">${opciones(TAMANOS.map(([n, t]) => [String(n), t]), String(a.tamanos[c]))}</select></label></fieldset>`).join('')}</div>
+  <div class="mitades"><label>Opacidad (%)<input name="opacidad" type="number" min="15" max="100" required value="${a.opacidad}"></label><label>Opacidad con Tab apretado (%)<input name="opacidadTab" type="number" min="15" max="100" required value="${a.opacidadTab}"></label></div></form>
+  <p class="pie">Pon el juego en «Sin bordes»: en pantalla completa no se ve nada encima. Salen solos al entrar en partida y no se pueden pinchar. En partida, mantén Tab y arrástralos. Ctrl+Shift+L los oculta y los vuelve a sacar.</p></section>`;
+}
 function ajustes() {
   const r = rolActual(), a = e.ajustes;
   return titulo('Ajustes') + `<div class="dos"><section class="panel"><div class="cab"><h2>Metas de ${ROLES[r]}</h2><div class="grupo">${(['TOP', 'BOTTOM'] as MiRol[]).map(x => boton('rol', x, ROLES[x], 'accion', `aria-pressed="${x === r}"`)).join('')}</div></div>
@@ -444,26 +456,21 @@ function ajustes() {
     <label>Añadir campeón<input data-c="pool" type="text" value="${esc(busca)}" placeholder="Escribe su nombre" autocomplete="off" spellcheck="false"></label>
     <div id="hallados" aria-live="polite">${hallados()}</div></section>
   <section class="panel"><h2>App</h2><form data-form="ajustes">
-    <label class="marca"><input type="checkbox" name="overlay" ${a.overlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
     <label class="marca"><input type="checkbox" name="leerCs" ${a.leerCs ? 'checked' : ''}><span>Leer los CS de la pantalla para que salgan exactos. Pon el juego en ventana sin bordes</span></label>
     <label class="marca"><input type="checkbox" name="sinFiltro" ${a.sinFiltro ? 'checked' : ''}><span>Imágenes a color, sin la trama de puntos</span></label>
-    <label class="marca"><input type="checkbox" name="compras" ${a.compras ? 'checked' : ''}><span>Mostrar el overlay de objetos</span></label>
-    <label class="marca"><input type="checkbox" name="carga" ${a.carga ? 'checked' : ''}><span>Mostrar la tarjeta en la pantalla de carga: tu objetivo, el peligro del cruce y tus notas</span></label>
     <label class="marca"><input type="checkbox" name="grabar" ${a.grabar ? 'checked' : ''}><span>Grabar mis partidas para verlas en la app</span></label>
     <label>Espacio máximo para los vídeos (GB)<input name="gigas" type="number" min="2" max="2000" required value="${a.gigas}"></label>
-    <label>Opacidad de los overlays (%)<input name="opacidad" type="number" min="15" max="100" required value="${a.opacidad}"></label>
-    <label>Opacidad con Tab apretado (%)<input name="opacidadTab" type="number" min="15" max="100" required value="${a.opacidadTab}"></label>
     <label>Tecla del Destello al importar<select name="flash">${opciones([['', 'Donde ya lo tenga'], ['D', 'En la D'], ['F', 'En la F']], a.flash)}</select></label>
     <label>Resaltar el oro sin gastar a partir de<input name="avisoOro" type="number" min="100" max="10000" required value="${a.avisoOro}"></label>
     <label>Avisarme de parar tras estas derrotas seguidas<input name="derrotas" type="number" min="1" max="10" required value="${a.derrotas}"></label>
     <label>Carpeta de League of Legends<span class="junto"><input name="carpeta" type="text" value="${esc(a.carpeta)}" placeholder="Se busca sola">${boton('elegirCarpeta', '', 'Elegir')}</span></label>
     <button class="accion">Guardar ajustes</button></form>
-    <h3>Overlays</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Salen solos al entrar en partida y no se pueden pinchar. Para mover uno, mantén Tab y arrástralo. Ctrl+Shift+L los oculta. El de objetos dice para qué piezas de tu build te da el oro y cuánto te falta para las siguientes.</p>${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover los overlays')}
     <h3>Vídeos</h3><p>Se graba solo la ventana del juego, sin sonido, y no sale de tu PC. Llevas ${gigas(Object.values(e.videos).reduce((s, v) => s + tamano(v), 0))}. Al llegar al máximo se borran los más viejos, menos los que marques para conservar.</p>${boton('videoCarpeta', '', 'Abrir la carpeta')}
     <h3>Repeticiones</h3><p>Al pulsar un minuto del repaso se abre la repetición. Para que además salte sola a ese minuto hay que permitirlo en el juego: añade la línea «EnableReplayApi=1» a su game.cfg y la quita si lo desactivas.</p>
     ${boton('saltar', '', a.saltar ? 'Saltar al minuto: sí' : 'Saltar al minuto: no', 'accion', `aria-pressed="${a.saltar}"`)}
     <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}
     <h3>¿Algo va mal?</h3><p>Guarda un archivo con lo último que ha hecho la app y lo que ha contestado el cliente. No lleva tu nombre, ni tus notas, ni sale de tu PC si no lo mandas tú.</p>${boton('informe', '', 'Guardar informe')}</section></div>
+    ${panelOverlays()}
     <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
 }
 
@@ -511,7 +518,14 @@ async function traer(forzar = false) {
   if (e.fase === 'ChampSelect' && antes !== 'ChampSelect') { dMio = dRival = dSocio = dSop = 0; if (!e.demo && !escribiendo()) vista = 'draft'; }
   if (e.draft && e.draft.mio !== marcado) dMio = 0; // has marcado otro en el cliente: manda ese
   if (e.repasada && e.repasada !== repasada) { repasada = e.repasada; if (e.fase !== 'ChampSelect' && !escribiendo()) { vista = 'partidas'; suelto = ''; abierta = repasada; scrollTo(0, 0); } }
-  if (!forzar && escribiendo()) pendiente = true; else pintar();
+  if (forzar || !escribiendo()) { pintar(); return; }
+  pendiente = true;
+  // los overlays se pueden quitar desde fuera: sus casillas van al día aunque estés con otro formulario
+  const o = document.querySelector('.overlays'), foco = document.activeElement as HTMLInputElement;
+  if (!o || (o.contains(foco) && foco.matches('[type=number], select:open'))) return;
+  const n = o.contains(foco) ? foco.name : '';
+  o.outerHTML = panelOverlays();
+  if (n) document.querySelector<HTMLElement>(`.overlays [name="${n}"]`)?.focus({ preventScroll: true });
 }
 
 document.addEventListener('click', async ev => {
@@ -549,6 +563,7 @@ document.addEventListener('click', async ev => {
     case 'rival': dRival = Number(v); pintar(); elegir(); break;
     case 'sincronizar': void hacer('sincronizar'); break;
     case 'metaFuera': await hacer('metaFuera', { id: v }); break;
+    case 'capasDeSerie': { const r = await hacer('capasDeSerie'); await repintar(); if (r.ok) avisar('Overlays como venían, y en su sitio.'); break; }
     case 'moverOverlay': await hacer('moverOverlay'); await repintar(); break;
     case 'instalarVersion': await hacer('instalarVersion'); break;
     case 'copiarChequeo': { const r = await hacer('copiarChequeo', { clave: v }); if (r.valor) avisar(r.valor); break; }
@@ -580,10 +595,10 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && x) void meter(x[0]);
   if (ev.key === 'Escape') { busca = (ev.target as HTMLInputElement).value = ''; $('hallados').innerHTML = ''; }
 });
-document.addEventListener('input', ev => { if ((ev.target as Element).closest('form:not(.nota)')) sucio = true; });
+document.addEventListener('input', ev => { if ((ev.target as Element).closest('form:not(.nota, [data-auto])')) sucio = true; });
 document.addEventListener('change', async ev => {
   const t = ev.target as HTMLInputElement, f = t.closest('form');
-  if (f?.dataset.auto) { sucio = false; await hacer(f.dataset.auto, { ...f.dataset, ...Object.fromEntries(new FormData(f)) }); return; }
+  if (f?.dataset.auto) { await hacer(f.dataset.auto, { ...f.dataset, ...Object.fromEntries(new FormData(f)) }); return; }
   if (f?.dataset.form === 'metaNueva' && (t.name === 'metrica' || t.name === 'rol')) {
     const x = new FormData(f);
     f.querySelector<HTMLInputElement>('[name=valor]')!.value = String(e.ajustes.metas[x.get('rol') as MiRol][x.get('metrica') as Metrica]);

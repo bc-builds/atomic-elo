@@ -16,6 +16,7 @@ import { candidatos, duelo, recomendar, situacion } from './picks';
 import { crear, esFallo, FALLOS, progreso, revisar, veces, type Fallo } from './objetivo';
 import { apuntar, limpiar, registro } from './registro';
 import { foco, VERSION } from './repaso';
+import { CAPAS, deFormulario, NOMBRES, sale, type NombreCapa } from './capas';
 import { permitir, verEn, type Reproductor } from './repeticion';
 import { colocar, iguales, leerHechizos, ponerHechizos, puestos, type DatosHechizos } from './hechizos';
 import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
@@ -239,11 +240,15 @@ export class Entrenador {
     if (this.enTienda) this.delDraft.tienda = this.enTienda;
     if (this.delDraft.runas) { if (this.runasAMano) this.delDraft.runas.aMano = true; if (this.hechizosAMano) this.delDraft.runas.hechizosAMano = true; }
   }
+  private quitarCapas() {
+    const quita: Record<NombreCapa, () => void> = { general: () => this.o.overlay(null), objetos: () => this.o.compras(null), carga: () => this.o.carga?.(null) };
+    for (const c of NOMBRES) if (!this.d.ajustes[CAPAS[c].ajuste]) quita[c]();
+  }
   private abrirApunte(historial: boolean, tarde: boolean) {
     const a = this.d.ajustes, k = String(this.partidaActual || 'p' + Date.now()), c = this.d.chequeos;
     // si la app se cerró a media partida, sigue con el que había
     this.apunte = c[k] ??= { fecha: Date.now(), version: this.o.version ?? '', historial, ...(tarde ? { tarde } : {}), ...(tarde ? {} : this.delDraft),
-      puesto: { runas: a.runasSolas, tienda: a.tienda, carga: a.carga, overlay: a.overlay, compras: a.compras, leerCs: a.leerCs, grabar: a.grabar } };
+      puesto: { runas: a.runasSolas, tienda: a.tienda, carga: a.carga, overlay: sale(a, 'general'), compras: a.compras, leerCs: a.leerCs, grabar: a.grabar } };
     for (const [v] of Object.entries(c).sort((x, y) => y[1].fecha - x[1].fecha).slice(GUARDA)) delete c[v];
     this.o.almacen.guardar();
   }
@@ -626,11 +631,22 @@ export class Entrenador {
       }
       case 'ajustes':
         Object.assign(d.ajustes, { avisoOro: num(x.avisoOro, 100, 10000), derrotas: Math.round(num(x.derrotas, 1, 10)),
-          opacidad: Math.round(num(x.opacidad, 15, 100)), opacidadTab: Math.round(num(x.opacidadTab, 15, 100)),
-          flash: x.flash === 'D' || x.flash === 'F' ? x.flash : '', carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, leerCs: !!x.leerCs, sinFiltro: !!x.sinFiltro, carga: !!x.carga, grabar: !!x.grabar, gigas: num(x.gigas, 2, 2000), compras: !!x.compras });
+          flash: x.flash === 'D' || x.flash === 'F' ? x.flash : '', carpeta: texto(x.carpeta, 500).trim(), leerCs: !!x.leerCs, sinFiltro: !!x.sinFiltro, grabar: !!x.grabar, gigas: num(x.gigas, 2, 2000) });
         if (this.fase === 'ChampSelect') await this.runasSolas();
-        if (!d.ajustes.overlay) this.o.overlay(null);
-        if (!d.ajustes.compras) this.o.compras(null);
+        break;
+      case 'overlays':
+        Object.assign(d.ajustes, { ...deFormulario(x), opacidad: Math.round(num(x.opacidad, 15, 100)), opacidadTab: Math.round(num(x.opacidadTab, 15, 100)) });
+        this.quitarCapas();
+        break;
+      case 'capaFuera': {
+        const c = NOMBRES.find(c => c === x.capa);
+        if (!c) throw Error('Ese overlay no existe.');
+        d.ajustes[CAPAS[c].ajuste] = false;
+        this.quitarCapas();
+        break;
+      }
+      case 'capasDeSerie':
+        Object.assign(d.ajustes, { overlay: true, compras: true, carga: true, fuera: [], tamanos: { general: 100, objetos: 100, carga: 100 }, opacidad: 85, opacidadTab: 100, overlayPos: null, comprasPos: null, avisoPos: null });
         break;
       case 'rol': {
         const id = Number(x.id), r = aRol(x.rol);

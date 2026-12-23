@@ -32,6 +32,7 @@ import { cerrarMp4 } from '../src/mp4';
 import { cambio, otroLunes, resumir } from '../src/semana';
 import { leerMinutos, mediaFases, repartir as porFases } from '../src/fases';
 import { avisar } from '../src/aviso';
+import { CAPAS, medida, NOMBRES, sale } from '../src/capas';
 import { leerBot, mediaBot, repasarBot } from '../src/repasobot';
 import { chequear, enTexto, GUARDA, resumen as cuentaChequeo } from '../src/chequeo';
 import { CHEQUEO_DEMO } from '../src/demo';
@@ -831,9 +832,9 @@ test('acciones: rechaza números malos y guarda los buenos', async () => {
   await assert.rejects(ent.accion('metas', { rol: 'TOP', metas: { csMin: '' } }));
   await ent.accion('metas', { rol: 'TOP', metas: { csMin: '8.5' } });
   assert.equal(almacen.datos.ajustes.metas.TOP.csMin, 8.5);
-  const aj = { avisoOro: 1300, derrotas: 2, gigas: 30, carpeta: '', overlay: 'on', opacidad: '40', opacidadTab: '90' };
-  await ent.accion('ajustes', aj); assert.equal(almacen.datos.ajustes.opacidad, 40);
-  await assert.rejects(ent.accion('ajustes', { ...aj, opacidad: 0 }));
+  const aj = { avisoOro: 1300, derrotas: 2, gigas: 30, carpeta: '' };
+  await ent.accion('ajustes', aj); assert.equal(almacen.datos.ajustes.avisoOro, 1300); assert.equal(almacen.datos.ajustes.overlay, true); // el otro formulario no los quita
+  await assert.rejects(ent.accion('ajustes', { ...aj, avisoOro: 0 }));
   await ent.accion('nota', { mio: 266, rival: 122, texto: ' ojo ' }); assert.equal(almacen.datos.notas['266:122'], 'ojo');
   await ent.accion('nota', { mio: 266, rival: 122, texto: '' }); assert.equal('266:122' in almacen.datos.notas, false);
 });
@@ -997,3 +998,16 @@ test('repaso de bot: la suma de varias partidas', () => {
   assert.deepEqual([x.n, x.muertes, x.por.dos, x.por.jungla], [3, 6, 3, 3]); assert.deepEqual(x.tramo, { cuando: 'Niveles 1 y 2', n: 3 }); assert.deepEqual(x.sops, [{ sop: 111, n: 3, muertes: 3, ganadas: 3 }]); assert.ok(x.seguro.de >= 3 && x.seguro.cumple < x.seguro.de);
 });
 test('repaso de bot: sale al leer la partida, y solo de ADC', async () => { assert.ok((await leer(5003))!.bot!.golpes.length >= 0); assert.equal((await leer(5000))!.bot, undefined); });
+
+test('overlays: se quitan enteros o por piezas, cambian de tamaño y vuelven a como venían', async () => {
+  const quita: any[] = [], { ent, almacen } = montar(f, { compras: (c: any) => quita.push(c) }), a = () => almacen.datos.ajustes;
+  const todo = { ...Object.fromEntries(NOMBRES.flatMap(c => [[CAPAS[c].ajuste, 'on'], [`tamano.${c}`, '100'], ...CAPAS[c].partes.map(p => [`${c}.${p[0]}`, 'on'])])), opacidad: '40', opacidadTab: '90' };
+  const de: any = (sin: string[], mas = {}) => Object.fromEntries(Object.entries({ ...todo, ...mas }).filter(([k]) => !sin.includes(k)));
+  await ent.accion('overlays', todo); assert.deepEqual([a().fuera, a().opacidad], [[], 40]); assert.deepEqual(medida(a(), 'general', false), { width: 272, height: 236 });
+  await ent.accion('overlays', de(['general.vision', 'compras'], { 'tamano.general': '120' })); assert.deepEqual(a().fuera, ['general.vision']); assert.equal(a().compras, false); assert.equal(quita.at(-1), null);
+  assert.deepEqual(medida(a(), 'general', false), { width: 326, height: 259 });
+  await ent.accion('overlays', de(CAPAS.general.partes.map(p => 'general.' + p[0]))); assert.equal(sale(a(), 'general'), false); assert.equal(sale(a(), 'objetos'), true);
+  await assert.rejects(ent.accion('overlays', { ...todo, 'tamano.carga': '999' })); await assert.rejects(ent.accion('overlays', { ...todo, opacidad: 0 }));
+  await ent.accion('capaFuera', { capa: 'carga' }); assert.equal(a().carga, false); await assert.rejects(ent.accion('capaFuera', {}));
+  a().overlayPos = { x: 1, y: 2 }; await ent.accion('capasDeSerie', {}); assert.deepEqual([a().fuera, a().carga, a().overlayPos, a().opacidad], [[], true, null, 85]);
+});

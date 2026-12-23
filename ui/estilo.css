@@ -233,3 +233,12 @@ details table { margin-top: 8px; }
 /* imágenes a color, si lo eliges en Ajustes */
 .sinfiltro .trama, .sinfiltro .trama img { filter: none; }
 .sinfiltro .trama::after { display: none; }
+
+/* qué sale en cada overlay */
+.piezas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; }
+.overlays fieldset { min-width: 0; margin: 0 0 18px; padding: 0; border: 0; display: flex; flex-direction: column; }
+.overlays .marca { margin-bottom: 4px; }
+.overlays fieldset > p { min-height: 3.2em; }
+.overlays legend { padding: 0; font-weight: 700; }
+.overlays .partes { flex: 1; margin: 4px 0 8px; padding-top: 14px; border-top: 1px solid var(--b); }
+@media (max-width: 1000px) { .piezas { grid-template-columns: 1fr; } }

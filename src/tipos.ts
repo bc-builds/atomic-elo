@@ -80,6 +80,9 @@ export interface Ajustes {
   /** en tanto por ciento: de normal y mientras se mantiene Tab */
   opacidad: number;
   opacidadTab: number;
+  /** lo que has quitado de los overlays, como «general.vision», y su tamaño en tanto por ciento */
+  fuera: string[];
+  tamanos: Record<'general' | 'objetos' | 'carga', number>;
   /** tus campeones, para recomendarte pick */
   pool: Record<MiRol, number[]>;
   /** los ADC de serie ya se han puesto una vez */

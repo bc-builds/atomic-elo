@@ -1,7 +1,7 @@
 @font-face { font-family: "JetBrains Mono"; src: url(fonts/JetBrainsMono.ttf); font-weight: 100 800; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #ededed; font: 500 13px/1.5 "JetBrains Mono", Consolas, monospace; user-select: none; }
-#capa { height: 100%; border: 1px solid #ededed; padding: 10px 12px; display: flex; flex-direction: column; }
+#capa { height: calc(100vh / var(--z, 1)); zoom: var(--z, 1); border: 1px solid #ededed; padding: 10px 12px; display: flex; flex-direction: column; }
 #capa.mover { -webkit-app-region: drag; cursor: move; border-style: dashed; }
 #capa.tab { border-style: dashed; cursor: move; }
 .cs { display: flex; align-items: baseline; justify-content: space-between; }
@@ -17,6 +17,10 @@ dl div { display: flex; justify-content: space-between; }
 dt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 dd { flex: none; margin: 0; padding-left: 8px; white-space: nowrap; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 p { margin: auto 0 0; font-size: 11px; }
+#capa > :first-child { margin-top: 0; }
+#capa > dl:first-child { padding-top: 0; border-top: 0; }
+#capa > .coloca { flex: none; display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px; }
+.coloca button { -webkit-app-region: no-drag; background: #ededed; color: #000; border: 0; padding: 3px 12px; font: 700 11px/16px "JetBrains Mono", Consolas, monospace; cursor: pointer; }
 
 /* el de objetos: apagado lo que aún no puedes pagar, encendido lo que sí. La trama es la de base.css */
 .objeto { position: relative; flex: none; width: var(--t, 40px); height: var(--t, 40px); border: 1px solid #ededed; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; }

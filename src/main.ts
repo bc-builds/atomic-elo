@@ -12,14 +12,14 @@ import { buscarCliente, carpetas, enPartida, reproductor } from './lcu';
 import { lectorCs, ventanaJuego } from './pantalla';
 import { CLIC, lectorTeclas, TAB } from './tecla';
 import type { Aviso, Compra, Vivo } from './tipos';
+import { CAPAS, fueraDe, medida, sale, type NombreCapa } from './capas';
 import { apuntar } from './registro';
 import { Seguidor } from './vivo';
 
 const demo = process.argv.includes('--demo');
 const apretada = lectorTeclas();
-const ANCHO = 272;
 type Dato = Vivo | Compra | Aviso;
-interface Capa { ancho: number; alto: number; win: BrowserWindow | null; dato: Dato | null; pagina: string; pos: 'overlayPos' | 'comprasPos' | 'avisoPos'; donde: 'izquierda' | 'derecha' | 'centro'; muestra: () => Dato | null }
+interface Capa { nombre: NombreCapa; win: BrowserWindow | null; dato: Dato | null; pagina: string; donde: 'izquierda' | 'derecha' | 'centro'; muestra: () => Dato | null }
 let ventana: BrowserWindow | null = null;
 let moviendo = false, oculto = false, conTab = false;
 let clicAntes = false, agarre: { capa: Capa; x: number; y: number } | null = null; // overlay que se arrastra y por qué punto
@@ -92,21 +92,25 @@ app.whenReady().then(() => {
 
   const actualizador = new Actualizador(() => ventana?.webContents.send('cambia'));
 
-  const general: Capa = { ancho: ANCHO, alto: 236, win: null, dato: null, pagina: 'overlay', pos: 'overlayPos', donde: 'izquierda', muestra: () => new Seguidor().leer(vivoDemo(), aj()) };
-  const objetos: Capa = { ancho: ANCHO, alto: 314, win: null, dato: null, pagina: 'objetos', pos: 'comprasPos', donde: 'derecha', muestra: () => COMPRA_DEMO };
-  const carga: Capa = { ancho: 440, alto: 470, win: null, dato: null, pagina: 'aviso', pos: 'avisoPos', donde: 'centro', muestra: () => AVISO_DEMO };
+  const general: Capa = { nombre: 'general', win: null, dato: null, pagina: 'overlay', donde: 'izquierda', muestra: () => new Seguidor().leer(vivoDemo(), aj()) };
+  const objetos: Capa = { nombre: 'objetos', win: null, dato: null, pagina: 'objetos', donde: 'derecha', muestra: () => COMPRA_DEMO };
+  const carga: Capa = { nombre: 'carga', win: null, dato: null, pagina: 'aviso', donde: 'centro', muestra: () => AVISO_DEMO };
   const capas = [general, objetos, carga];
   function poner(c: Capa, v: Capa['dato']) {
     if (v && !c.dato && moviendo) mover(); // al empezar la partida se fijan solos: si no, se comerían los clics
     c.dato = v;
     pintarCapa(c);
   }
-  function crearCapa(c: Capa) {
-    const zona = screen.getPrimaryDisplay().workArea, p = aj()[c.pos];
+  /** Dónde va y cuánto mide: donde lo dejaste o, si ahí ya no hay pantalla, en su sitio de serie */
+  function sitio(c: Capa) {
+    const zona = screen.getPrimaryDisplay().workArea, p = aj()[CAPAS[c.nombre].pos], m = medida(aj(), c.nombre, moviendo);
     const visible = p && screen.getAllDisplays().some(({ bounds: b }) => p.x >= b.x - 40 && p.y >= b.y && p.x < b.x + b.width - 40 && p.y < b.y + b.height - 40);
-    // si ha crecido desde que lo colocaste, que no se salga por abajo
-    const tope = p ? screen.getDisplayNearestPoint(p).bounds : zona, py = p ? Math.max(tope.y, Math.min(p.y, tope.y + tope.height - c.alto)) : 0;
-    const w = c.win = new BrowserWindow({ width: c.ancho, height: c.alto, x: visible ? p.x : c.donde === 'derecha' ? zona.x + zona.width - c.ancho - 24 : c.donde === 'centro' ? zona.x + Math.round((zona.width - c.ancho) / 2) : zona.x + 24, y: visible ? py : zona.y + Math.round(zona.height * .3),
+    // si ha crecido desde que lo colocaste, que no se salga
+    if (visible) { const t = screen.getDisplayNearestPoint(p).bounds; return { ...m, x: Math.min(p.x, Math.max(t.x, t.x + t.width - m.width)), y: Math.max(t.y, Math.min(p.y, t.y + t.height - m.height)) }; }
+    return { ...m, x: c.donde === 'derecha' ? zona.x + zona.width - m.width - 24 : c.donde === 'centro' ? zona.x + Math.round((zona.width - m.width) / 2) : zona.x + 24, y: zona.y + Math.round(zona.height * .3) };
+  }
+  function crearCapa(c: Capa) {
+    const w = c.win = new BrowserWindow({ ...sitio(c),
       frame: false, resizable: false, skipTaskbar: true, focusable: false, show: false, backgroundColor: '#000000', webPreferences: web });
     cerrar(w);
     w.setAlwaysOnTop(true, 'screen-saver');
@@ -115,10 +119,12 @@ app.whenReady().then(() => {
     void w.loadFile(join(__dirname, `ui/${c.pagina}.html`));
   }
   function pintarCapa(c: Capa) {
-    const v = c.dato ?? (moviendo ? c.muestra() : null);
+    const v = sale(aj(), c.nombre) ? c.dato ?? (moviendo ? c.muestra() : null) : null;
     if (!v || (oculto && !moviendo)) { c.win?.hide(); return; }
     if (!c.win) { crearCapa(c); return; }
-    c.win.webContents.send('vivo', v, moviendo, aj().sinFiltro);
+    const b = c.win.getBounds(), m = medida(aj(), c.nombre, moviendo);
+    if (b.width !== m.width || b.height !== m.height) c.win.setBounds(sitio(c));
+    c.win.webContents.send('vivo', v, moviendo, aj().sinFiltro, fueraDe(aj(), c.nombre), aj().tamanos[c.nombre]);
     if (!c.win.isVisible()) c.win.showInactive();
     c.win.moveTop(); // el juego se pone delante al cargar
     // se repite tras cada showInactive: Windows puede perder el estilo al enseñar la ventana
@@ -129,10 +135,12 @@ app.whenReady().then(() => {
     c.win?.setIgnoreMouseEvents(!moviendo && !conTab);
     c.win?.setOpacity(moviendo ? 1 : (conTab ? aj().opacidadTab : aj().opacidad) / 100);
   }
-  function guardarPos(c: Capa) { const [x, y] = c.win!.getPosition(); aj()[c.pos] = { x, y }; almacen.guardar(); }
+  function guardarPos(c: Capa) { const [x, y] = c.win!.getPosition(); aj()[CAPAS[c.nombre].pos] = { x, y }; almacen.guardar(); }
   function mover() {
+    // antes de fijarlos: al encoger podrían cambiar de sitio. Los que no se ven no se han movido
+    if (moviendo) for (const c of capas) if (c.win?.isVisible()) guardarPos(c);
     moviendo = !moviendo;
-    for (const c of capas) { if (!moviendo && c.win) guardarPos(c); pintarCapa(c); }
+    capas.forEach(pintarCapa);
     ventana?.webContents.send('cambia');
     return moviendo;
   }
@@ -163,7 +171,10 @@ app.whenReady().then(() => {
   ipcMain.handle('estado', () => ({ ...entrenador.estado(), grabando: grabador.grabando, moviendo, version: app.getVersion(), novedad: actualizador.lista }));
   ipcMain.handle('accion', async (_e, que: string, x: any) => {
     try {
-      if (que === 'moverOverlay') return { ok: true, valor: mover() };
+      if (que === 'moverOverlay') {
+        if (!moviendo && !capas.some(c => sale(aj(), c.nombre))) throw Error('No tienes ninguno puesto. Marca al menos uno.');
+        return { ok: true, valor: mover() };
+      }
       if (que === 'buscarVersion') return { ok: true, valor: await actualizador.buscar() };
       if (que === 'instalarVersion') {
         if ((capas.some(c => c.dato) || grabador.grabando) && !demo) throw Error('Estás en partida. Se instalará al cerrar la app.');
@@ -187,7 +198,16 @@ app.whenReady().then(() => {
         const r = await dialog.showOpenDialog(ventana!, { properties: ['openDirectory'], title: 'Carpeta de League of Legends' });
         return { ok: true, valor: r.filePaths[0] ?? null };
       }
-      return { ok: true, valor: await entrenador.accion(que, x) };
+      const suya = ['overlays', 'capaFuera', 'capasDeSerie'].includes(que);
+      if (suya && moviendo) for (const c of capas) if (c.win?.isVisible()) guardarPos(c); // que no salte al sitio de antes
+      // desde un overlay solo se puede quitar ese
+      const valor = await entrenador.accion(que, que === 'capaFuera' ? { capa: capas.find(c => c.win?.webContents === _e.sender)?.nombre } : x);
+      if (suya) {
+        if (que === 'capasDeSerie') for (const c of capas) c.win?.setBounds(sitio(c));
+        if (moviendo && !capas.some(c => sale(aj(), c.nombre))) mover(); else capas.forEach(pintarCapa);
+        ventana?.webContents.send('cambia');
+      }
+      return { ok: true, valor };
     } catch (e) { apuntar(`acción ${que}: ${(e as Error).message}`); return { ok: false, error: (e as Error).message }; }
   });
 
@@ -219,7 +239,7 @@ app.whenReady().then(() => {
         const b = capa.win!.getBounds();
         if (p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) agarre = { capa, x: p.x - b.x, y: p.y - b.y };
       }
-      agarre?.capa.win?.setBounds({ x: p.x - agarre.x, y: p.y - agarre.y, width: agarre.capa.ancho, height: agarre.capa.alto });
+      agarre?.capa.win?.setBounds({ x: p.x - agarre.x, y: p.y - agarre.y, ...medida(aj(), agarre.capa.nombre, false) });
     } else if (agarre) { if (agarre.capa.win) guardarPos(agarre.capa); agarre = null; }
     clicAntes = clic;
   }, 16);
