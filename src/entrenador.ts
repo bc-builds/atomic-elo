@@ -16,6 +16,7 @@ import { candidatos, duelo, recomendar, situacion } from './picks';
 import { crear, esFallo, FALLOS, progreso, revisar, veces, type Fallo } from './objetivo';
 import { apuntar, limpiar, registro } from './registro';
 import { foco, VERSION } from './repaso';
+import { Calzado } from './calzado';
 import { CAPAS, deFormulario, NOMBRES, sale, type NombreCapa } from './capas';
 import { permitir, verEn, type Reproductor } from './repeticion';
 import { colocar, iguales, leerHechizos, ponerHechizos, puestos, type DatosHechizos } from './hechizos';
@@ -208,7 +209,10 @@ export class Entrenador {
     const meta = v && v.tiempo < 90 && this.d.objetivos[(aRol(yoEnVivo(j)?.position) ?? this.habitual()) as MiRol];
     // primero lo de este cruce y luego tu objetivo
     const recuerda = v && v.tiempo < 45 && this.enEsta && this.ojo || v && this.enEsta && v.objetivos.length && v.tiempo >= LINEA * 60 && v.tiempo < LINEA * 60 + 45 && this.despues?.recuerda || meta && FALLOS[meta.clave as Fallo].nombre;
-    this.o.overlay(v && { ...v, rival: rivalEnVivo(j, this.d.campeones, this.objetos, this.enEsta ? this.build?.rival : 0), ...(recuerda ? { recuerda } : {}) });
+    const teniaBotas = this.calzado.puestas;
+    const con = this.calzado.mira(j, this.objetos, this.dePartida?.botas, this.dePartida?.rol ?? this.draft?.rol);
+    if (this.calzado.puestas !== teniaBotas) apuntar(`botas en el hueco de la misión: ${this.calzado.puestas || 'ninguna'} al ${Math.round(j.gameData.gameTime)}`);
+    this.o.overlay(v && { ...v, rival: rivalEnVivo(con, this.d.campeones, this.objetos, this.enEsta ? this.build?.rival : 0), ...(recuerda ? { recuerda } : {}) });
     // una sola vez, al empezar: en partida no se va cambiando sola
     if (this.fuente && EN_JUEGO.includes(this.fase) && !this.enEsta) {
       const x = draftDe(j, this.d.campeones, contar(this.d.partidas), this.d.rolesRiot);
@@ -223,7 +227,7 @@ export class Entrenador {
         this.o.cambia();
       }
     }
-    const b = this.d.ajustes.compras ? this.dePartida : null, compra = b && comprar(b, yoEnVivo(j)?.items ?? [], j.activePlayer?.currentGold ?? 0, j.gameData.gameTime, this.objetos, botasGratis(j));
+    const b = this.d.ajustes.compras ? this.dePartida : null, compra = b && comprar(b, yoEnVivo(con)?.items ?? [], j.activePlayer?.currentGold ?? 0, j.gameData.gameTime, this.objetos, botasGratis(j));
     this.o.compras(compra);
     this.apuntarVivo(j, v, compra, !!recuerda && recuerda === this.despues?.recuerda);
     if (this.partidaActual && !this.d.pistas[this.partidaActual]) {
@@ -240,6 +244,7 @@ export class Entrenador {
     if (this.enTienda) this.delDraft.tienda = this.enTienda;
     if (this.delDraft.runas) { if (this.runasAMano) this.delDraft.runas.aMano = true; if (this.hechizosAMano) this.delDraft.runas.hechizosAMano = true; }
   }
+  private readonly calzado = new Calzado();
   private quitarCapas() {
     const quita: Record<NombreCapa, () => void> = { general: () => this.o.overlay(null), objetos: () => this.o.compras(null), carga: () => this.o.carga?.(null) };
     for (const c of NOMBRES) if (!this.d.ajustes[CAPAS[c].ajuste]) quita[c]();

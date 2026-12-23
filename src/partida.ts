@@ -85,7 +85,7 @@ export function leerPartida(j: any, tl: any, puuid: string, pista?: Pista, extra
     oro, muertes, minutos: leerMinutos(cuadros, j.gameDuration, pid, rival?.participantId ?? null),
     roles: j.participants.flatMap((p: any) => { const r = mapa.get(p.participantId); return r ? [[p.championId, r] as [number, Rol]] : []; }),
     builds: j.participants.flatMap((p: any) => {
-      const r = mapa.get(p.participantId), o = [0, 1, 2, 3, 4, 5, 6].map(i => p.stats[`item${i}`] ?? 0).filter(x => x > 0);
+      const r = mapa.get(p.participantId), o = [...[0, 1, 2, 3, 4, 5, 6].map(i => p.stats[`item${i}`] ?? 0), p.stats.roleBoundItem ?? 0].filter(x => x > 0);
       return r && o.length ? [[p.championId, r, !!p.stats.win, o] as [number, Rol, boolean, number[]]] : [];
     }),
   };

@@ -117,6 +117,8 @@ export function comprar(b: Build, llevo: Llevo[], oro: number, tiempo: number, O
   llevo = llevo.map(x => x.itemID === REGALADAS ? { ...x, itemID: BOTAS } : x); // se mejoran igual que las normales
   const quien = (id: number, precio: number) => ({ id, nombre: O[id]?.nombre ?? '', precio });
   const enBolsa = llevo.filter(x => (x.slot ?? 0) < HUECOS && O[x.itemID]?.precio > 0); // el talismán va aparte
+  // las de la misión de ADC van en su hueco: cuentan para la build, pero no ocupan sitio
+  const mias = [...enBolsa, ...llevo.filter(x => (x.slot ?? 0) >= HUECOS && (x.itemID === BOTAS || lleva(O, x.itemID, BOTAS)))];
   if (!enBolsa.length && tiempo < 120 && b.salida.length) {
     const coste = b.salida.reduce((s, p) => s + p.precio, 0), falta = Math.max(0, coste - oro);
     return { ...quien(b.salida[0].id, coste), oro, coste, falta, comprar: falta ? [] : b.salida.map(p => quien(p.id, p.precio)), pasos: [], lleno: false };
@@ -124,10 +126,10 @@ export function comprar(b: Build, llevo: Llevo[], oro: number, tiempo: number, O
   const sinBotas = gratis && !llevo.some(x => x.itemID === BOTAS || lleva(O, x.itemID, BOTAS));
   const quedan = pendientes(b, llevo, O).filter(p => !(sinBotas && p === b.botas));
   if (!quedan.length) return null;
-  const nodo = (p: PiezaBuild) => arbol(O, p.id, bolsaDe(enBolsa)), pagado = (p: PiezaBuild) => p.precio - nodo(p).coste;
+  const nodo = (p: PiezaBuild) => arbol(O, p.id, bolsaDe(mias)), pagado = (p: PiezaBuild) => p.precio - nodo(p).coste;
   // va en orden, salvo que ya tengas bastante metido en otro de los que quedan
   const otro = quedan.reduce((a, p) => pagado(p) > pagado(a) ? p : a), meta = pagado(otro) - pagado(quedan[0]) >= 900 ? otro : quedan[0];
-  const pasos = camino([meta, ...quedan.filter(p => p !== meta)], b, bolsaDe(enBolsa), O, oro, meta === quedan[0]), libres = HUECOS - enBolsa.length;
+  const pasos = camino([meta, ...quedan.filter(p => p !== meta)], b, bolsaDe(mias), O, oro, meta === quedan[0]), libres = HUECOS - enBolsa.length;
   let suma = 0;
   const sumas = pasos.map(p => suma += p.precio), llega = sumas.filter(s => s <= oro).length;
   const ocupa = (l: Paso[]) => juntar(l).reduce((s, p) => s + p.huecos, 0);

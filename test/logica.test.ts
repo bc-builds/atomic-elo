@@ -32,6 +32,7 @@ import { cerrarMp4 } from '../src/mp4';
 import { cambio, otroLunes, resumir } from '../src/semana';
 import { leerMinutos, mediaFases, repartir as porFases } from '../src/fases';
 import { avisar } from '../src/aviso';
+import { Calzado } from '../src/calzado';
 import { CAPAS, medida, NOMBRES, sale } from '../src/capas';
 import { leerBot, mediaBot, repasarBot } from '../src/repasobot';
 import { chequear, enTexto, GUARDA, resumen as cuentaChequeo } from '../src/chequeo';
@@ -1010,4 +1011,45 @@ test('overlays: se quitan enteros o por piezas, cambian de tamaño y vuelven a c
   await assert.rejects(ent.accion('overlays', { ...todo, 'tamano.carga': '999' })); await assert.rejects(ent.accion('overlays', { ...todo, opacidad: 0 }));
   await ent.accion('capaFuera', { capa: 'carga' }); assert.equal(a().carga, false); await assert.rejects(ent.accion('capaFuera', {}));
   a().overlayPos = { x: 1, y: 2 }; await ent.accion('capasDeSerie', {}); assert.deepEqual([a().fuera, a().carga, a().overlayPos, a().opacidad], [[], true, null, 85]);
+});
+
+// el juego deja de decir las botas al pasar al hueco de la misión de ADC
+const O_ = objetos, PR = (id: number) => O_[id].precio;
+const mision = (position = 'BOTTOM') => {
+  const c = new Calzado(), b = build(222, 'BOTTOM', [AD]);
+  const lee = (t: number, oro: number, ids: number[], mas: any = {}, rival: number[] = []) => {
+    const yo = { riotId: 'Yo#1', rawChampionName: 'x_Jinx', team: 'ORDER', position, items: ids.map((itemID, slot) => ({ itemID, slot, count: 1 })), scores: { kills: mas.kills ?? 0, assists: 0 } };
+    const el = { riotId: 'El#1', rawChampionName: 'x_Caitlyn', team: 'CHAOS', position: 'BOTTOM', items: rival.map((itemID, slot) => ({ itemID, slot, count: 1 })) };
+    const j = c.mira({ activePlayer: { riotId: 'Yo#1', currentGold: oro }, allPlayers: [yo, el], gameData: { gameTime: t }, events: { Events: [] } }, O_, b.botas, position);
+    return { items: j.allPlayers[0].items, suyas: j.allPlayers[1].items.at(-1)?.itemID, botas: c.puestas, compra: comprar(b, j.allPlayers[0].items, oro, t, O_) };
+  };
+  return { lee, b };
+};
+const pideBotas = (x: any, b: any) => x.compra && [x.compra.id, ...x.compra.comprar.map((y: any) => y.id), ...x.compra.pasos.map((y: any) => y.id)].some(i => i === 1001 || i === b.botas.id);
+test('misión de ADC: las botas que ya llevabas siguen contando al cambiar de hueco', () => {
+  const { lee, b } = mision(), bota = b.botas!.id, n = b.core[0].id;
+  lee(800, 500, [1055, n, bota], {}, [1055, bota]); const x = lee(801, 802, [1055, n], {}, [1055]); // también si la misión da oro
+  assert.equal(x.botas, bota); assert.ok(!pideBotas(x, b)); assert.equal(x.suyas, bota); assert.ok(!pideBotas(lee(1500, 3000, [1055, n]), b));
+  // con las básicas, solo queda la mejora y sin volver a pagarlas
+  const y = mision(); y.lee(700, 100, [1055, n, 1001]); const z = y.lee(701, 100, [1055, n]); assert.equal(z.botas, 1001);
+  assert.equal(z.compra!.id, bota); assert.equal(z.compra!.coste, b.botas!.precio - 300); assert.ok(![...z.compra!.comprar, ...z.compra!.pasos].some(i => i.id === 1001));
+});
+test('misión de ADC: compradas con la misión hecha', () => {
+  const { lee, b } = mision(), bota = b.botas!.id, p = b.botas!.precio, n = b.core[0].id, pieza = O_[bota].de.find((x: number) => x !== 1001)!;
+  assert.ok(pideBotas(lee(800, 1500, [1055, n]), b)); const de1 = lee(801, 1500 - p + 3, [1055, n]); assert.equal(de1.botas, bota); assert.ok(!pideBotas(de1, b));
+  const x = mision(); x.lee(800, 1500, [1055, n]); assert.equal(x.lee(801, 1200, [1055, n]).botas, 1001); // básicas
+  assert.equal(x.lee(802, 1200 - PR(pieza), [1055, n, pieza]).botas, 1001);
+  assert.equal(x.lee(803, 1200 - PR(pieza) - (p - 300 - PR(pieza)), [1055, n]).botas, bota); // y la mejora, gastando la pieza de la bolsa
+  const y = mision(); y.lee(800, 3000, [1055, n]); assert.equal(y.lee(801, 3000 - p - PR(1038), [1055, n, 1038]).botas, bota); // junto a otra cosa
+  const d = mision(); d.lee(800, 1500, [1055, n]); d.lee(801, 1200, [1055, n]); assert.equal(d.lee(803, 1502, [1055, n]).botas, 0); // deshecha
+});
+test('misión de ADC: no se inventa botas', () => {
+  const { lee, b } = mision(), n = b.core[0].id, bota = b.botas!.id;
+  lee(300, 2000, [1055]); assert.equal(lee(301, 2000 - PR(1038), [1055, 1038]).botas, 0); assert.equal(lee(302, 1950 - PR(1038), [1055, 1038]).botas, 0);
+  const v = mision(); v.lee(500, 100, [1055, n, bota]); v.lee(700, 100, [1055, n, bota]); assert.equal(v.lee(701, 100 + Math.round(PR(bota) * .7), [1055, n]).botas, 0); // vendidas
+  const u = mision(); u.lee(500, 400, [1055]); u.lee(501, 100, [1055, 1001]); assert.equal(u.lee(503, 402, [1055]).botas, 0); // deshecha
+  const k = mision(); k.lee(700, 100, [1055, 1001]); k.lee(701, 100, [1055]); assert.equal(k.lee(702, 400, [1055], { kills: 1 }).botas, 1001); // el oro de una kill no las quita
+  const t = mision('TOP'); t.lee(700, 100, [1055, 1001]); assert.equal(t.lee(701, 100, [1055]).botas, 0);
+  assert.equal(mision().lee(1200, 100, [1055, n]).botas, bota); assert.equal(mision().lee(600, 100, [1055, n]).botas, 0); // app abierta tarde
+  k.lee(5, 500, []); assert.equal(k.lee(6, 500, [1055]).botas, 0); // partida nueva
 });
