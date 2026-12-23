@@ -18,6 +18,7 @@ import { leerPartida } from '../src/partida';
 import { duelo, recomendar, situacion, type Mesa } from '../src/picks';
 import { foco, repasar } from '../src/repaso';
 import { permitir, ponerLinea, verEn } from '../src/repeticion';
+import { CON_PLAN, planDeLinea } from '../src/linea';
 import { importar, leerRunas, ordenar, recomendarRunas } from '../src/runas';
 import { contar, repartir } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
@@ -431,6 +432,24 @@ test('runas solas: al bloquear, se rehacen si sale tu rival y respetan lo que to
   await g.put('/lol-perks/v1/currentpage', 7); await ent.accion('elegir', { mio: 0, rival: 266, rol: 'TOP' }); await ent.paso(); assert.match(ent.estado().enRunas, /cambiado tú/); assert.equal((await g.get('/lol-perks/v1/currentpage')).id, 7);
   await ent.accion('runas', {}); assert.equal((await g.get('/lol-perks/v1/currentpage')).name, 'Atomic Elo'); // a mano sí
   fase = 'InProgress'; await ent.paso(); await assert.rejects(ent.accion('runas', {}), /empezado/);
+});
+const plan = (mio: number, rival: number, extra: any = {}) => planDeLinea({ mio, rival, rol: 'TOP', fichas: { [rival]: extra.f ?? AD }, nombre: String, ...extra });
+test('plan de línea: los seis contra todos, sin huecos', () => {
+  for (const mio of POOL) for (const rival of CON_PLAN.rivales) {
+    const p = plan(mio, rival); if (mio === rival) { assert.equal(p, null); continue; }
+    assert.equal(p!.tramos.length, 3); assert.ok(p!.golpes && p!.combo && p!.ola && p!.momento && p!.espera!.texto);
+  }
+  for (const c of CON_PLAN.cruces) { const [a, b] = c.split(':').map(Number); assert.ok(plan(a, b)!.cruce, c); }
+});
+test('plan de línea: tramos, oleada y lo que falta', () => {
+  const q = (p: any) => p.tramos.map((t: any) => t.que);
+  assert.deepEqual(q(plan(10, 122)), ['cuidado', 'cuidado', 'cuidado']); assert.match(plan(10, 122)!.ola, /torre/); assert.equal(q(plan(82, 10))[1], 'pelea'); assert.match(plan(82, 10)!.ola, /Congélala/);
+  assert.deepEqual([plan(39, 9999)!.conocido, plan(39, 9999)!.tramos.length, plan(39, 9999)!.espera], [false, 0, null]); assert.match(plan(39, 9999, { f: TIRADOR })!.golpes, /Acércate/);
+  assert.equal(plan(266, 122)!.propio, false); assert.equal(plan(266, 122)!.golpes, ''); assert.equal(plan(266, 9999), null); assert.equal(plan(39, 122, { rol: 'MIDDLE' }), null); assert.equal(plan(39, 0), null);
+});
+test('plan de línea: nombre y segundos salen del cliente', () => {
+  const f = leerFicha({ passive: { name: 'P' }, spells: [{ spellKey: 'e', name: 'Atrapar', cooldownCoefficients: [26, 24] }] });
+  assert.deepEqual([plan(39, 122, { f })!.espera!.nombre, plan(39, 122, { f })!.espera!.segundos], ['Atrapar', 26]); assert.equal(plan(39, 122)!.espera!.segundos, 0);
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;

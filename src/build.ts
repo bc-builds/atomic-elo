@@ -243,7 +243,8 @@ export function leerObjetos(lista: any[]): Record<number, Objeto> {
 export function leerFicha(j: any): Ficha {
   const t = String(j?.tacticalInfo?.damageType ?? ''), roles: string[] = j?.roles ?? [];
   return { dano: /magic/i.test(t) ? 'magico' : /physical/i.test(t) ? 'fisico' : /mixed/i.test(t) ? 'mixto' : roles[0] === 'mage' || roles[0] === 'support' ? 'magico' : 'fisico',
-    roles, aguante: j?.playstyleInfo?.durability ?? 0, cc: j?.playstyleInfo?.crowdControl ?? 0 };
+    roles, aguante: j?.playstyleInfo?.durability ?? 0, cc: j?.playstyleInfo?.crowdControl ?? 0,
+    habilidades: Object.fromEntries([['P', { nombre: j?.passive?.name ?? '', segundos: 0 }], ...(j?.spells ?? []).map((s: any) => [String(s.spellKey ?? '').toUpperCase(), { nombre: s.name ?? '', segundos: Math.round(Number(s.cooldownCoefficients?.[0]) || 0) }])]) };
 }
 
 const UID = 'a70e1c00-e10a-4b1d-9a11-a70e1c0be100';

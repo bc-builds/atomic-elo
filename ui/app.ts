@@ -4,7 +4,7 @@ import { COLAS } from '../src/partida';
 import { ordenDe } from '../src/build';
 import { foco } from '../src/repaso';
 import { rivalDe } from '../src/roles';
-import type { Build, Estado, Jugada, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Rol, Runas } from '../src/tipos';
+import type { Build, Estado, Jugada, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Plan, Rol, Runas } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 
 declare const window: Window & { elo: {
@@ -143,6 +143,17 @@ const notaMatchup = (mio: number, rival: number) => `<form data-auto="nota" data
 
 const iconoDe = (p: PiezaBuild) => `<span class="cara" aria-hidden="true">${esc(p.nombre.slice(0, 2))}${e.demo ? '' : `<span class="trama"><img src="champ://o${p.id}/" alt=""></span>`}</span>`;
 const objeto = (p: PiezaBuild) => `<li>${iconoDe(p)}<div><b>${esc(p.nombre)}</b>${p.motivo ? `<span>${esc(p.motivo)}</span>` : ''}</div><i>${p.precio}</i></li>`;
+const TRAMO = { pelea: 'Busca pelea', igual: 'Igualado: solo si falla algo', cuidado: 'Juega seguro' };
+function panelPlan(p: Plan | null) {
+  if (!p) return '';
+  const punto = (t: string, x: string) => x ? `<h3>${t}</h3><p>${esc(x)}</p>` : '', s = p.espera;
+  return `<section class="panel build plan"><h2>Cómo jugar la línea: ${esc(campeon(p.mio))} contra ${esc(campeon(p.rival))}</h2>
+  ${p.tramos.length ? `<ul class="tramos">${p.tramos.map(t => `<li class="${t.que}"><span>${t.cuando}</span><b>${TRAMO[t.que]}</b></li>`).join('')}</ul>` : ''}
+  <div class="columnas"><div>${s ? `<h3>${s.tecla === 'P' ? 'Vigila su pasiva' : `Espera a su ${s.tecla}`}</h3><p>${s.nombre ? `<b>${esc(s.nombre)}</b>${s.segundos ? `, ${s.segundos} s al nivel 1` : ''}. ` : ''}${esc(s.texto)}</p>` : ''}${punto('En este cruce', p.cruce)}</div>
+  <div>${punto('Cómo cambiar golpes', p.golpes)}${punto('Tu combo', p.combo)}</div>
+  <div>${punto('La oleada', p.ola)}${punto('Tu momento', p.momento)}</div></div>
+  <p class="pie">${!p.conocido ? `No tengo plan propio contra ${esc(campeon(p.rival))}, así que va por su tipo de campeón. ` : !p.propio ? `De ${esc(campeon(p.mio))} no tengo plan: esto es solo lo que hace tu rival. ` : ''}Son consejos, no estadística. Si algo no te cuadra, apúntalo en las notas del matchup.</p></section>`;
+}
 function panelRunas(r: Runas | null, mio: number) {
   if (!mio) return '';
   if (!r) return e.build ? `<section class="panel"><h2>Runas</h2>${vacio('El cliente no ha dado las runas de este campeón.')}</section>` : '';
@@ -189,7 +200,7 @@ function draft() {
   const nombres = Object.entries(e.campeones).map(([k, c]) => [k, c.nombre] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
   const mio = dMio || d?.mio || 0, rival = rivalDe(d, d?.rol ?? r, dRival);
   const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
-  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${panelPicks(mio, d?.rol ?? r)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
+  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${panelPicks(mio, d?.rol ?? r)}${panelPlan(e.plan)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
   <div class="dos"><section class="panel"><h2>Tus campeones de ${ROLES[r]}</h2>${pool.length ? `<table class="pool"><thead><tr><th>Campeón</th><th>Ganadas</th><th>Partidas</th><th>${rival ? 'Contra ' + esc(campeon(rival)) : ''}</th></tr></thead><tbody>${pool.map(c => {
     const x = contra.filter(p => p.campeon === c.campeon), no = d?.fuera.includes(c.campeon);
     return `<tr class="${no ? 'fuera' : ''}"><td>${boton('mio', c.campeon, `${cara(c.campeon)}<span>${esc(campeon(c.campeon))}</span>`, 'enlace', `aria-pressed="${mio === c.campeon}"`)}${no ? ' <span>fuera</span>' : ''}</td><td>${pct(c.wr)}</td><td>${c.n}</td><td>${rival ? x.length ? `${x.filter(p => p.gana).length} de ${x.length}` : 'nunca' : ''}</td></tr>`;

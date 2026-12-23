@@ -2,6 +2,7 @@ import { Almacen } from './almacen';
 import { leerRango, rachaMala } from './analisis';
 import { armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { comprar } from './compra';
+import { planDeLinea } from './linea';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
 import { candidatos, recomendar, situacion } from './picks';
@@ -9,7 +10,7 @@ import { foco, VERSION } from './repaso';
 import { permitir, verEn, type Reproductor } from './repeticion';
 import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
 import { aRol, contar, repartir, rivalDe } from './roles';
-import type { Build, Compra, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Partida, Pick, Rol, Runas, Turno, Vivo } from './tipos';
+import type { Build, Compra, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
 import { draftDe, pistaDe, Seguidor, yoEnVivo } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
@@ -69,6 +70,7 @@ export class Entrenador {
   private elegido: { mio: number; rival: number; rol: Rol | null } = { mio: 0, rival: 0, rol: null };
   private picks: Pick[] = [];
   datosRunas: DatosRunas = { nombres: {}, estilos: {} };
+  private plan: Plan | null = null;
   private runas: Runas | null = null;
   private enRunas = '';       // lo que se le dice al usuario
   private puestas: { clave: string; ids: number[] } | null = null; // las últimas metidas en este draft
@@ -87,7 +89,7 @@ export class Entrenador {
     const { pistas, rolesRiot, ...d } = this.d;
     return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
       fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, picks: this.picks,
-      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, runas: this.runas, enRunas: this.enRunas, repasada: this.repasada, viendo: this.viendo };
+      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, plan: this.plan, runas: this.runas, enRunas: this.enRunas, repasada: this.repasada, viendo: this.viendo };
   }
 
   /** Un paso del bucle. No lanza nunca: sin cliente, simplemente se queda desconectado */
@@ -118,7 +120,7 @@ export class Entrenador {
       if (fase === 'ChampSelect') return 1000;
     } catch {
       const estaba = this.fuente;
-      this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.runas = null; this.picks = []; this.enEsta = false;
+      this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.runas = null; this.plan = null; this.picks = []; this.enEsta = false;
       if (estaba) this.o.cambia();
     }
   }
@@ -198,11 +200,12 @@ export class Entrenador {
       this.picks = recomendar(m);
     }
     const d = this.draft, e = this.elegido, rol = d?.rol ?? e.rol ?? this.habitual(), mio = e.mio || d?.mio || 0, rival = rivalDe(d, rol, e.rival);
-    if (!mio) { this.build = null; this.runas = null; return; }
+    if (!mio) { this.build = null; this.runas = null; this.plan = null; return; }
     const rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : [])])], aliados = d?.aliados ?? [];
     await this.traerFichas([mio, ...rivales, ...aliados]);
     const x = { mio, rol, rival, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas, nombre: (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}` };
     this.build = armar(x);
+    this.plan = planDeLinea(x);
     this.runas = await recomendarRunas(x, this.datosRunas, () => this.runasDeRiot(mio, rol));
   }
   private async runasDeRiot(mio: number, rol: Rol): Promise<any[]> {

@@ -104,7 +104,8 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       if (ruta.endsWith('/items.json')) return OBJETOS.map(([id, name, priceTotal, mejora, from]) => ({ id, name, priceTotal, from, inStore: true, to: mejora ? [1] : [] }));
       if (ruta.includes('/v1/champions/')) {
         const [damageType, roles, durability, crowdControl] = FICHAS[parseInt(ruta.split('/').at(-1)!)] ?? ['kPhysical', ['fighter'], 2, 1];
-        return { tacticalInfo: { damageType }, roles, playstyleInfo: { durability, crowdControl } };
+        return { tacticalInfo: { damageType }, roles, playstyleInfo: { durability, crowdControl }, ...(ruta.endsWith('/122.json') ? { passive: { name: 'Hemorragia' },
+          spells: [['q', 'Diezmar', 9], ['w', 'Golpe atroz', 5], ['e', 'Atrapar', 26], ['r', 'Guillotina noxiana', 120]].map(([spellKey, name, s]) => ({ spellKey, name, cooldownCoefficients: [s] })) } : {}) };
       }
       if (ruta.endsWith('recommended-champion-positions')) return { 122: { recommendedPositions: ['TOP'] }, 134: { recommendedPositions: ['MIDDLE', 'BOTTOM'] }, 111: { recommendedPositions: ['UTILITY', 'JUNGLE'] } };
       if (ruta.endsWith('current-ranked-stats')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'IV', leaguePoints: 43 } } };

@@ -68,7 +68,7 @@ export interface Turno { antes: number; despues: number; hecho: boolean }
 export interface ParteNota { clave: 'tu' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
 export interface Pick { campeon: number; puntos: number; partes: ParteNota[] }
 /** Lo que el cliente dice de un campeón. «aguante» y «cc» van de 0 a 3 */
-export interface Ficha { dano: 'fisico' | 'magico' | 'mixto'; roles: string[]; aguante: number; cc: number }
+export interface Ficha { dano: 'fisico' | 'magico' | 'mixto'; roles: string[]; aguante: number; cc: number; /** por tecla, P la pasiva; los segundos son los de nivel 1 */ habilidades?: Record<string, { nombre: string; segundos: number }> }
 export interface Objeto { nombre: string; precio: number; tienda: boolean; final: boolean; icono: string; /** componentes */ de: number[] }
 export interface PiezaBuild { id: number; nombre: string; precio: number; motivo: string }
 /** «coste» es lo que falta por pagar del objeto contando los componentes que ya llevas; «falta», lo que no cubre tu oro */
@@ -86,6 +86,12 @@ export interface Build {
   core: PiezaBuild[]; variables: (PiezaBuild & { otras: PiezaBuild[] })[];
   pide: string[]; vistas: number; conocidos: number;
 }
+/** Cómo jugar la línea. Sin «propio» o sin «conocido» falta la mitad y se dice */
+export interface Plan {
+  mio: number; rival: number; tramos: { cuando: string; que: 'pelea' | 'igual' | 'cuidado' }[];
+  espera: { tecla: string; nombre: string; segundos: number; texto: string } | null;
+  golpes: string; combo: string; cruce: string; ola: string; momento: string; conocido: boolean; propio: boolean;
+}
 /** Las nueve en el orden del cliente: cuatro, dos y tres fragmentos. «riot» es que la base es la recomendada del cliente */
 export interface Runas {
   mio: number; rival: number; riot: boolean; principal: { id: number; nombre: string }; segunda: { id: number; nombre: string };
@@ -93,7 +99,7 @@ export interface Runas {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; runas: Runas | null; enRunas: string; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; runas: Runas | null; enRunas: string; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; moviendo?: boolean; version?: string; novedad?: string;
 }
