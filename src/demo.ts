@@ -1,3 +1,5 @@
+import { BASES } from './build';
+import { OBJETOS } from './demo-objetos';
 import type { Fuente } from './tipos';
 
 // Datos inventados con la misma forma que los del cliente: así la demo pasa por el mismo código que lo real
@@ -7,6 +9,12 @@ const CAMPEONES: [number, string, string][] = [
   [81, 'Ezreal', 'Ezreal'], [51, 'Caitlyn', 'Caitlyn'], [22, 'Ashe', 'Ashe'], [412, 'Thresh', 'Thresh'], [111, 'Nautilus', 'Nautilus'],
   [64, 'Lee Sin', 'LeeSin'], [254, 'Vi', 'Vi'], [103, 'Ahri', 'Ahri'], [134, 'Syndra', 'Syndra'], [117, 'Lulu', 'Lulu'],
 ];
+// lo que da el cliente de cada campeón: tipo de daño, roles, aguante y control
+const FICHAS: Record<number, [string, string[], number, number]> = {
+  122: ['kPhysical', ['fighter', 'tank'], 2, 2], 134: ['kMagic', ['mage'], 1, 2], 111: ['kMagic', ['tank', 'support'], 3, 3], 64: ['kPhysical', ['fighter', 'assassin'], 1, 2],
+  103: ['kMagic', ['mage', 'assassin'], 1, 2], 222: ['kPhysical', ['marksman'], 1, 2], 117: ['kMagic', ['support', 'mage'], 1, 2], 516: ['kPhysical', ['tank'], 3, 3], 412: ['kMagic', ['support', 'tank'], 2, 3],
+  254: ['kPhysical', ['fighter', 'assassin'], 2, 2], 145: ['kMixed', ['marksman'], 1, 0], 202: ['kPhysical', ['marksman', 'mage'], 1, 1], 81: ['kMixed', ['marksman', 'mage'], 1, 0], 51: ['kPhysical', ['marksman'], 1, 1], 22: ['kPhysical', ['marksman', 'support'], 1, 3],
+};
 const TOPS = [266, 164, 24, 58], TOPS_R = [516, 86, 122, 875], ADCS = [222, 145, 202], ADCS_R = [81, 51, 22];
 const YO = 'demo-puuid', CUANTAS = 48;
 
@@ -26,8 +34,9 @@ function crear(i: number, fecha: number) {
   const participants = equipos.flatMap((e, t) => e.map((championId, l) => {
     const id = t * 5 + l + 1, yo = id === mio, win = t === 0 ? gana : !gana;
     const ritmo = csMin[l] + entre(-.7, .7) + (yo ? mejora * .8 - .3 : 0) + (win ? .2 : -.2), cs = Math.round(ritmo * dur / 60);
+    const base = (BASES[championId]?.[1] ?? []).concat(3047), llevo = Object.fromEntries(base.map((o, n) => [`item${n}`, o]));
     return { participantId: id, teamId: t ? 200 : 100, championId, spell1Id: 4, spell2Id: l === 1 ? 11 : 14, timeline: { lane: LINEAS[l][0], role: LINEAS[l][1] },
-      stats: { win, kills: Math.round(entre(win ? 4 : 2, win ? 10 : 7) * (l === 4 ? .3 : 1)), deaths: Math.round(entre(win ? 2 : 5, win ? 6 : 10)), assists: Math.round(entre(4, l === 4 ? 18 : 9)),
+      stats: { ...llevo, win, kills: Math.round(entre(win ? 4 : 2, win ? 10 : 7) * (l === 4 ? .3 : 1)), deaths: Math.round(entre(win ? 2 : 5, win ? 6 : 10)), assists: Math.round(entre(4, l === 4 ? 18 : 9)),
         totalMinionsKilled: l === 1 ? 30 : cs, neutralMinionsKilled: l === 1 ? cs - 30 : 0, visionScore: Math.round(entre(.35, .75) * min * (l === 4 ? 3 : 1)),
         totalDamageDealtToChampions: Math.round(entre(15, 28) * 1000 * [1, .7, 1.1, 1.2, .35][l]) }, ritmo };
   }));
@@ -49,7 +58,9 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
   for (let dia = 0; fechas.length < CUANTAS; dia++) for (let n = 0; n < [3, 2, 5, 1, 4, 2][dia % 6] && fechas.length < CUANTAS; n++)
     fechas.push(ahora - 86_400_000 * dia - (n + 1) * 2_700_000);
   const todas = fechas.reverse().map((f, i) => crear(i, f));
+  let tienda: any = { accountId: 1, timestamp: 0, itemSets: [{ uid: 'mio', title: 'El mío', blocks: [] }] };
   return {
+    async put(_ruta, cuerpo) { tienda = cuerpo; },
     async bin() { throw Error('la demo no lleva iconos'); },
     async get(ruta) {
       const id = Number(ruta.split('/').at(-1)), una = todas.find(t => t.juego.gameId === id);
@@ -59,12 +70,18 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
         const q = new URL('http://x' + ruta).searchParams;
         return { games: { games: todas.map(t => t.juego).reverse().slice(Number(q.get('begIndex')), Number(q.get('endIndex')) + 1) } };
       }
-      if (ruta.endsWith('current-summoner')) return { puuid: YO, gameName: 'Invocador', tagLine: 'DEMO' };
+      if (ruta.endsWith('current-summoner')) return { puuid: YO, summonerId: 1, gameName: 'Invocador', tagLine: 'DEMO' };
       if (ruta.endsWith('champion-summary.json')) return CAMPEONES.map(([id, name, alias]) => ({ id, name, alias }));
+      if (ruta.includes('/item-sets/')) return tienda;
+      if (ruta.endsWith('/items.json')) return OBJETOS.map(([id, name, priceTotal, mejora]) => ({ id, name, priceTotal, inStore: true, to: mejora ? [1] : [] }));
+      if (ruta.includes('/v1/champions/')) {
+        const [damageType, roles, durability, crowdControl] = FICHAS[parseInt(ruta.split('/').at(-1)!)] ?? ['kPhysical', ['fighter'], 2, 1];
+        return { tacticalInfo: { damageType }, roles, playstyleInfo: { durability, crowdControl } };
+      }
       if (ruta.endsWith('recommended-champion-positions')) return { 122: { recommendedPositions: ['TOP'] }, 134: { recommendedPositions: ['MIDDLE', 'BOTTOM'] }, 111: { recommendedPositions: ['UTILITY', 'JUNGLE'] } };
       if (ruta.endsWith('current-ranked-stats')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'IV', leaguePoints: 43 } } };
       if (ruta.endsWith('gameflow-phase')) return fase;
-      if (ruta.includes('champ-select')) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 266, assignedPosition: 'top' }, { cellId: 1, championId: 64 }],
+      if (ruta.includes('champ-select')) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 266, assignedPosition: 'top' }, { cellId: 1, championId: 64 }, { cellId: 2, championId: 103 }, { cellId: 3, championId: 222 }],
         theirTeam: [{ championId: 122 }, { championId: 134 }, { championId: 111 }], bans: { myTeamBans: [24], theirTeamBans: [164] } };
       throw Error('demo: ' + ruta);
     },

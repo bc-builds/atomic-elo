@@ -46,6 +46,13 @@ section, .dos { margin: 0 0 28px; }
 .enlace[aria-pressed=true] { background: var(--b); color: var(--n); }
 .equipo td:nth-child(2), .equipo th:nth-child(2) { text-align: left; }
 .equipo + .pie { margin-bottom: 18px; }
+.build .columnas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; }
+.build h3:first-child { margin-top: 4px; }
+.objetos, .pide { list-style: none; margin: 8px 0 0; padding: 0; }
+.objetos li { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--b); margin-bottom: -1px; font-size: 13px; }
+.objetos b, .objetos div > span { display: block; }
+.objetos i { font-style: normal; }
+.pide li { padding: 9px 0; border-bottom: 1px solid var(--b); font-size: 13px; }
 .pool .fuera .enlace > span:last-child { text-decoration: line-through; }
 
 form { margin: 0; }
@@ -139,7 +146,7 @@ details table { margin-top: 8px; }
 
 @media (max-width: 1080px) {
   :root { --margen: 28px; }
-  .dos { grid-template-columns: 1fr; }
+  .dos, .build .columnas { grid-template-columns: 1fr; }
   .dos > .panel + .panel { margin: -1px 0 0; }
   .casillas { grid-template-columns: repeat(3, 1fr); }
   .filaPartida { grid-template-columns: 34px 90px minmax(150px, 1fr) 64px 70px 96px 56px; }

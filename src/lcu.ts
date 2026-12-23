@@ -6,17 +6,17 @@ import type { Fuente } from './tipos';
 // El cliente y la partida usan un certificado propio de Riot. Solo se salta la comprobación aquí, y solo contra este mismo PC
 const agente = new Agent({ keepAlive: true, rejectUnauthorized: false });
 
-export function pedir(puerto: number, ruta: string, clave?: string, espera = 8000): Promise<Buffer> {
+export function pedir(puerto: number, ruta: string, clave?: string, espera = 8000, cuerpo?: string): Promise<Buffer> {
   return new Promise((ok, mal) => {
-    const r = request({ host: '127.0.0.1', port: puerto, path: ruta, agent: agente, timeout: espera,
-      headers: { Accept: 'application/json', ...(clave ? { Authorization: 'Basic ' + Buffer.from('riot:' + clave).toString('base64') } : {}) } }, res => {
+    const r = request({ host: '127.0.0.1', port: puerto, path: ruta, agent: agente, timeout: espera, method: cuerpo == null ? 'GET' : 'PUT',
+      headers: { Accept: 'application/json', ...(cuerpo == null ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(cuerpo) }), ...(clave ? { Authorization: 'Basic ' + Buffer.from('riot:' + clave).toString('base64') } : {}) } }, res => {
       const trozos: Buffer[] = [];
       res.on('data', t => trozos.push(t)).on('error', mal).on('end', () => {
         if (res.statusCode! >= 200 && res.statusCode! < 300) ok(Buffer.concat(trozos));
         else mal(Object.assign(Error(`${ruta}: ${res.statusCode}`), { estado: res.statusCode }));
       });
     });
-    r.on('timeout', () => r.destroy(Error('sin respuesta'))).on('error', mal).end();
+    r.on('timeout', () => r.destroy(Error('sin respuesta'))).on('error', mal).end(cuerpo);
   });
 }
 
@@ -35,6 +35,7 @@ export function buscarCliente(elegida: string): Fuente | null {
     const [, , puerto, clave] = leer(join(c, 'lockfile')).trim().split(':');
     if (puerto && clave) return {
       get: async ruta => JSON.parse((await pedir(Number(puerto), ruta, clave)).toString('utf8')),
+      put: async (ruta, cuerpo) => { await pedir(Number(puerto), ruta, clave, 8000, JSON.stringify(cuerpo)); },
       bin: ruta => pedir(Number(puerto), ruta, clave),
     };
   }

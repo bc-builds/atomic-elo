@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Almacen } from '../src/almacen';
+import { armar, BASES, conjuntos, EFECTOS, leerFicha, leerObjetos } from '../src/build';
+import { OBJETOS } from '../src/demo-objetos';
 import { evaluar, ganarPerder, lpTotal, lunes, nombreTotal, porCampeon, progreso, rachaMala, sesiones } from '../src/analisis';
 import { fuenteDemo, vivoDemo } from '../src/demo';
 import { Entrenador, leerDraft } from '../src/entrenador';
@@ -112,10 +114,60 @@ test('roles: el flexible va donde dejan hueco, y tus partidas pesan más que Rio
 });
 test('las partidas guardadas por versiones viejas se completan sin duplicarse', async () => {
   const { ent, almacen } = montar(f), vieja = (await leer(5000))!;
-  delete vieja.roles; almacen.datos.partidas.push(vieja);
+  delete vieja.builds; almacen.datos.partidas.push(vieja);
   await ent.paso(); await esperar(() => !ent.estado().sincronizando && almacen.datos.partidas.length === 48);
   assert.equal(almacen.datos.partidas.filter(x => x.id === 5000).length, 1);
   assert.ok(almacen.datos.partidas.every(x => x.roles!.length === 10)); assert.deepEqual(almacen.datos.rolesRiot[122], ['TOP']);
+});
+const objetos = leerObjetos(OBJETOS.map(([id, name, priceTotal, m]) => ({ id, name, priceTotal, inStore: true, to: m ? [1] : [] })));
+const ficha = (damageType: string, roles: string[], durability = 1, crowdControl = 1) => leerFicha({ tacticalInfo: { damageType }, roles, playstyleInfo: { durability, crowdControl } });
+const AD = ficha('kPhysical', ['fighter'], 2), AP = ficha('kMagic', ['mage']), TANQUE = ficha('kPhysical', ['tank'], 3, 3), TIRADOR = ficha('kPhysical', ['marksman']);
+// 9001-9005: rivales inventados, para probar una sola cosa cada vez
+const build = (mio: number, rol: any, f: any[], extra: any = {}) => armar({ mio, rol, rival: 9001, rivales: f.map((_, i) => 9001 + i), aliados: [], fichas: { [mio]: BASES[mio][0] === 'critico' ? TIRADOR : AD, ...Object.fromEntries(f.map((x, i) => [9001 + i, x])) }, objetos, partidas: [], nombre: String, ...extra })!;
+const lleva = (b: any) => b.objetos.map((o: any) => o.id);
+test('build: cambia según el daño, los tanques y las curas del rival', () => {
+  const ap = lleva(build(266, 'TOP', [AP, AP, AP, AP, AP])), ad = lleva(build(266, 'TOP', [AD, AD, AD, AD, AD]));
+  assert.ok(ap.includes(3156) && !ap.includes(6333)); assert.ok(ad.includes(6333) && !ad.includes(3156));
+  assert.equal(build(266, 'TOP', [AP, AP, AP, AP, AP]).botas!.id, 3111); assert.equal(build(266, 'TOP', [AD, AD, AD, AD, AD]).botas!.id, 3047);
+  assert.ok(lleva(build(222, 'BOTTOM', [TANQUE, TANQUE, AD, AP, TIRADOR])).includes(3036));
+  const curan = build(222, 'BOTTOM', [], { rival: 0, rivales: [266, 16, 8], fichas: { 222: TIRADOR, 266: AD, 16: AP, 8: AP } });
+  assert.ok(lleva(curan).includes(3033) && !lleva(curan).includes(3036)); assert.equal(curan.pronto!.id, 3123);
+});
+test('build: ni armadura contra un equipo mágico, ni se salta el orden de su base', () => {
+  assert.ok(!lleva(build(122, 'TOP', [AP, AP, AP, AP, AP])).includes(3742)); assert.ok(lleva(build(122, 'TOP', [AD, AD, AD, AD, AD])).includes(3742));
+  assert.deepEqual(lleva(build(81, 'BOTTOM', [TANQUE, TANQUE, TANQUE, AP, TIRADOR])).slice(0, 3), [3078, 3004, 6694]);
+  assert.ok(!build(222, 'BOTTOM', [TANQUE, AD]).cambios.some(c => c.id === 3153));
+});
+test('build: vale para todos los campeones, sin repetir objetos ni grupos', () => {
+  for (const id of Object.keys(BASES).map(Number)) for (const rol of ['TOP', 'BOTTOM']) for (const f of [[], [AP, TANQUE, AD, TIRADOR, AP], [TANQUE, TANQUE, TANQUE, TANQUE, TANQUE]]) {
+    const b = build(id, rol, f), l = lleva(b), g = l.map((x: number) => EFECTOS[x]?.grupo).filter(Boolean);
+    assert.equal(l.length, rol === 'TOP' ? 5 : 6, `${id} ${rol}`); assert.equal(new Set(l).size, l.length); assert.equal(new Set(g).size, g.length, `${id}: ${l}`);
+    assert.ok(b.botas && b.salida.length === 2);
+  }
+});
+test('build: si el parche quita un objeto se salta, y uno nuevo entra si se ve en tus partidas', () => {
+  const sin: any = { ...objetos, 9999: { nombre: 'Nuevo', precio: 3000, tienda: true, final: true, icono: '' } }; delete sin[3031];
+  const partidas = Array.from({ length: 12 }, () => p({ builds: [[222, 'BOTTOM', true, [9999, 3032]]] }));
+  const l = lleva(build(222, 'BOTTOM', [AD], { objetos: sin, partidas }));
+  assert.ok(!l.includes(3031) && l.includes(9999)); assert.equal(build(222, 'BOTTOM', [], { objetos: {} }), null); assert.equal(build(222, 'UTILITY', []), null);
+});
+test('tienda: respeta tus conjuntos, no se duplica y no escribe si el cliente no los da', () => {
+  const b = build(222, 'BOTTOM', [AD]), uno = conjuntos({ accountId: 7, itemSets: [{ uid: 'mio' }] }, b, 'x'), dos = conjuntos(uno, b, 'y');
+  assert.equal(dos.itemSets.length, 2); assert.equal(dos.itemSets[1].uid, 'mio'); assert.equal(dos.accountId, 7);
+  assert.throws(() => conjuntos({}, b, 'x'));
+});
+test('draft: pilla el campeón marcado sin bloquear, y si cambias se rehace la build', async () => {
+  const s = (championId: number) => ({ localPlayerCellId: 2, myTeam: [{ cellId: 2, championId: 0, championPickIntent: 0, assignedPosition: 'bottom' }], theirTeam: [{ championId: 122 }],
+    actions: [[{ type: 'ban', actorCellId: 2, championId: 51, completed: true }], [{ type: 'pick', actorCellId: 2, championId, completed: false }]] });
+  assert.equal(leerDraft(s(222), new Map(), {}).mio, 222);
+  let sesion = s(222);
+  const tienda: any = {};
+
+  const { ent } = montar({ ...f, get: async r => r.includes('champ-select') ? sesion : f.get(r), put: async (_r, c) => { tienda.puesto = c; } });
+  assert.equal(await ent.paso(), 1000); assert.equal(ent.estado().build!.mio, 222); assert.equal(tienda.puesto, undefined); // sin activarlo no toca la tienda
+  await ent.accion('tienda', {}); assert.equal(tienda.puesto.itemSets[0].associatedChampions[0], 222);
+  await ent.accion('elegir', { mio: 202, rival: 0, rol: 'BOTTOM' }); assert.equal(ent.estado().build!.mio, 202);
+  sesion = s(145); await ent.paso(); assert.equal(ent.estado().build!.mio, 145); assert.equal(tienda.puesto.itemSets[0].associatedChampions[0], 145);
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;
@@ -177,12 +229,15 @@ test('almacén: guarda, recupera y aparta un archivo roto', () => {
 test('cliente: lee el lockfile y se identifica por HTTPS', async () => {
   const c = mkdtempSync(join(tmpdir(), 'elo-'));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(c, 'k'), '-out', join(c, 'c'), '-days', '1', '-subj', '/CN=rclient'], { stdio: 'ignore' });
+  let recibido = '';
   const srv = createServer({ key: readFileSync(join(c, 'k')), cert: readFileSync(join(c, 'c')) }, (q, r) => {
+    if (q.method === 'PUT') { let t = ''; q.on('data', d => t += d).on('end', () => { recibido = t; r.writeHead(204); r.end(); }); return; }
     const ok = q.headers.authorization === 'Basic ' + Buffer.from('riot:secreta').toString('base64');
     r.writeHead(ok ? 200 : 401); r.end(JSON.stringify({ ruta: q.url }));
   });
   await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok));
   writeFileSync(join(c, 'lockfile'), `LeagueClient:1:${(srv.address() as any).port}:secreta:https`);
   assert.deepEqual(await buscarCliente(c)!.get('/hola'), { ruta: '/hola' });
+  await buscarCliente(c)!.put('/x', { a: 'ñ' }); assert.equal(recibido, '{"a":"ñ"}');
   srv.closeAllConnections(); srv.close();
 });

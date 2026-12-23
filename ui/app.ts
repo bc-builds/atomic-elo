@@ -1,7 +1,8 @@
 import { errores, evaluar, ganarPerder, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, rachaMala, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
 import { CLAVES, CONSEJOS, distancia, formato, METRICAS } from '../src/metricas';
 import { COLAS } from '../src/partida';
-import type { Estado, Metrica, MiRol, Partida, Rol } from '../src/tipos';
+import { rivalDe } from '../src/roles';
+import type { Build, Estado, Metrica, MiRol, Partida, PiezaBuild, Rol } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 
 declare const window: Window & { elo: {
@@ -124,15 +125,26 @@ function detalle(p: Partida) {
 
 const notaMatchup = (mio: number, rival: number) => `<form data-auto="nota" data-mio="${mio}" data-rival="${rival}"><label>Se guardan solas y te salen en el draft<textarea name="texto" rows="3" placeholder="Niveles peligrosos, objetos, cómo llevar la oleada…">${esc(e.notas[`${mio}:${rival}`])}</textarea></label></form>`;
 
+const objeto = (p: PiezaBuild, n = '') => `<li><span class="cara" aria-hidden="true">${esc(p.nombre.slice(0, 2))}${e.demo ? '' : `<span class="trama"><img src="champ://o${p.id}/" alt=""></span>`}</span><div><b>${n}${esc(p.nombre)}</b>${p.motivo ? `<span>${esc(p.motivo)}</span>` : ''}</div><i>${p.precio}</i></li>`;
+function panelBuild(b: Build | null, mio: number, support: boolean) {
+  if (!mio) return '';
+  if (!b) return `<section class="panel"><h2>Build</h2>${vacio(support ? 'De support no hago builds, solo del resto de roles.' : 'Abre el cliente del LoL para sacarla: los objetos y sus precios vienen de ahí.')}</section>`;
+  return `<section class="panel build"><div class="cab"><h2>Build de ${esc(campeon(b.mio))}${b.rival ? ` contra ${esc(campeon(b.rival))}` : ''}</h2>${boton('tienda', '', e.ajustes.tienda ? 'En la tienda: sí' : 'Meter en la tienda', 'accion', `aria-pressed="${e.ajustes.tienda}"`)}</div>
+  <p>${b.conocidos < 5 ? `Con ${b.conocidos} de 5 rivales. Se afina según eligen.` : 'Con los 5 rivales.'}${e.enTienda ? ' ' + esc(e.enTienda) : ''}</p>
+  <div class="columnas"><div><h3>En orden</h3><ol class="objetos">${b.objetos.map((p, i) => objeto(p, `${i + 1}. `)).join('')}</ol></div>
+  <div><h3>Salida y botas</h3><ul class="objetos">${[...b.salida, ...(b.pronto ? [b.pronto] : []), ...(b.botas ? [b.botas] : [])].map(p => objeto(p)).join('')}</ul>
+  ${b.cambios.length ? `<h3>Cambios según vaya</h3><ul class="objetos">${b.cambios.map(p => objeto(p)).join('')}</ul>` : ''}</div>
+  <div><h3>Lo que pide la partida</h3>${b.pide.length ? `<ul class="pide">${b.pide.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p>Aún nada claro.</p>'}
+  <p class="pie">${b.vistas ? `También mira ${plural(b.vistas, 'build', 'builds')} de ${esc(campeon(b.mio))} en tus partidas guardadas.` : `No hay partidas guardadas con ${esc(campeon(b.mio))}: va con su base de siempre.`}</p></div></div></section>`;
+}
+
 function draft() {
   const d = e.draft, r = d?.rol === 'TOP' || d?.rol === 'BOTTOM' ? d.rol : rolActual();
   const del = e.partidas.filter(p => p.rol === r), pool = porCampeon(del).slice(0, 12);
   const nombres = Object.entries(e.campeones).map(([k, c]) => [k, c.nombre] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
-  const mio = dMio || d?.mio || 0, enLinea = d?.rivales.find(x => x.rol === r);
-  // lo que marques a mano manda, salvo que el cliente ya haya dicho el rol de verdad
-  const rival = enLinea?.real ? enLinea.campeon : dRival && (!d?.rivales.length || d.rivales.some(x => x.campeon === dRival)) ? dRival : enLinea?.campeon ?? 0;
+  const mio = dMio || d?.mio || 0, rival = rivalDe(d, d?.rol ?? r, dRival);
   const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
-  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}
+  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
   <div class="dos"><section class="panel"><h2>Tus campeones de ${ROLES[r]}</h2>${pool.length ? `<table class="pool"><thead><tr><th>Campeón</th><th>Ganadas</th><th>Partidas</th><th>${rival ? 'Contra ' + esc(campeon(rival)) : ''}</th></tr></thead><tbody>${pool.map(c => {
     const x = contra.filter(p => p.campeon === c.campeon), no = d?.fuera.includes(c.campeon);
     return `<tr class="${no ? 'fuera' : ''}"><td>${boton('mio', c.campeon, `${cara(c.campeon)}<span>${esc(campeon(c.campeon))}</span>`, 'enlace', `aria-pressed="${mio === c.campeon}"`)}${no ? ' <span>fuera</span>' : ''}</td><td>${pct(c.wr)}</td><td>${c.n}</td><td>${rival ? x.length ? `${x.filter(p => p.gana).length} de ${x.length}` : 'nunca' : ''}</td></tr>`;
@@ -196,7 +208,7 @@ function pintar() {
   if (clave) document.querySelector<HTMLElement>(clave)?.focus({ preventScroll: true });
   scrollTo(0, y);
 }
-const escribiendo = () => sucio || !!document.activeElement?.matches('main :is(input, textarea, select)');
+const escribiendo = () => sucio || !!document.activeElement?.matches('main :is(input, textarea, select:open)');
 let relojAviso: ReturnType<typeof setTimeout>;
 function avisar(t: string) {
   $('aviso').textContent = t; $('aviso').hidden = false;
@@ -207,10 +219,12 @@ async function hacer(q: string, x?: unknown) {
   if (!r.ok) avisar(r.error ?? 'Algo ha fallado.');
   return r;
 }
+const elegir = () => { if (vista === 'draft') void hacer('elegir', { mio: dMio, rival: dRival, rol: rolActual() }); };
 async function traer(forzar = false) {
-  const antes = e?.fase;
+  const antes = e?.fase, marcado = e?.draft?.mio;
   e = await window.elo.estado();
   if (e.fase === 'ChampSelect' && antes !== 'ChampSelect') { dMio = dRival = 0; if (!e.demo && !escribiendo()) vista = 'draft'; }
+  if (e.draft && e.draft.mio !== marcado) dMio = 0; // has marcado otro en el cliente: manda ese
   if (!forzar && escribiendo()) pendiente = true; else pintar();
 }
 
@@ -220,13 +234,14 @@ document.addEventListener('click', async ev => {
   const v = b.dataset.v!;
   switch (b.dataset.a) {
     case 'ir': vista = v as Vista; abierta = null; pintar(); scrollTo(0, 0); break;
-    case 'rol': rol = v as MiRol; pintar(); break;
+    case 'rol': rol = v as MiRol; pintar(); elegir(); break;
+    case 'tienda': await hacer('tienda'); break;
     case 'verMetrica': metrica = v as Metrica; pintar(); break;
     case 'cola': cola = v; pintar(); break;
     case 'abrir': abierta = Number(v); pintar(); scrollTo(0, 0); break;
     case 'volver': abierta = null; pintar(); break;
-    case 'mio': dMio = Number(v); pintar(); break;
-    case 'rival': dRival = Number(v); pintar(); break;
+    case 'mio': dMio = Number(v); pintar(); elegir(); break;
+    case 'rival': dRival = Number(v); pintar(); elegir(); break;
     case 'sincronizar': void hacer('sincronizar'); break;
     case 'metaFuera': await hacer('metaFuera', { id: v }); break;
     case 'moverOverlay': await hacer('moverOverlay'); break;
@@ -258,8 +273,8 @@ document.addEventListener('change', async ev => {
   }
   switch (t.dataset.c) {
     case 'metrica': metrica = t.value as Metrica; pintar(); break;
-    case 'dMio': dMio = Number(t.value); pintar(); break;
-    case 'dRival': dRival = Number(t.value); pintar(); break;
+    case 'dMio': dMio = Number(t.value); pintar(); elegir(); break;
+    case 'dRival': dRival = Number(t.value); pintar(); elegir(); break;
     case 'corregir': await hacer('rol', { id: t.dataset.id, rol: t.value }); await traer(true);
   }
 });

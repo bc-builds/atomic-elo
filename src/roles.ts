@@ -1,4 +1,4 @@
-import type { Partida, RivalDraft, Rol } from './tipos';
+import type { Draft, Partida, RivalDraft, Rol } from './tipos';
 
 export const ROLES: Rol[] = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
 const NOMBRES: Record<string, Rol> = { top: 'TOP', jungle: 'JUNGLE', middle: 'MIDDLE', mid: 'MIDDLE', bottom: 'BOTTOM', bot: 'BOTTOM', utility: 'UTILITY', support: 'UTILITY' };
@@ -46,4 +46,11 @@ export function repartir(equipo: { campeon: number; real: Rol | null }[], vistas
   if (tope < 0) return [];
   return equipo.map((e, i) => ({ campeon: e.campeon, rol: mejor[i], seguro: Math.round(suma[i][mejor[i]] / total * 100), real: !!e.real }))
     .sort((a, b) => ROLES.indexOf(a.rol) - ROLES.indexOf(b.rol));
+}
+
+/** Tu rival de línea: lo que marques a mano manda, salvo que el cliente ya haya dicho el rol de verdad */
+export function rivalDe(d: Draft | null, rol: Rol, elegido: number): number {
+  const x = d?.rivales.find(r => r.rol === rol);
+  if (x?.real) return x.campeon;
+  return elegido && (!d?.rivales.length || d.rivales.some(r => r.campeon === elegido)) ? elegido : x?.campeon ?? 0;
 }

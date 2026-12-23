@@ -1,18 +1,23 @@
 import { Almacen } from './almacen';
 import { leerRango, rachaMala } from './analisis';
+import { armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
-import { aRol, contar, repartir } from './roles';
-import type { Draft, Estado, Fuente, Meta, Metrica, Rol, Vivo } from './tipos';
+import { aRol, contar, repartir, rivalDe } from './roles';
+import type { Build, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Rol, Vivo } from './tipos';
 import { pistaDe, Seguidor } from './vivo';
 
+const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
 const HISTORIAL = 60, PAGINA = 20;
 
 export function leerDraft(j: any, vistas: ReturnType<typeof contar>, riot: Record<string, Rol[]>): Draft {
   const yo = j.myTeam?.find((p: any) => p.cellId === j.localPlayerCellId);
   const ids = (l: any[] = []) => l.map(p => p.championId).filter((x: number) => x > 0);
   const vetos = [...(j.bans?.myTeamBans ?? []), ...(j.bans?.theirTeamBans ?? [])].filter((x: number) => x > 0);
-  return { rol: aRol(yo?.assignedPosition), mio: yo?.championId || yo?.championPickIntent || 0, 
+  // el campeón que marcas en tu turno sin bloquearlo solo sale en tu acción de elegir
+  const marcado = (j.actions ?? []).flat().filter((a: any) => a.type === 'pick' && a.actorCellId === j.localPlayerCellId && a.championId > 0).at(-1)?.championId;
+  return { rol: aRol(yo?.assignedPosition), mio: yo?.championId || marcado || yo?.championPickIntent || 0,
+    aliados: (j.myTeam ?? []).filter((p: any) => p !== yo).map((p: any) => p.championId || p.championPickIntent || 0).filter((x: number) => x > 0),
     // desde el parche 27.1 el cliente enseña los roles rivales en los últimos segundos: si vienen, mandan
     rivales: repartir((j.theirTeam ?? []).filter((p: any) => p.championId > 0).map((p: any) => ({ campeon: p.championId, real: aRol(p.assignedPosition) })), vistas, riot),
     fuera: [...new Set([...vetos, ...ids(j.theirTeam), ...ids(j.myTeam?.filter((p: any) => p !== yo))])] };
@@ -41,17 +46,24 @@ export class Entrenador {
   private avisada = 0;
   private enVivo = false;
   private fallosVivo = 0;
+  objetos: Record<number, Objeto> = {};
+  private fichas: Record<number, Ficha> = {};
+  private build: Build | null = null;
+  private elegido: { mio: number; rival: number; rol: Rol | null } = { mio: 0, rival: 0, rol: null };
+  private invocador = 0;
+  private enTienda = '';      // lo que se le dice al usuario
+  private metida = '';        // la última build metida, para no repetirla
   constructor(private o: Opciones) {}
   private get d() { return this.o.almacen.datos; }
 
   estado(): Estado {
     const { pistas, rolesRiot, ...d } = this.d;
-    return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
-      fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft };
+    return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
+      fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, enTienda: this.enTienda };
   }
 
   /** Un paso del bucle. No lanza nunca: sin cliente, simplemente se queda desconectado */
-  async paso() {
+  async paso(): Promise<number | void> {
     try {
       if (!this.fuente) await this.conectar();
       if (!this.fuente) return;
@@ -59,16 +71,25 @@ export class Entrenador {
       const antes = this.fase;
       this.fase = fase;
       const draft = fase === 'ChampSelect' ? leerDraft(await this.fuente.get('/lol-champ-select/v1/session').catch(() => ({})), contar(this.d.partidas), this.d.rolesRiot) : null;
-      if (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft)) { this.draft = draft; this.o.cambia(); }
+      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null }; this.metida = this.enTienda = ''; }
+      // durante la partida se queda lo último del draft, para poder mirar la build
+      if (!EN_JUEGO.includes(fase) && (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft))) {
+        if (draft?.mio !== this.draft?.mio) this.elegido.mio = 0;
+        this.draft = draft;
+        await this.calcular();
+        this.o.cambia();
+      } else if (fase !== antes) this.o.cambia();
+      if (fase === 'ChampSelect') await this.meterEnTienda();
       if (fase === 'InProgress' && !this.partidaActual)
         this.partidaActual = (await this.fuente.get('/lol-gameflow/v1/session').catch(() => null))?.gameData?.gameId ?? 0;
       if (fase !== 'InProgress' && fase !== 'Reconnect' && this.partidaActual) {
         [this.esperando, this.intentos, this.partidaActual] = [this.partidaActual, 20, 0];
       }
       if (this.esperando && this.intentos-- > 0) await this.sincronizar();
+      if (fase === 'ChampSelect') return 1000;
     } catch {
       const estaba = this.fuente;
-      this.fuente = null; this.fase = ''; this.draft = null;
+      this.fuente = null; this.fase = ''; this.draft = null; this.build = null;
       if (estaba) this.o.cambia();
     }
   }
@@ -82,8 +103,7 @@ export class Entrenador {
       return this.enVivo ? 1000 : 2000;
     }
     this.enVivo = true; this.fallosVivo = 0;
-    const n = (r: Rol) => this.d.partidas.filter(p => p.rol === r).length;
-    this.o.overlay(this.d.ajustes.overlay ? this.seguidor.leer(j, this.d.ajustes, n('BOTTOM') > n('TOP') ? 'BOTTOM' : 'TOP') : null);
+    this.o.overlay(this.d.ajustes.overlay ? this.seguidor.leer(j, this.d.ajustes, this.habitual() as MiRol) : null);
     if (this.partidaActual && !this.d.pistas[this.partidaActual]) {
       const p = pistaDe(j, this.d.campeones);
       if (p) { this.d.pistas[this.partidaActual] = p; this.o.almacen.guardar(); }
@@ -95,7 +115,8 @@ export class Entrenador {
     const f = this.o.buscar();
     if (!f) return;
     const yo = await f.get('/lol-summoner/v1/current-summoner');
-    this.d.puuid = yo.puuid;
+    this.d.puuid = yo.puuid; this.invocador = yo.summonerId ?? 0;
+    this.objetos = leerObjetos(await f.get('/lol-game-data/assets/v1/items.json').catch(() => []));
     this.nombre = yo.gameName ? `${yo.gameName}#${yo.tagLine}` : yo.displayName ?? '';
     const lista: any[] = await f.get('/lol-game-data/assets/v1/champion-summary.json').catch(() => []);
     for (const c of lista) if (c.id > 0) this.d.campeones[c.id] = { nombre: c.name, alias: c.alias };
@@ -107,6 +128,37 @@ export class Entrenador {
     this.fuente = f;
     this.o.cambia();
     void this.sincronizar();
+  }
+
+  private habitual(): Rol {
+    const n = (r: Rol) => this.d.partidas.filter(p => p.rol === r).length;
+    return n('BOTTOM') > n('TOP') ? 'BOTTOM' : 'TOP';
+  }
+  private async calcular() {
+    const d = this.draft, e = this.elegido, rol = d?.rol ?? e.rol ?? this.habitual(), mio = e.mio || d?.mio || 0, rival = rivalDe(d, rol, e.rival);
+    if (!mio) { this.build = null; return; }
+    const rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : [])])], aliados = d?.aliados ?? [];
+    await Promise.all([mio, ...rivales, ...aliados].filter(c => !this.fichas[c]).map(async c => {
+      const j = await this.fuente?.get(`/lol-game-data/assets/v1/champions/${c}.json`).catch(() => null);
+      if (j) this.fichas[c] = leerFicha(j);
+    }));
+    this.build = armar({ mio, rol, rival, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas,
+      nombre: c => this.d.campeones[c]?.nombre ?? `Campeón ${c}` });
+  }
+  /** Solo si lo has activado, y sin tocar los conjuntos que ya tengas */
+  private async meterEnTienda() {
+    const b = this.build, f = this.fuente;
+    if (!this.d.ajustes.tienda || !b || !f || !this.invocador) return;
+    const { pide, ...lo } = b, clave = JSON.stringify(lo);
+    if (clave === this.metida) return;
+    this.metida = clave;
+    const n = (c: number) => this.d.campeones[c]?.nombre ?? '';
+    try {
+      const ruta = `/lol-item-sets/v1/item-sets/${this.invocador}/sets`;
+      await f.put(ruta, conjuntos(await f.get(ruta), b, `Atomic Elo: ${n(b.mio)}${b.rival ? ` contra ${n(b.rival)}` : ''}`));
+      this.enTienda = 'Metida en la tienda del juego.';
+    } catch { this.enTienda = 'El cliente no ha dejado meterla en la tienda.'; }
+    this.o.cambia();
   }
 
   async sincronizar() {
@@ -121,7 +173,7 @@ export class Entrenador {
       const rangos = this.d.rangos[puuid] ??= [];
       if (rango && rango.total !== rangos.at(-1)?.total) rangos.push(rango);
 
-      const tengo = new Set(this.d.partidas.filter(p => p.puuid === puuid && p.roles).map(p => p.id));
+      const tengo = new Set(this.d.partidas.filter(p => p.puuid === puuid && p.builds).map(p => p.id));
       const tope = this.esperando ? PAGINA : HISTORIAL; // recién acabada una, basta con mirar lo último
       for (let i = 0; i < tope; i += PAGINA) {
         const r = await f.get(`/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=${i}&endIndex=${i + PAGINA - 1}`);
@@ -179,6 +231,15 @@ export class Entrenador {
     const metrica = (v: any) => { if (!CLAVES.includes(v)) throw Error('Métrica no válida.'); return v as Metrica; };
     switch (que) {
       case 'sincronizar': await this.sincronizar(); return;
+      case 'elegir':
+        this.elegido = { mio: Number(x.mio) || 0, rival: Number(x.rival) || 0, rol: rol(x.rol) };
+        await this.calcular();
+        this.o.cambia();
+        return;
+      case 'tienda':
+        d.ajustes.tienda = !d.ajustes.tienda; this.metida = this.enTienda = '';
+        if (d.ajustes.tienda && this.fase === 'ChampSelect') await this.meterEnTienda();
+        break;
       case 'diario': d.diario[Number(x.id)] = { animo: num(x.animo, 0, 5), error: texto(x.error, 60), nota: texto(x.nota) }; break;
       case 'nota': {
         const k = `${Number(x.mio)}:${Number(x.rival)}`, t = texto(x.texto).trim();

@@ -13,6 +13,8 @@ export interface Partida {
   muertes: { t: number; solo: boolean }[];
   /** los diez de la partida, para saber en qué rol se juega cada campeón */
   roles?: [number, Rol][];
+  /** con qué acabó cada uno de los diez: campeón, rol, si ganó y objetos */
+  builds?: [number, Rol, boolean, number[]][];
 }
 export interface Diario { animo: number; error: string; nota: string }
 export interface Meta { id: string; rol: MiRol; metrica: Metrica; valor: number; veces: number }
@@ -22,6 +24,8 @@ export interface Ajustes {
   metas: Record<MiRol, Metas>;
   carpeta: string;
   overlay: boolean;
+  /** meter la build en la tienda del juego */
+  tienda: boolean;
   overlayPos: { x: number; y: number } | null;
   /** en tanto por ciento: de normal y mientras se mantiene Tab */
   opacidad: number;
@@ -44,14 +48,23 @@ export interface Datos {
 }
 /** «seguro» va de 0 a 100; «real» es que lo ha dicho el cliente, no la predicción */
 export interface RivalDraft { campeon: number; rol: Rol; seguro: number; real: boolean }
-export interface Draft { rol: Rol | null; mio: number; rivales: RivalDraft[]; fuera: number[] }
+export interface Draft { rol: Rol | null; mio: number; rivales: RivalDraft[]; aliados: number[]; fuera: number[] }
+/** Lo que el cliente dice de un campeón. «aguante» y «cc» van de 0 a 3 */
+export interface Ficha { dano: 'fisico' | 'magico' | 'mixto'; roles: string[]; aguante: number; cc: number }
+export interface Objeto { nombre: string; precio: number; tienda: boolean; final: boolean; icono: string }
+export interface PiezaBuild { id: number; nombre: string; precio: number; motivo: string }
+export interface Build {
+  mio: number; rival: number; rol: Rol;
+  salida: PiezaBuild[]; botas: PiezaBuild | null; pronto: PiezaBuild | null; objetos: PiezaBuild[]; cambios: PiezaBuild[];
+  pide: string[]; vistas: number; conocidos: number;
+}
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; moviendo?: boolean; version?: string; novedad?: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; enTienda: string; moviendo?: boolean; version?: string; novedad?: string;
 }
 export interface Vivo {
   tiempo: number; cs: number; csMin: number; metaCs: number; difCs: number;
   oro: number; oroAlto: boolean; vision: number; visionParada: number | null;
   objetivos: { nombre: string; en: number }[];
 }
-export interface Fuente { get(ruta: string): Promise<any>; bin(ruta: string): Promise<Buffer> }
+export interface Fuente { get(ruta: string): Promise<any>; bin(ruta: string): Promise<Buffer>; put(ruta: string, cuerpo: unknown): Promise<void> }
