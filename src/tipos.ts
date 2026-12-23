@@ -51,9 +51,15 @@ export interface Ajustes {
   pool: Record<MiRol, number[]>;
   /** dejar que la app lleve la repetición al minuto: toca una línea de game.cfg */
   saltar: boolean;
+  /** grabar las partidas para verlas en la app, y cuánto pueden ocupar entre todas, en GB */
+  grabar: boolean;
+  gigas: number;
   avisoOro: number;
   derrotas: number;
 }
+/** Un archivo de vídeo: «de» es el minuto de la partida, en segundos, en que empieza. Si te reconectas hay más de uno */
+export interface Clip { archivo: string; de: number; dur: number; tam: number }
+export interface Video { fecha: number; /** no se borra solo */ fijo?: boolean; clips: Clip[] }
 export interface Datos {
   puuid: string;
   partidas: Partida[];
@@ -69,6 +75,8 @@ export interface Datos {
   paginaRunas: { id: number; nombre: string } | null;
   objetivos: Partial<Record<MiRol, Objetivo>>;
   logros: Logro[];
+  /** por partida; las que no salen en el historial llevan una clave propia */
+  videos: Record<string, Video>;
   /** cuentas de las que ya se ha mirado el historial entero */
   hondo: string[];
   ajustes: Ajustes;
@@ -120,7 +128,7 @@ export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
   sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
-  repasada: number; viendo: string; moviendo?: boolean; version?: string; novedad?: string;
+  repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; version?: string; novedad?: string;
 }
 export interface Vivo {
   tiempo: number; cs: number; /** calculado con el oro, no leído */ aprox?: boolean; csMin: number; metaCs: number; difCs: number;

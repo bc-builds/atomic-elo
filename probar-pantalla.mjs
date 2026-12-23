@@ -1,17 +1,11 @@
 // En Windows: abre una ventana como la del juego, le pinta los CS y comprueba que se leen de la pantalla de verdad
 import { buildSync } from 'esbuild';
 import { createRequire } from 'node:module';
+import { abrir } from './juego-falso.mjs';
 const require = createRequire(import.meta.url), koffi = require('koffi');
 buildSync({ entryPoints: ['src/pantalla.ts', 'src/cifras.ts'], bundle: true, platform: 'node', format: 'cjs', external: ['koffi'], outdir: 'dist-test' });
 const { lectorCs, sitioCs } = require('./dist-test/pantalla.js'), { CIFRAS } = require('./dist-test/cifras.js');
-const u = koffi.load('user32.dll'), k = koffi.load('kernel32.dll'), g = koffi.load('gdi32.dll');
-koffi.struct('Clase', { estilo: 'uint32', proc: 'intptr', a: 'int', b: 'int', inst: 'intptr', icono: 'intptr', cursor: 'intptr', fondo: 'intptr', menu: 'str16', nombre: 'str16' });
-u.func('bool __stdcall SetProcessDPIAware()')();
-const proc = k.func('intptr __stdcall GetProcAddress(intptr m, str n)')(k.func('intptr __stdcall GetModuleHandleW(str16 n)')('user32.dll'), 'DefWindowProcW');
-if (!u.func('uint16 __stdcall RegisterClassW(Clase *c)')({ estilo: 0, proc, a: 0, b: 0, inst: 0, icono: 0, cursor: 0, fondo: 0, menu: null, nombre: 'RiotWindowClass' })) throw Error('No se registra la ventana');
-const W = 2560, H = 1440, sx = u.func('int __stdcall GetSystemMetrics(int i)')(0) - W;
-const h = u.func('intptr __stdcall CreateWindowExW(uint32 e, str16 c, str16 t, uint32 s, int x, int y, int w, int h, intptr p, intptr m, intptr i, intptr l)')(8, 'RiotWindowClass', 'Juego falso', 0x90000000, sx, 0, W, H, 0, 0, 0, 0);
-u.func('bool __stdcall SetForegroundWindow(intptr h)')(h);
+const u = koffi.load('user32.dll'), g = koffi.load('gdi32.dll'), W = 2560, H = 1440, h = abrir(W, H);
 const pedir = u.func('intptr __stdcall GetDC(intptr h)'), pintar = g.func('int __stdcall SetDIBitsToDevice(intptr d, int x, int y, uint32 w, uint32 h, int sx, int sy, uint32 i, uint32 n, uint8_t *px, uint8_t *info, uint32 uso)');
 const r = sitioCs({ x: 0, y: 0, ancho: W, alto: H }), leer = lectorCs(), dormir = ms => new Promise(s => setTimeout(s, ms));
 await dormir(1000);

@@ -54,3 +54,4 @@ Si no se actualiza, el porqué queda en `actualizar.log`, en esa misma carpeta.
 
 Atomic Elo no está avalada por Riot Games.
 Fuente JetBrains Mono (OFL).
+- Si activas la grabación, la app graba la ventana del juego (hasta 1080p, 30 imágenes por segundo, sin sonido) y el vídeo se ve en la propia partida, con tus fallos marcados. Se guarda en `Vídeos/Atomic Elo` y no sale de tu PC.

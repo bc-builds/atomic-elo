@@ -1,13 +1,15 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, screen, shell } from 'electron';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { Actualizador } from './actualizar';
 import { Almacen } from './almacen';
 import { COMPRA_DEMO, fuenteDemo, rangosDemo, vivoDemo } from './demo';
 import { Entrenador } from './entrenador';
+import { Grabador, rango } from './grabar';
 import { buscarCliente, carpetas, enPartida, reproductor } from './lcu';
-import { lectorCs } from './pantalla';
+import { lectorCs, ventanaJuego } from './pantalla';
 import { CLIC, lectorTeclas, TAB } from './tecla';
 import type { Compra, Vivo } from './tipos';
 import { apuntar } from './registro';
@@ -21,7 +23,7 @@ let ventana: BrowserWindow | null = null;
 let moviendo = false, oculto = false, conTab = false;
 let clicAntes = false, agarre: { capa: Capa; x: number; y: number } | null = null; // overlay que se arrastra y por qué punto
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'champ', privileges: { standard: true, secure: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'champ', privileges: { standard: true, secure: true } }, { scheme: 'vod', privileges: { standard: true, secure: true, stream: true } }]);
 app.setAppUserModelId('app.atomicelo');
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { ventana?.restore(); ventana?.focus(); });
@@ -45,6 +47,7 @@ app.whenReady().then(() => {
     vivo: demo ? async () => { if (!process.argv.includes('--partida')) throw Error('sin partida'); return vivoDemo(); } : enPartida,
     cambia: () => ventana?.webContents.send('cambia'),
     pantalla: demo ? undefined : lectorCs(),
+    grabar: demo ? undefined : (clave, t) => { if (clave) grabador.paso(clave, t); else grabador.parar(); },
     overlay: v => poner(general, v),
     compras: c => poner(objetos, c),
     rep: reproductor, carpetas: () => carpetas(aj().carpeta),
@@ -54,6 +57,33 @@ app.whenReady().then(() => {
       n.on('click', () => { ventana?.restore(); ventana?.focus(); if (partida) ventana?.webContents.send('abrir', partida); });
       n.show();
     },
+  });
+
+  // la cámara es una ventana escondida que solo existe mientras se graba
+  let camara: BrowserWindow | null = null, encargo: unknown = null;
+  const ventanaLol = ventanaJuego();
+  const grabador = new Grabador({ carpeta: join(app.getPath('videos'), 'Atomic Elo'), almacen, cambia: () => ventana?.webContents.send('cambia'),
+    avisar: (title, body) => { if (Notification.isSupported()) new Notification({ title, body }).show(); },
+    camara: {
+      juego: ventanaLol,
+      empezar(x) {
+        encargo = x;
+        const w = camara = new BrowserWindow({ show: false, webPreferences: { ...web, preload: join(__dirname, 'preload-grabar.js'), backgroundThrottling: false } });
+        cerrar(w);
+        w.webContents.on('render-process-gone', () => { if (camara === w) grabador.falla('se ha cortado la grabación'); });
+        void w.loadFile(join(__dirname, 'ui/grabar.html'));
+      },
+      parar: () => camara?.webContents.send('parar'),
+      cerrar: () => { camara?.destroy(); camara = null; },
+    } });
+  if (!demo) grabador.recuperar();
+  ipcMain.on('camara', (ev, que: string, x: any) => {
+    if (ev.sender !== camara?.webContents) return;
+    if (que === 'lista') ev.sender.send('empezar', encargo);
+    if (que === 'empieza') grabador.empieza();
+    if (que === 'trozo') grabador.trozo(x);
+    if (que === 'acaba') void grabador.acaba();
+    if (que === 'falla') grabador.falla(String(x));
   });
 
   const actualizador = new Actualizador(() => ventana?.webContents.send('cambia'));
@@ -114,13 +144,22 @@ app.whenReady().then(() => {
     } catch { return new Response(null, { status: 404 }); }
   });
 
-  ipcMain.handle('estado', () => ({ ...entrenador.estado(), moviendo, version: app.getVersion(), novedad: actualizador.lista }));
+  // solo los vídeos que ha grabado la app
+  protocol.handle('vod', pet => {
+    const archivo = decodeURIComponent(new URL(pet.url).pathname.slice(1)), f = grabador.ruta(archivo);
+    if (!Object.values(almacen.datos.videos).some(v => v.clips.some(c => c.archivo === archivo)) || !existsSync(f)) return new Response(null, { status: 404 });
+    const tam = statSync(f).size, r = rango(pet.headers.get('range'), tam), { de, a } = r ?? { de: 0, a: tam - 1 };
+    return new Response(Readable.toWeb(createReadStream(f, { start: de, end: a })) as any, { status: r ? 206 : 200,
+      headers: { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': String(a - de + 1), ...(r ? { 'Content-Range': `bytes ${de}-${a}/${tam}` } : {}) } });
+  });
+
+  ipcMain.handle('estado', () => ({ ...entrenador.estado(), grabando: grabador.grabando, moviendo, version: app.getVersion(), novedad: actualizador.lista }));
   ipcMain.handle('accion', async (_e, que: string, x: any) => {
     try {
       if (que === 'moverOverlay') return { ok: true, valor: mover() };
       if (que === 'buscarVersion') return { ok: true, valor: await actualizador.buscar() };
       if (que === 'instalarVersion') {
-        if (capas.some(c => c.dato) && !demo) throw Error('Estás en partida. Se instalará al cerrar la app.');
+        if ((capas.some(c => c.dato) || grabador.grabando) && !demo) throw Error('Estás en partida. Se instalará al cerrar la app.');
         actualizador.instalar();
         return { ok: true };
       }
@@ -129,6 +168,12 @@ app.whenReady().then(() => {
         writeFileSync(f, entrenador.informe(app.getVersion()));
         shell.showItemInFolder(f);
         return { ok: true, valor: 'Guardado en Descargas. Pásamelo tal cual.' };
+      }
+      if (que === 'videoCarpeta') { mkdirSync(grabador.ruta(''), { recursive: true }); void shell.openPath(grabador.ruta('')); return { ok: true }; }
+      if (que === 'videoBorrar') {
+        const clave = String(x.clave), { response } = await dialog.showMessageBox(ventana!, { type: 'none', message: '¿Borrar el vídeo de esta partida?', detail: 'No se puede recuperar. El repaso se queda.', buttons: ['Borrar', 'Cancelar'], defaultId: 1, cancelId: 1 });
+        if (response === 0) { grabador.borrar(clave); ventana?.webContents.send('cambia'); }
+        return { ok: true, valor: response === 0 };
       }
       if (que === 'elegirCarpeta') {
         const r = await dialog.showOpenDialog(ventana!, { properties: ['openDirectory'], title: 'Carpeta de League of Legends' });

@@ -5,8 +5,9 @@ import { ordenDe } from '../src/build';
 import { candidatos, DE, esFallo, FALLOS, ganadas, medibles, progreso as avance, veces, type Fallo } from '../src/objetivo';
 import { foco } from '../src/repaso';
 import { rivalDe } from '../src/roles';
-import type { Baneo, Build, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Plan, Rol, Runas } from '../src/tipos';
+import type { Baneo, Build, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
+import { Visor, type Momento } from './visor';
 
 declare const window: Window & { elo: {
   estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: () => void): void; alAbrir(f: (id: number) => void): void } };
@@ -20,6 +21,8 @@ const ANIMOS = ['', 'Fatal', 'Mal', 'Normal', 'Bien', 'Genial'];
 let e: Estado;
 let vista: Vista = 'inicio', rol: MiRol | null = null, cola = 'solo', metrica: Metrica = 'csMin', abierta: number | null = null;
 let dMio = 0, dRival = 0, sucio = false, pendiente = false, repasada = 0, busca = '';
+const visor = new Visor();
+let suelto = ''; // vídeo abierto de una partida que no está en el historial
 const abiertos = new Set<string>();
 let dibujos: ((el: HTMLElement) => void)[] = [];
 
@@ -101,12 +104,32 @@ function inicio() {
 
 function partidas() {
   const l = recientes(e.partidas.filter(enCola)).slice(0, 100);
+  if (suelto && e.videos[suelto]) return detalleSuelto(suelto);
   if (abierta != null) { const p = e.partidas.find(x => x.id === abierta); if (p) return detalle(p); abierta = null; }
   return titulo('Partidas') + filtros().replace(/<div class="grupo" role="group" aria-label="Rol">.*?<\/div>/s, '') + (l.length ? `<ul class="lista">${l.map(p => `<li>${boton('abrir', p.id,
-    `${cara(p.campeon)}<span class="res ${p.gana ? 'inv' : ''}">${p.gana ? 'Victoria' : 'Derrota'}</span><span><b>${esc(campeon(p.campeon))}</b> contra ${esc(campeon(p.rival))}</span><span>${p.rol ? ROLES[p.rol] : '–'}</span><span>${p.k}/${p.d}/${p.a}</span><span>${formato('csMin', p.metricas.csMin)} CS/min</span><span>${fecha(p.fecha)}</span><span>${e.diario[p.id] ? 'Anotada' : ''}</span>`, 'filaPartida')}</li>`).join('')}</ul>` : sinPartidas());
+    `${cara(p.campeon)}<span class="res ${p.gana ? 'inv' : ''}">${p.gana ? 'Victoria' : 'Derrota'}</span><span><b>${esc(campeon(p.campeon))}</b> contra ${esc(campeon(p.rival))}</span><span>${p.rol ? ROLES[p.rol] : '–'}</span><span>${p.k}/${p.d}/${p.a}</span><span>${formato('csMin', p.metricas.csMin)} CS/min</span><span>${fecha(p.fecha)}</span><span>${[e.videos[p.id] && 'Vídeo', e.diario[p.id] && 'Anotada'].filter(Boolean).join(', ')}</span>`, 'filaPartida')}</li>`).join('')}</ul>` : sinPartidas()) + sueltos();
 }
 
-const botonVer = (p: Partida, t: number, mas = '') => boton('ver', `${p.id}:${t}`, reloj(t) + mas, 'accion hora', `aria-label="Ver el ${reloj(t)} en la repetición" ${e.viendo ? 'disabled' : ''}`);
+const tamano = (v: Video) => v.clips.reduce((s, c) => s + c.tam, 0), gigas = (n: number) => (n / 1024 ** 3).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' GB';
+/** Lo grabado que no sale en el historial: personalizadas, herramienta de práctica y lo que aún se está leyendo */
+function sueltos() {
+  const l = Object.entries(e.videos).filter(([k]) => !e.partidas.some(p => String(p.id) === k)).sort((a, b) => b[1].fecha - a[1].fecha);
+  return l.length ? `<section class="panel"><h2>Otros vídeos</h2><p>Personalizadas, prácticas y partidas que aún no están en el historial.</p><div class="chapas">${l.map(([k, v]) => boton('suelto', k, `${fecha(v.fecha)}, ${hora(v.fecha)}. ${reloj(v.clips.reduce((s, c) => s + c.dur, 0))}`)).join('')}</div></section>` : '';
+}
+const detalleSuelto = (k: string) => `${boton('volver', '', '← Partidas')}${titulo('Vídeo')}<p class="sub"><span class="banda">${fecha(e.videos[k].fecha)} a las ${hora(e.videos[k].fecha)}</span></p>${panelVideo(k)}`;
+function panelVideo(k: string) {
+  const v = e.videos[k];
+  if (!v) return `<section class="panel"><div class="cab"><div><h2>Vídeo</h2><p>${e.ajustes.grabar ? 'Esta partida no está grabada. Las siguientes sí se verán aquí.' : 'Graba tus partidas y míralas aquí, con tus fallos marcados. Se guardan en tu PC y ocupan alrededor de 1 GB cada una.'}</p></div>${e.ajustes.grabar ? '' : boton('grabar', '', 'Activar grabación')}</div></section>`;
+  return `<section class="panel"><div id="visor"></div><div class="cab"><p class="pie">■ a mejorar &nbsp; □ bien hecho &nbsp; × muerte. Teclas: espacio, flechas (5 s), N y P (momentos), coma y punto (imagen a imagen), F.</p>
+  <div class="grupo">${boton('videoFijo', k, v.fijo ? 'Conservar: sí' : 'Conservar: no', 'accion', `aria-pressed="${!!v.fijo}" data-globo="Si dices que sí, no se borra al llenarse el espacio"`)}${boton('videoBorrar', k, `Borrar (${gigas(tamano(v))})`)}</div></div></section>`;
+}
+function momentos(p: Partida | undefined): Momento[] {
+  if (!p) return [];
+  const r = p.repaso, l: Momento[] = [...(r?.mal ?? []).map(j => ({ ...j, que: 'mal' as const })), ...(r?.bien ?? []).filter(j => j.t > 0).map(j => ({ ...j, que: 'bien' as const }))];
+  return [...l, ...p.muertes.filter(m => !l.some(j => j.que === 'mal' && Math.abs(j.t - m.t) <= 3)).map(m => ({ t: m.t, que: 'muerte' as const, texto: m.solo ? 'Mueres en 1 contra 1.' : 'Mueres.' }))];
+}
+
+const botonVer = (p: Partida, t: number, mas = '') => boton('ver', `${p.id}:${t}`, reloj(t) + mas, 'accion hora', `aria-label="Ver el ${reloj(t)} ${e.videos[p.id] ? 'en el vídeo' : 'en la repetición'}" ${e.viendo && !e.videos[p.id] ? 'disabled' : ''}`);
 const jugadas = (p: Partida, l: Jugada[]) => l.length ? `<ul class="jugadas">${l.map(j => `<li>${botonVer(p, j.t)}<div><b>${esc(j.texto)}</b>${j.consejo ? `<span>${esc(j.consejo)}</span>` : ''}</div></li>`).join('')}</ul>` : '';
 /** Tu objetivo. En el draft va corto; en Inicio, con de dónde sale y para cambiarlo */
 function panelObjetivo(r: MiRol, corto = false) {
@@ -134,12 +157,12 @@ function panelFoco(p: Partida) {
     const n = veces(p, o.clave), peor = p.repaso.mal.filter(j => j.clave === o.clave).sort((a, b) => b.peso - a.peso)[0], sig = e.objetivos[p.rol as MiRol];
     return `<section class="panel foco repaso"><div><h2>${o.logrado ? 'Objetivo conseguido' : n ? 'Esta vez no sale el objetivo' : 'Objetivo cumplido'}</h2><p><span class="inv">${FALLOS[o.clave].nombre}</span></p>
     <p>${n ? `${n > 1 ? `Te pasa ${n} veces. ` : ''}${peor ? `Minuto ${reloj(peor.t)}: ${esc(peor.texto)} ` : ''}<b>${FALLOS[o.clave].regla}</b>` : 'No te ha pasado ni una vez.'}${o.logrado && sig ? ` Ahora toca: <b>${FALLOS[sig.clave as Fallo].nombre}</b>.` : ''}</p></div>
-    <p class="pie" role="status">${esc(e.viendo) || 'Pulsa un minuto y se abre la repetición. El repaso sale de los datos de la partida, no del vídeo.'}</p></section>`;
+    <p class="pie" role="status">${esc(e.viendo) || (e.videos[p.id] ? 'Pulsa un minuto y salta el vídeo ahí. El repaso sale de los datos de la partida.' : 'Pulsa un minuto y se abre la repetición. El repaso sale de los datos de la partida, no del vídeo.')}</p></section>`;
   }
   const x = foco(p.repaso, recientes(e.partidas.filter(q => q.rol === p.rol && q.fecha < p.fecha)).map(q => q.repaso));
   return `<section class="panel foco repaso"><div><h2>Para la siguiente</h2>${x ? `<p><span class="inv">${FALLOS[x.clave as Fallo].nombre}</span></p><p>Minuto ${reloj(x.jugada.t)}: ${esc(x.jugada.texto)} <b>${esc(x.jugada.consejo)}</b></p>
   <p class="pie">${x.antes ? `También te pasó en ${x.antes} de tus ${x.de} anteriores${p.rol ? ` de ${ROLES[p.rol]}` : ''}.` : x.de ? `No te había pasado en tus ${x.de} anteriores.` : ''}</p>` : '<p>Ningún fallo gordo. Repite lo que has hecho.</p>'}</div>
-  <p class="pie" role="status">${esc(e.viendo) || 'Pulsa un minuto y se abre la repetición. El repaso sale de los datos de la partida, no del vídeo.'}</p></section>`;
+  <p class="pie" role="status">${esc(e.viendo) || (e.videos[p.id] ? 'Pulsa un minuto y salta el vídeo ahí. El repaso sale de los datos de la partida.' : 'Pulsa un minuto y se abre la repetición. El repaso sale de los datos de la partida, no del vídeo.')}</p></section>`;
 }
 
 function detalle(p: Partida) {
@@ -149,12 +172,13 @@ function detalle(p: Partida) {
   return `${boton('volver', '', '← Partidas')}${titulo(p.gana ? 'Victoria' : 'Derrota')}
   <p class="sub"><span class="banda">${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}. ${p.k}/${p.d}/${p.a}, ${p.cs} CS, ${reloj(p.dur)}. ${COLAS[p.cola]}, ${fecha(p.fecha)} a las ${hora(p.fecha)}</span></p>
   ${panelFoco(p)}
+  ${panelVideo(String(p.id))}
   ${mio || hay ? `<div class="dos"><section class="panel"><h2>Qué mejorar</h2>${hay ? jugadas(p, p.repaso!.mal) : ''}${mal.length ? mal.map(n => `<h3>${METRICAS[n.metrica].nombre}: ${formato(n.metrica, n.valor)}</h3><p>${CONSEJOS[mio!][n.metrica]}</p>`).join('') : ''}${!mal.length && !(hay && p.repaso!.mal.length) ? vacio('Ningún fallo gordo ni metas sin cumplir. Partidaza.') : ''}</section>
   <section class="panel"><h2>Qué has hecho bien</h2>${hay ? jugadas(p, p.repaso!.bien) : ''}${bien.length ? `<table><tbody>${bien.map(n => `<tr><td>${METRICAS[n.metrica].nombre}</td><td>${formato(n.metrica, n.valor)}</td></tr>`).join('')}</tbody></table>` : ''}${!bien.length && !(hay && p.repaso!.bien.length) ? vacio('Poco que destacar esta vez. Quédate con una sola cosa para la siguiente.') : ''}</section></div>` : ''}
   ${mio ? `<section><h2 class="banda">Todas las métricas</h2><ul class="casillas">${notas.map(n => casilla(n)).join('')}</ul></section>` : `<section class="panel"><p>Las metas son de Top y ADC, así que esta partida${p.rol ? ` de ${ROLES[p.rol]}` : ''} no se puntúa.</p></section>`}
   ${p.oro.length > 1 ? `<section class="panel"><h2>Oro contra ${esc(campeon(p.rival))}</h2>${grafica('Diferencia de oro por minuto', el => linea(el, { cero: true, fmt: n => formato('oro15', n), puntos: p.oro.map((y, m) => ({ y, eje: `min ${m}`, globo: `Minuto ${m}: ${formato('oro15', y)} de oro` })) }),
     p.oro.map((y, m) => [String(m), formato('oro15', y)]), ['Minuto', 'Diferencia'])}</section>` : ''}
-  <div class="dos"><section class="panel"><h2>Tus muertes</h2>${p.muertes.length ? `<p>${solas ? `${plural(solas, 'fue', 'fueron')} en 1 contra 1. ` : ''}Pulsa una para verla en la repetición.</p><ul class="muertes">${p.muertes.map(m => `<li>${botonVer(p, m.t, m.solo ? ' 1c1' : '')}</li>`).join('')}</ul>` : vacio(p.d ? 'El cliente no ha dado los minutos.' : 'Ninguna. Así sí.')}</section>
+  <div class="dos"><section class="panel"><h2>Tus muertes</h2>${p.muertes.length ? `<p>${solas ? `${plural(solas, 'fue', 'fueron')} en 1 contra 1. ` : ''}Pulsa una para verla en ${e.videos[p.id] ? 'el vídeo' : 'la repetición'}.</p><ul class="muertes">${p.muertes.map(m => `<li>${botonVer(p, m.t, m.solo ? ' 1c1' : '')}</li>`).join('')}</ul>` : vacio(p.d ? 'El cliente no ha dado los minutos.' : 'Ninguna. Así sí.')}</section>
   <section class="panel"><h2>Diario</h2><form data-auto="diario" data-id="${p.id}">
     <label>¿Cómo estabas?<select name="animo">${opciones(ANIMOS.map((a, i) => [String(i), a || 'Sin apuntar']), String(d.animo))}</select></label>
     <label>Error principal<select name="error">${opciones([['', 'Sin apuntar'], ...ERRORES.map(x => [x, x] as [string, string])], d.error)}</select></label>
@@ -298,6 +322,8 @@ function ajustes() {
     <label class="marca"><input type="checkbox" name="overlay" ${a.overlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
     <label class="marca"><input type="checkbox" name="leerCs" ${a.leerCs ? 'checked' : ''}><span>Leer los CS de la pantalla para que salgan exactos. Pon el juego en ventana sin bordes</span></label>
     <label class="marca"><input type="checkbox" name="compras" ${a.compras ? 'checked' : ''}><span>Mostrar el overlay de objetos</span></label>
+    <label class="marca"><input type="checkbox" name="grabar" ${a.grabar ? 'checked' : ''}><span>Grabar mis partidas para verlas en la app</span></label>
+    <label>Espacio máximo para los vídeos (GB)<input name="gigas" type="number" min="2" max="2000" required value="${a.gigas}"></label>
     <label>Opacidad de los overlays (%)<input name="opacidad" type="number" min="15" max="100" required value="${a.opacidad}"></label>
     <label>Opacidad con Tab apretado (%)<input name="opacidadTab" type="number" min="15" max="100" required value="${a.opacidadTab}"></label>
     <label>Tecla del Destello al importar<select name="flash">${opciones([['', 'Donde ya lo tenga'], ['D', 'En la D'], ['F', 'En la F']], a.flash)}</select></label>
@@ -306,6 +332,7 @@ function ajustes() {
     <label>Carpeta de League of Legends<span class="junto"><input name="carpeta" type="text" value="${esc(a.carpeta)}" placeholder="Se busca sola">${boton('elegirCarpeta', '', 'Elegir')}</span></label>
     <button class="accion">Guardar ajustes</button></form>
     <h3>Overlays</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Salen solos al entrar en partida y no se pueden pinchar. Para mover uno, mantén Tab y arrástralo. Ctrl+Shift+L los oculta. El de objetos dice para qué piezas de tu build te da el oro y cuánto te falta para las siguientes.</p>${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover los overlays')}
+    <h3>Vídeos</h3><p>Se graba solo la ventana del juego, sin sonido, y no sale de tu PC. Llevas ${gigas(Object.values(e.videos).reduce((s, v) => s + tamano(v), 0))}. Al llegar al máximo se borran los más viejos, menos los que marques para conservar.</p>${boton('videoCarpeta', '', 'Abrir la carpeta')}
     <h3>Repeticiones</h3><p>Al pulsar un minuto del repaso se abre la repetición. Para que además salte sola a ese minuto hay que permitirlo en el juego: añade la línea «EnableReplayApi=1» a su game.cfg y la quita si lo desactivas.</p>
     ${boton('saltar', '', a.saltar ? 'Saltar al minuto: sí' : 'Saltar al minuto: no', 'accion', `aria-pressed="${a.saltar}"`)}
     <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}
@@ -319,8 +346,10 @@ function pintar() {
   const foco = document.activeElement as HTMLElement | null, clave = foco?.dataset?.a ? `[data-a="${foco.dataset.a}"][data-v="${CSS.escape(foco.dataset.v ?? '')}"]` : foco?.dataset?.c ? `[data-c="${foco.dataset.c}"]` : '';
   const y = scrollY;
   $('nav').innerHTML = (Object.keys(VISTAS) as Vista[]).map(v => boton('ir', v, VISTAS[v], 'accion', v === vista ? 'aria-current="page"' : '')).join('');
-  $('conexion').innerHTML = `<span class="banda">${e.demo ? 'Demo con datos inventados' : e.conectado ? esc(e.nombre) : 'Cliente del LoL cerrado'}</span>${e.conectado ? boton('sincronizar', '', e.sincronizando ? 'Leyendo…' : 'Actualizar', 'accion', e.sincronizando ? 'disabled' : '') : ''}`;
+  $('conexion').innerHTML = `<span class="banda">${e.demo ? 'Demo con datos inventados' : e.conectado ? esc(e.nombre) : 'Cliente del LoL cerrado'}${e.grabando ? '. Grabando' : ''}</span>${e.conectado ? boton('sincronizar', '', e.sincronizando ? 'Leyendo…' : 'Actualizar', 'accion', e.sincronizando ? 'disabled' : '') : ''}`;
   $('vista').innerHTML = (e.novedad ? `<div class="novedad"><p>Versión ${esc(e.novedad)} lista. Se instala al cerrar la app.</p>${boton('instalarVersion', '', 'Reiniciar ahora')}</div>` : '') + PANTALLAS[vista]() + (e.aviso ? `<p class="racha">${esc(e.aviso)}</p>` : '');
+  const k = vista === 'partidas' ? suelto || String(abierta ?? '') : '', v = e.videos[k];
+  visor.poner(document.getElementById('visor'), v ? { clave: k, clips: v.clips, momentos: momentos(e.partidas.find(p => String(p.id) === k)) } : null);
   document.querySelectorAll<HTMLElement>('.grafica').forEach((el, i) => dibujos[i](el));
   document.querySelectorAll<HTMLImageElement>('.cara img').forEach(i => { i.onerror = () => i.parentElement!.remove(); });
   $('globo').hidden = true;
@@ -336,7 +365,7 @@ async function repintar() {
   campos().forEach((i, n) => { const x = antes[n]; if (x?.[0] !== i.name) return; if (i.type === 'checkbox') i.checked = x[2]; else i.value = x[1]; });
   sucio = true;
 }
-const escribiendo = () => sucio || !!document.activeElement?.matches('main :is(input, textarea, select:open)');
+const escribiendo = () => sucio || !!document.fullscreenElement || !!document.activeElement?.matches('main :is(input, textarea, select:open)');
 let relojAviso: ReturnType<typeof setTimeout>;
 function avisar(t: string) {
   $('aviso').textContent = t; $('aviso').hidden = false;
@@ -353,7 +382,7 @@ async function traer(forzar = false) {
   e = await window.elo.estado();
   if (e.fase === 'ChampSelect' && antes !== 'ChampSelect') { dMio = dRival = 0; if (!e.demo && !escribiendo()) vista = 'draft'; }
   if (e.draft && e.draft.mio !== marcado) dMio = 0; // has marcado otro en el cliente: manda ese
-  if (e.repasada && e.repasada !== repasada) { repasada = e.repasada; if (e.fase !== 'ChampSelect' && !escribiendo()) { vista = 'partidas'; abierta = repasada; scrollTo(0, 0); } }
+  if (e.repasada && e.repasada !== repasada) { repasada = e.repasada; if (e.fase !== 'ChampSelect' && !escribiendo()) { vista = 'partidas'; suelto = ''; abierta = repasada; scrollTo(0, 0); } }
   if (!forzar && escribiendo()) pendiente = true; else pintar();
 }
 
@@ -362,7 +391,7 @@ document.addEventListener('click', async ev => {
   if (!b) return;
   const v = b.dataset.v!;
   switch (b.dataset.a) {
-    case 'ir': vista = v as Vista; abierta = null; pintar(); scrollTo(0, 0); break;
+    case 'ir': vista = v as Vista; abierta = null; suelto = ''; pintar(); scrollTo(0, 0); break;
     case 'rol': rol = v as MiRol; pintar(); elegir(); break;
     case 'tienda': await hacer('tienda'); break;
     case 'runas': { const r = await hacer('runas'); if (r.ok) avisar(e.enRunas || 'Puestas en el cliente.'); break; }
@@ -371,10 +400,17 @@ document.addEventListener('click', async ev => {
     case 'poolDentro': await meter(Number(v)); break;
     case 'verMetrica': metrica = v as Metrica; pintar(); break;
     case 'cola': cola = v; pintar(); break;
-    case 'abrir': vista = 'partidas'; abierta = Number(v); pintar(); scrollTo(0, 0); break;
-    case 'ver': { const [id, t] = v.split(':').map(Number), r = await hacer('repeticion', { id, t }); if (r.valor) avisar(r.valor); break; }
+    case 'abrir': vista = 'partidas'; suelto = ''; abierta = Number(v); pintar(); scrollTo(0, 0); break;
+    case 'ver': { const [id, t] = v.split(':').map(Number);
+      if (visor.clave === String(id) && visor.tiene(t)) { visor.ver(t); visor.el.scrollIntoView({ block: 'center' }); break; }
+      const r = await hacer('repeticion', { id, t }); if (r.valor) avisar(r.valor); break; }
     case 'saltar': { const r = await hacer('saltar'); await repintar(); if (r.ok) avisar(e.ajustes.saltar ? 'Activado. Vale para la próxima repetición que abras.' : 'Desactivado.'); break; }
-    case 'volver': abierta = null; pintar(); break;
+    case 'suelto': suelto = v; pintar(); scrollTo(0, 0); break;
+    case 'grabar': { const r = await hacer('grabar'); await repintar(); if (r.ok) avisar('Activado. La próxima partida se graba sola. Pon el juego en ventana sin bordes.'); break; }
+    case 'videoFijo': await hacer('videoFijo', { clave: v }); await repintar(); break;
+    case 'videoBorrar': visor.soltar(v); await hacer('videoBorrar', { clave: v }); await repintar(); break;
+    case 'videoCarpeta': await hacer('videoCarpeta'); break;
+    case 'volver': abierta = null; suelto = ''; pintar(); break;
     case 'mio': dMio = Number(v); pintar(); elegir(); break;
     case 'rival': dRival = Number(v); pintar(); elegir(); break;
     case 'sincronizar': void hacer('sincronizar'); break;
@@ -445,6 +481,6 @@ document.addEventListener('mousemove', ev => {
 });
 let relojTam: ReturnType<typeof setTimeout>;
 addEventListener('resize', () => { clearTimeout(relojTam); relojTam = setTimeout(() => { if (escribiendo()) pendiente = true; else pintar(); }, 150); });
-window.elo.alAbrir(id => { if (!escribiendo()) { vista = 'partidas'; abierta = id; pintar(); scrollTo(0, 0); } });
+window.elo.alAbrir(id => { if (!escribiendo()) { vista = 'partidas'; suelto = ''; abierta = id; pintar(); scrollTo(0, 0); } });
 window.elo.alCambiar(() => void traer());
 void traer();

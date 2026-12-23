@@ -80,6 +80,19 @@ export function leerCifras(t: Trozo, api: number): number | null {
   return l[0] && l[0].peor <= LEJOS && (!l[1] || l[1].total - l[0].total >= MARGEN) ? l[0].n : null;
 }
 
+/** La ventana del juego tal como la pide la captura de Electron. Solo en Windows */
+export function ventanaJuego(): () => { id: string; ancho: number; alto: number } | null {
+  if (process.platform !== 'win32') return () => null;
+  try {
+    const koffi = require('koffi'), u = koffi.load('user32.dll'), r = koffi.struct({ left: 'long', top: 'long', right: 'long', bottom: 'long' });
+    const buscar = u.func('intptr __stdcall FindWindowW(str16 c, str16 t)'), dentro = u.func('GetClientRect', 'bool', ['intptr', koffi.out(koffi.pointer(r))]), escondida = u.func('bool __stdcall IsIconic(intptr h)');
+    return () => {
+      const h = buscar('RiotWindowClass', null), m: any = {};
+      return h && !escondida(h) && dentro(h, m) && m.right >= 640 && m.bottom >= 400 ? { id: `window:${h}:0`, ancho: m.right, alto: m.bottom } : null;
+    };
+  } catch { return () => null; }
+}
+
 export interface Lector { (api: number): number | null }
 /** Solo en Windows y con el juego delante */
 export function lectorCs(): Lector {

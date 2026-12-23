@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,6 +27,9 @@ import { contar, repartir } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
 import { lecciones, malRato, miDuelo, misTramos } from '../src/aprender';
 import { recomendarBaneos } from '../src/baneos';
+import { Grabador, medidas, rango, type Camara } from '../src/grabar';
+import { cerrarMp4 } from '../src/mp4';
+import { ratos } from '../ui/visor';
 import { CIFRAS } from '../src/cifras';
 import { leerCifras, sitioCs, type Trozo } from '../src/pantalla';
 import { ContadorCs, minions } from '../src/cs';
@@ -681,6 +684,46 @@ test('mis campeones: sin repetidos, por orden y se buscan escribiendo', async ()
   assert.deepEqual(almacen.datos.ajustes.pool.BOTTOM, [36, 104, 222, 145, 64, 82, 62]); // más de cuatro, sin tope
   await ent.accion('pool', { rol: 'BOTTOM', id: 222 }); assert.ok(!almacen.datos.ajustes.pool.BOTTOM.includes(222));
 });
+const FRAGMENTADO = 'test/datos/trozos.mp4'; // grabado con el mismo Chromium de la app
+const cajasDe = (f: string) => { const b = readFileSync(f), l: string[] = []; for (let o = 0; o < b.length;) { let n = b.readUInt32BE(o); if (n === 1) n = Number(b.readBigUInt64BE(o + 8)); l.push(b.toString('latin1', o + 4, o + 8)); o += n; } return l.join(' '); };
+test('vídeo: el archivo grabado a trozos acaba siendo un MP4 normal, aunque se corte', () => {
+  const c = mkdtempSync(join(tmpdir(), 'elo-')), f = join(c, 'a.mp4');
+  copyFileSync(FRAGMENTADO, f); const dur = cerrarMp4(f); assert.ok(dur > 4 && dur < 6, String(dur)); assert.equal(cajasDe(f), 'ftyp mdat moov');
+  const b = readFileSync(FRAGMENTADO); writeFileSync(f, b.subarray(0, Math.floor(b.length * .7))); const menos = cerrarMp4(f); assert.ok(menos > 1 && menos < dur); assert.equal(cajasDe(f), 'ftyp mdat moov');
+  writeFileSync(f, b.subarray(0, 200)); assert.throws(() => cerrarMp4(f)); writeFileSync(f, ''); assert.throws(() => cerrarMp4(f));
+});
+test('grabador: empieza con la partida, cuadra el minuto, guarda, rescata y no pasa del espacio', async () => {
+  const carpeta = mkdtempSync(join(tmpdir(), 'elo-')), almacen = new Almacen(null), avisos: string[] = [], pasos: string[] = [], V = almacen.datos.videos; let hay = false;
+  const camara: Camara = { juego: () => hay ? { id: 'window:1:0', ancho: 2560, alto: 1440 } : null, empezar: x => pasos.push(`empieza ${x.ancho}x${x.alto}`), parar: () => pasos.push('para'), cerrar: () => pasos.push('cierra') };
+  const nuevo = () => new Grabador({ carpeta, almacen, camara, cambia() {}, avisar: (_t, x) => avisos.push(x) }), g = nuevo(), datos = readFileSync(FRAGMENTADO);
+  g.paso('7', 5); assert.deepEqual(pasos, []); hay = true; g.paso('7', .2); assert.deepEqual(pasos, []); // cargando
+  g.paso('7', 12); assert.deepEqual(pasos, ['empieza 1920x1080']); g.empieza(); assert.ok(g.grabando); for (let i = 0; i < 6; i++) g.paso('7', 12.5);
+  for (let o = 0; o < datos.length; o += 5000) g.trozo(datos.subarray(o, o + 5000));
+  g.parar(); assert.equal(g.grabando, false); await g.acaba(); assert.deepEqual(pasos.slice(1), ['para', 'cierra']);
+  assert.equal(V[7].clips.length, 1); assert.ok(Math.abs(V[7].clips[0].de - 12.5) < .5); assert.deepEqual(readdirSync(carpeta), [V[7].clips[0].archivo]);
+  // si se cierra la app a medias, al volver se rescata
+  copyFileSync(FRAGMENTADO, join(carpeta, '8-123.parte')); writeFileSync(join(carpeta, '8-123.parte.json'), JSON.stringify({ clave: '8', de: 30 })); writeFileSync(join(carpeta, '9-124.parte'), 'x');
+  nuevo().recuperar(); assert.equal(V[8].clips[0].de, 30); assert.equal(V[9], undefined); assert.equal(readdirSync(carpeta).length, 2);
+  // sin sitio: fuera lo más viejo, menos lo que se conserva y lo último
+  const G = 1024 ** 3; for (const [i, k] of ['7', '8', '20'].entries()) { V[k] ??= { fecha: 0, clips: [{ archivo: 'z.mp4', de: 0, dur: 1, tam: 0 }] }; V[k].fecha = i; V[k].clips[0].tam = 20 * G; }
+  V[7].fijo = true; g.limpiar(); assert.deepEqual(Object.keys(V), ['7', '20']);
+  // un fallo se avisa una vez y no se insiste en esa partida
+  g.paso('30', 9); g.falla('no se deja'); await esperar(() => pasos.at(-1) === 'cierra'); const n = pasos.length; g.paso('30', 10); assert.equal(pasos.length, n); assert.deepEqual(avisos, ['No se deja.']);
+});
+test('vídeo: medidas, trozos que pide el reproductor y ratos importantes', () => {
+  assert.deepEqual(medidas(1366, 768), { ancho: 1366, alto: 768, bits: 3147264 }); assert.deepEqual([medidas(3440, 1440).ancho, medidas(3440, 1440).alto], [2580, 1080]); assert.equal(medidas(1367, 769).ancho % 2, 0);
+  assert.deepEqual(rango('bytes=0-', 100), { de: 0, a: 99 }); assert.deepEqual(rango('bytes=90-200', 100), { de: 90, a: 99 }); assert.deepEqual(rango('bytes=-10', 100), { de: 90, a: 99 }); assert.equal(rango('bytes=100-', 100), null); assert.equal(rango(null, 100), null);
+  const m = (t: number) => ({ t, que: 'mal' as const, texto: '' }); assert.deepEqual(ratos([m(100), m(110), m(300)]), [{ de: 85, a: 118 }, { de: 285, a: 308 }]);
+});
+test('grabar: solo partidas tuyas y si está activado', async () => {
+  const pide = async (sesion: any, fase = 'InProgress', activo = true, modo = 'CLASSIC') => {
+    const l: (string | null)[] = [], { ent, almacen } = montar({ ...f, get: async r => r.endsWith('gameflow-phase') ? fase : r.endsWith('gameflow/v1/session') ? { gameData: sesion } : f.get(r) }, { grabar: (k: string | null) => l.push(k), vivo: async () => { const v: any = vivoDemo(); return { ...v, gameData: { ...v.gameData, gameMode: modo } }; } });
+    almacen.datos.ajustes.grabar = activo; await ent.paso(); await ent.pasoVivo(); return l;
+  };
+  assert.deepEqual(await pide({ gameId: 99, queue: { id: 420 } }), ['99']); assert.deepEqual(await pide({ gameId: 99, queue: { id: 420 } }, 'InProgress', false), []);
+  assert.deepEqual(await pide({ gameId: 99, queue: { id: 450 } }), []); assert.deepEqual(await pide({ gameId: 98, queue: { id: -1 }, isCustomGame: true }), ['98']);
+  assert.deepEqual(await pide({ gameId: 99, queue: { id: 420 } }, 'WatchInProgress'), []); assert.match((await pide({}, 'InProgress', true, 'PRACTICETOOL'))[0]!, /^p\d+$/);
+});
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;
   const fuente: Fuente = { ...f, get: async r => {
@@ -724,7 +767,7 @@ test('acciones: rechaza números malos y guarda los buenos', async () => {
   await assert.rejects(ent.accion('metas', { rol: 'TOP', metas: { csMin: '' } }));
   await ent.accion('metas', { rol: 'TOP', metas: { csMin: '8.5' } });
   assert.equal(almacen.datos.ajustes.metas.TOP.csMin, 8.5);
-  const aj = { avisoOro: 1300, derrotas: 2, carpeta: '', overlay: 'on', opacidad: '40', opacidadTab: '90' };
+  const aj = { avisoOro: 1300, derrotas: 2, gigas: 30, carpeta: '', overlay: 'on', opacidad: '40', opacidadTab: '90' };
   await ent.accion('ajustes', aj); assert.equal(almacen.datos.ajustes.opacidad, 40);
   await assert.rejects(ent.accion('ajustes', { ...aj, opacidad: 0 }));
   await ent.accion('nota', { mio: 266, rival: 122, texto: ' ojo ' }); assert.equal(almacen.datos.notas['266:122'], 'ojo');

@@ -52,6 +52,8 @@ interface Opciones {
   /** los CS que se ven en la pantalla, si se pueden leer */
   pantalla?: (api: number) => number | null;
   compras: (c: Compra | null) => void;
+  /** graba la partida: se le llama en cada paso, y con null para acabar */
+  grabar?: (clave: string | null, minuto: number) => void;
   avisar: (titulo: string, texto: string, partida?: number) => void;
   rep: Reproductor;
   carpetas: () => string[];
@@ -68,6 +70,8 @@ export class Entrenador {
   private esperando = 0;      // partida recién acabada que aún no está en el historial
   private intentos = 0;
   private partidaActual = 0;
+  private grabable = false;   // de las que salen en el historial, o personalizada
+  private toma = '';
   private avisada = 0;
   private enVivo = false;
   private fallosVivo = 0;
@@ -125,8 +129,11 @@ export class Entrenador {
         this.o.cambia();
       } else if (fase !== antes) this.o.cambia();
       if (fase === 'ChampSelect') { await this.meterEnTienda(); await this.runasSolas(); }
-      if (fase === 'InProgress' && !this.partidaActual)
-        this.partidaActual = (await this.fuente.get('/lol-gameflow/v1/session').catch(() => null))?.gameData?.gameId ?? 0;
+      if (fase === 'InProgress' && !this.partidaActual) {
+        const g = (await this.fuente.get('/lol-gameflow/v1/session').catch(() => null))?.gameData;
+        this.partidaActual = g?.gameId ?? 0;
+        this.grabable = !!COLAS[g?.queue?.id] || !!g?.isCustomGame;
+      }
       if (fase !== 'InProgress' && fase !== 'Reconnect' && this.partidaActual) {
         [this.esperando, this.intentos, this.partidaActual] = [this.partidaActual, 20, 0];
       }
@@ -145,10 +152,16 @@ export class Entrenador {
     const j = await this.o.vivo().catch(() => null);
     if (!j?.gameData) {
       // un fallo suelto no la da por acabada
-      if (this.enVivo && ++this.fallosVivo >= 3) { const { desvios: d, leidos, muestras } = this.seguidor.contador; if (muestras) apuntar(`cs: leídos ${leidos} de ${muestras} veces; desvío en cada decena ${d.join(' ')}`); this.enVivo = false; this.dePartida = null; this.o.overlay(null); this.o.compras(null); }
+      if (this.enVivo && ++this.fallosVivo >= 3) { const { desvios: d, leidos, muestras } = this.seguidor.contador; if (muestras) apuntar(`cs: leídos ${leidos} de ${muestras} veces; desvío en cada decena ${d.join(' ')}`); this.enVivo = false; this.dePartida = null; this.toma = ''; this.o.grabar?.(null, 0); this.o.overlay(null); this.o.compras(null); }
       return this.enVivo ? 1000 : 2000;
     }
     this.enVivo = true; this.fallosVivo = 0;
+    // sin el cliente no se sabe si es una partida tuya o una repetición
+    if (!this.d.ajustes.grabar) { if (this.toma) { this.toma = ''; this.o.grabar?.(null, 0); } }
+    else if (this.toma || this.fuente && ['InProgress', 'Reconnect'].includes(this.fase) && j.gameData.gameMode !== 'TFT' && yoEnVivo(j) && (this.grabable || j.gameData.gameMode === 'PRACTICETOOL')) {
+      this.toma ||= String(this.partidaActual || 'p' + Date.now());
+      this.o.grabar?.(this.toma, j.gameData.gameTime);
+    }
     const v = this.d.ajustes.overlay ? this.seguidor.leer(j, this.d.ajustes, this.habitual() as MiRol, this.d.ajustes.leerCs ? this.o.pantalla : undefined) : null;
     const meta = v && v.tiempo < 90 && this.d.objetivos[(aRol(yoEnVivo(j)?.position) ?? this.habitual()) as MiRol];
     // primero lo de este cruce y luego tu objetivo
@@ -456,6 +469,13 @@ export class Entrenador {
         if (this.draft) await this.calcular();
         break;
       }
+      case 'grabar': d.ajustes.grabar = !d.ajustes.grabar; break;
+      case 'videoFijo': {
+        const v = d.videos[texto(x.clave, 40)];
+        if (!v) throw Error('Ese vídeo ya no está.');
+        v.fijo = !v.fijo;
+        break;
+      }
       case 'tienda':
         d.ajustes.tienda = !d.ajustes.tienda; this.metida = this.enTienda = '';
         if (d.ajustes.tienda && this.fase === 'ChampSelect') await this.meterEnTienda();
@@ -497,7 +517,7 @@ export class Entrenador {
       case 'ajustes':
         Object.assign(d.ajustes, { avisoOro: num(x.avisoOro, 100, 10000), derrotas: Math.round(num(x.derrotas, 1, 10)),
           opacidad: Math.round(num(x.opacidad, 15, 100)), opacidadTab: Math.round(num(x.opacidadTab, 15, 100)),
-          flash: x.flash === 'D' || x.flash === 'F' ? x.flash : '', carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, leerCs: !!x.leerCs, compras: !!x.compras });
+          flash: x.flash === 'D' || x.flash === 'F' ? x.flash : '', carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, leerCs: !!x.leerCs, grabar: !!x.grabar, gigas: num(x.gigas, 2, 2000), compras: !!x.compras });
         if (this.fase === 'ChampSelect') await this.runasSolas();
         if (!d.ajustes.overlay) this.o.overlay(null);
         if (!d.ajustes.compras) this.o.compras(null);

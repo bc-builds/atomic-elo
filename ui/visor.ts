@@ -1,0 +1,119 @@
+import type { Clip } from '../src/tipos';
+
+export interface Momento { t: number; que: 'mal' | 'bien' | 'muerte'; texto: string; consejo?: string }
+const ANTES = 15, DESPUES = 8, RITMOS = [1, 1.5, 2, .5];
+const reloj = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
+const nuevo = <K extends keyof HTMLElementTagNameMap>(t: K, clase = '', texto = '') => { const x = document.createElement(t); x.className = clase; x.textContent = texto; return x; };
+
+/** Los ratos que se ven en «Solo lo importante», sin repetir lo que se pisa */
+export function ratos(l: Momento[]): { de: number; a: number }[] {
+  const r: { de: number; a: number }[] = [];
+  for (const m of [...l].sort((a, b) => a.t - b.t)) {
+    const x = { de: m.t - ANTES, a: m.t + DESPUES }, u = r.at(-1);
+    if (u && x.de <= u.a) u.a = Math.max(u.a, x.a); else r.push(x);
+  }
+  return r;
+}
+
+/** El reproductor. Siempre es el mismo elemento: al repintar la pantalla se vuelve a colocar sin cortar el vídeo. Va con el minuto de la partida, no con el del archivo */
+export class Visor {
+  readonly el = nuevo('div', 'visor');
+  clave = '';
+  private v = nuevo('video'); private tira = nuevo('div', 'tira'); private barra = nuevo('i'); private marcas = nuevo('div', 'marcas'); private hora = nuevo('span', 'reloj'); private dice = nuevo('p', 'dice');
+  private b = { play: this.boton('Reproducir', () => this.play()), atras: this.boton('-10 s', () => this.mover(-10)), alante: this.boton('+10 s', () => this.mover(10)), previo: this.boton('← Momento', () => this.saltar(-1)), otro: this.boton('Momento →', () => this.saltar(1)),
+    solo: this.boton('Solo lo importante', () => this.importante()), ritmo: this.boton('x1', () => this.ritmo()), grande: this.boton('Pantalla completa', () => this.grande()) };
+  private clips: Clip[] = []; private i = 0; private momentos: Momento[] = []; private soloEso = false; private vel = 0; private destino: number | null = null;
+
+  constructor() {
+    this.v.preload = 'metadata'; this.v.playsInline = true; this.v.disablePictureInPicture = true;
+    this.tira.append(this.barra); this.tira.tabIndex = 0; this.tira.setAttribute('role', 'slider'); this.tira.setAttribute('aria-label', 'Minuto de la partida');
+    const mandos = nuevo('div', 'mandos'), b = this.b;
+    mandos.append(b.play, b.atras, b.alante, b.previo, b.otro, b.solo, b.ritmo, b.grande, this.hora);
+    this.dice.setAttribute('role', 'status');
+    this.el.append(this.v, this.marcas, this.tira, mandos, this.dice);
+    this.v.onclick = () => this.play();
+    this.v.ondblclick = () => this.grande();
+    this.v.onplay = this.v.onpause = () => { b.play.textContent = this.v.paused ? 'Reproducir' : 'Pausa'; };
+    this.v.ontimeupdate = () => this.avanza();
+    this.v.onloadedmetadata = () => { this.v.playbackRate = RITMOS[this.vel]; if (this.destino != null) { this.v.currentTime = this.destino; this.destino = null; } };
+    this.v.onended = () => { if (this.clips[this.i + 1]) { this.cargar(this.i + 1, 0); void this.v.play(); } };
+    this.v.onerror = () => { if (this.v.getAttribute('src')) this.dice.textContent = 'No se puede abrir el vídeo. Puede que lo hayas movido o borrado.'; };
+    const ir = (e: PointerEvent) => { const r = this.tira.getBoundingClientRect(); this.ir(this.de + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (this.a - this.de)); };
+    this.tira.onpointerdown = e => { this.tira.setPointerCapture(e.pointerId); ir(e); };
+    this.tira.onpointermove = e => { if (this.tira.hasPointerCapture(e.pointerId)) ir(e); };
+    document.addEventListener('keydown', e => this.tecla(e));
+    document.addEventListener('fullscreenchange', () => { b.grande.textContent = document.fullscreenElement ? 'Salir' : 'Pantalla completa'; });
+  }
+  private boton(t: string, f: () => void) { const b = nuevo('button', 'accion', t); b.type = 'button'; b.onclick = f; return b; }
+  private get de() { return this.clips[0]?.de ?? 0; }
+  private get a() { const c = this.clips.at(-1); return c ? c.de + c.dur : 1; }
+  get minuto() { return (this.clips[this.i]?.de ?? 0) + (this.destino ?? this.v.currentTime); }
+
+  /** Lo coloca en su hueco, o lo quita si no hay */
+  poner(hueco: Element | null, x: { clave: string; clips: Clip[]; momentos: Momento[] } | null) {
+    if (!hueco || !x) { this.v.pause(); this.el.remove(); return; }
+    if (x.clave !== this.clave || x.clips.length !== this.clips.length) {
+      this.clave = x.clave; this.clips = x.clips; this.soloEso = false; this.dice.textContent = '';
+      this.cargar(0, 0);
+    }
+    this.momentos = [...x.momentos].sort((a, b) => a.t - b.t);
+    this.marcas.replaceChildren(...this.momentos.filter(m => m.t >= this.de && m.t <= this.a).map(m => {
+      const b = nuevo('button', m.que); b.type = 'button'; b.style.left = (m.t - this.de) / (this.a - this.de) * 100 + '%';
+      b.dataset.globo = `${reloj(m.t)} ${m.texto}`; b.setAttribute('aria-label', b.dataset.globo); b.onclick = () => this.ver(m.t);
+      return b;
+    }));
+    for (const b of [this.b.previo, this.b.otro, this.b.solo]) b.disabled = !this.momentos.length;
+    hueco.replaceWith(this.el);
+    this.avanza();
+  }
+  tiene(t: number) { return this.clips.some(c => t >= c.de - ANTES && t <= c.de + c.dur); }
+  /** Unos segundos antes, para ver cómo se llega */
+  ver(t: number) { this.ir(t - ANTES); void this.v.play(); }
+  soltar(clave: string) { if (this.clave === clave) { this.clave = ''; this.clips = []; this.v.removeAttribute('src'); this.v.load(); } }
+
+  private cargar(i: number, en: number) {
+    this.i = i; this.destino = en;
+    this.v.src = `vod://v/${this.clips[i].archivo}`;
+  }
+  private ir(t: number) {
+    const x = Math.min(this.a - .1, Math.max(this.de, t)), k = this.clips.findIndex(c => x <= c.de + c.dur), i = k < 0 ? this.clips.length - 1 : k, en = Math.max(0, x - this.clips[i].de);
+    const sonaba = !this.v.paused;
+    if (i !== this.i) { this.cargar(i, en); if (sonaba) void this.v.play(); } else if (this.v.readyState) this.v.currentTime = en; else this.destino = en;
+    this.avanza();
+  }
+  private play() { if (this.v.paused) void this.v.play(); else this.v.pause(); }
+  private mover(s: number) { this.ir(this.minuto + s); }
+  private saltar(a: 1 | -1) {
+    const t = this.minuto + ANTES, m = a > 0 ? this.momentos.find(m => m.t > t + 1) : this.momentos.findLast(m => m.t < t - 4);
+    if (m) this.ver(m.t);
+  }
+  private importante() {
+    this.soloEso = !this.soloEso;
+    this.b.solo.setAttribute('aria-pressed', String(this.soloEso));
+    if (this.soloEso) { this.avanza(); void this.v.play(); }
+  }
+  private ritmo() { this.vel = (this.vel + 1) % RITMOS.length; this.v.playbackRate = RITMOS[this.vel]; this.b.ritmo.textContent = `x${String(RITMOS[this.vel]).replace('.', ',')}`; }
+  private grande() { if (document.fullscreenElement) void document.exitFullscreen(); else void this.el.requestFullscreen(); }
+  private avanza() {
+    const t = this.minuto;
+    if (this.soloEso && !this.v.seeking) {
+      const l = ratos(this.momentos).filter(r => r.a > this.de), r = l.find(r => t < r.a);
+      if (!r) { this.v.pause(); this.importante(); return; }
+      if (t < r.de - .5 && r.de > this.de) return this.ir(r.de);
+    }
+    this.barra.style.width = (t - this.de) / (this.a - this.de) * 100 + '%';
+    this.hora.textContent = `${reloj(t)} / ${reloj(this.a)}`;
+    this.tira.setAttribute('aria-valuetext', reloj(t)); this.tira.setAttribute('aria-valuenow', String(Math.round(t))); this.tira.setAttribute('aria-valuemin', String(Math.round(this.de))); this.tira.setAttribute('aria-valuemax', String(Math.round(this.a)));
+    const m = this.momentos.filter(m => t >= m.t - ANTES - .5 && t <= m.t + DESPUES).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0];
+    const x = m ? `${reloj(m.t)} ${m.texto}${m.consejo ? ` ${m.consejo}` : ''}` : '';
+    if (this.dice.textContent !== x && !this.v.error) this.dice.textContent = x;
+    this.b.solo.setAttribute('aria-pressed', String(this.soloEso));
+  }
+  private tecla(e: KeyboardEvent) {
+    const t = e.target as HTMLElement;
+    if (!this.el.isConnected || e.ctrlKey || e.altKey || e.metaKey || t.matches?.('input, textarea, select')) return;
+    const f = ({ ' ': () => this.play(), ArrowLeft: () => this.mover(-5), ArrowRight: () => this.mover(5), f: () => this.grande(), n: () => this.saltar(1), p: () => this.saltar(-1), ',': () => { this.v.pause(); this.mover(-1 / 30); }, '.': () => { this.v.pause(); this.mover(1 / 30); } } as Record<string, () => void>)[e.key];
+    if (!f || e.key === ' ' && t.closest?.('button, summary')) return;
+    e.preventDefault(); f();
+  }
+}
