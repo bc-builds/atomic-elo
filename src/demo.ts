@@ -1,7 +1,7 @@
 import { BASES } from './build';
 import { OBJETOS } from './demo-objetos';
 import { FRAGMENTOS, RUNAS } from './demo-runas';
-import type { Aviso, Compra, Fuente } from './tipos';
+import type { Apunte, Aviso, Compra, Fuente } from './tipos';
 
 // Datos inventados con la misma forma que los del cliente: así la demo pasa por el mismo código que lo real
 const CAMPEONES: [number, string, string][] = [
@@ -149,3 +149,7 @@ export const vivoDemo = (t = 754) => ({
 export const COMPRA_DEMO: Compra = { id: 3078, nombre: 'Fuerza de trinidad', precio: 3333, oro: 1000, coste: 3333, falta: 2333, lleno: false, comprar: [{ id: 3057, nombre: 'Brillo', precio: 900 }],
   pasos: [{ id: 1001, nombre: 'Botas', precio: 300, falta: 200 }, { id: 3044, nombre: 'Fago', precio: 1100, falta: 1300 }, { id: 3051, nombre: 'Hacha del hogar', precio: 1200, falta: 2500 }, { id: 3078, nombre: 'Fuerza de trinidad', precio: 133, falta: 2633 }] };
 export const AVISO_DEMO: Aviso = { titulo: 'Camille contra Darius', objetivo: { nombre: 'Que no te pille su jungla', regla: 'No empujes sin saber dónde está.' }, peligro: 'En 3 de 4 mueres entre el 3 y el 6. En esos minutos juega más atrás de lo que te pida el cuerpo.', nota: 'No cambiar golpes si ya tiene el sangrado a cuatro.', ultima: 'La última vez perdiste: 3/6/4' };
+export const CHEQUEO_DEMO: Apunte = { fecha: Date.now() - 3_600_000, version: '0.1.39', historial: true, fin: 1500, acaba: Date.now() - 1_800_000, visto: 1500, puesto: { runas: true, tienda: true, carga: true, overlay: true, compras: true, leerCs: true, grabar: true },
+  draft: { mio: 266, rol: 'TOP', rival: 122, socio: 0, sop: 0, rivales: [[122, 'TOP'], [134, 'MIDDLE'], [111, 'UTILITY']] }, vivo: { mio: 266, rol: 'TOP', real: true, rival: 122, socio: 0, sop: 0, rivales: [[122, 'TOP', true], [134, 'MIDDLE', true], [111, 'UTILITY', true]], build: true, plan: true },
+  runas: { ok: true, texto: '', ids: [8010, 9111], hechizos: ['Teleportar', 'Destello'] }, llevas: { runas: [8010, 9111], hechizos: ['Destello', 'Teleportar'] }, tienda: 'Metida en la tienda del juego.', carga: { vista: true, seg: 41 }, general: { toca: 900, vista: 890, oculto: 0 }, objetos: { toca: 900, vista: 0, oculto: 0 }, tocaba14: true, recuerda: true,
+  cs: { n: 160, t: 1498, leidos: 2700, muestras: 2900 }, video: 'El juego no se deja capturar.' };

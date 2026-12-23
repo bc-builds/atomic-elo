@@ -7,6 +7,7 @@ import { foco } from '../src/repaso';
 import { FASES, mediaFases, repartir, type Fase } from '../src/fases';
 import { csEsperados } from '../src/vivo';
 import { socioDe, sopDe } from '../src/bot';
+import { chequear, resumen } from '../src/chequeo';
 import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
 import type { Baneo, Build, Despues, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
@@ -90,7 +91,7 @@ function inicio() {
   // recién jugada y con vídeo: lo primero, verla
   const ult_ = recientes(e.partidas)[0], deHoy = ult_ && Date.now() - ult_.fecha < 43_200_000 && botonExpres(ult_);
   const expres = deHoy ? `<section class="panel"><div class="cab"><div><h2>Tu última partida</h2><p>${esc(campeon(ult_.campeon))} contra ${esc(campeon(ult_.rival))}, ${ult_.gana ? 'victoria' : 'derrota'}. Un minuto y a por la siguiente.</p></div>${deHoy}</div></section>` : '';
-  return cab + expres + listo + `
+  return cab + expres + avisoChequeo() + listo + `
   ${panelObjetivo(r_) || `<section class="panel foco">${foco.dist < 0 ? `<div><h2>Tu foco: ${METRICAS[foco.metrica].nombre}</h2><p>${CONSEJOS[r_][foco.metrica]}</p></div>
     <p class="actual"><span class="pct">${formato(foco.metrica, foco.valor)}</span>Meta: ${formato(foco.metrica, foco.meta)}</p>` : '<div><h2>Cumples todas tus metas</h2><p>Súbelas un poco en Ajustes para seguir apretando.</p></div>'}</section>`}
   <section><h2 class="banda">Tus medias, de peor a mejor</h2><ul class="casillas">${notas.map(n => casilla(n, true)).join('')}</ul></section>
@@ -126,7 +127,7 @@ function sueltos() {
   const l = Object.entries(e.videos).filter(([k]) => !e.partidas.some(p => String(p.id) === k)).sort((a, b) => b[1].fecha - a[1].fecha);
   return l.length ? `<section class="panel"><h2>Otros vídeos</h2><p>Personalizadas, prácticas y partidas que aún no están en el historial.</p><div class="chapas">${l.map(([k, v]) => boton('suelto', k, `${fecha(v.fecha)}, ${hora(v.fecha)}. ${reloj(v.clips.reduce((s, c) => s + c.dur, 0))}`)).join('')}</div></section>` : '';
 }
-const detalleSuelto = (k: string) => `${boton('volver', '', '← Partidas')}${titulo('Vídeo')}<p class="sub"><span class="banda">${fecha(e.videos[k].fecha)} a las ${hora(e.videos[k].fecha)}</span></p>${panelVideo(k)}${panelNotas(k)}`;
+const detalleSuelto = (k: string) => `${boton('volver', '', '← Partidas')}${titulo('Vídeo')}<p class="sub"><span class="banda">${fecha(e.videos[k].fecha)} a las ${hora(e.videos[k].fecha)}</span></p>${panelVideo(k)}${panelNotas(k)}${panelChequeo(k)}`;
 function panelVideo(k: string) {
   const v = e.videos[k];
   if (!v) return `<section class="panel"><div class="cab"><div><h2>Vídeo</h2><p>${e.ajustes.grabar ? 'Esta partida no está grabada. Las siguientes sí se verán aquí.' : 'Graba tus partidas y míralas aquí, con tus fallos marcados. Se guardan en tu PC y ocupan alrededor de 1 GB cada una.'}</p></div>${e.ajustes.grabar ? '' : boton('grabar', '', 'Activar grabación')}</div></section>`;
@@ -207,6 +208,23 @@ function panelFoco(p: Partida) {
   <p class="pie" role="status">${esc(e.viendo) || (e.videos[p.id] ? 'Pulsa un minuto y salta el vídeo ahí. El repaso sale de los datos de la partida.' : 'Pulsa un minuto y se abre la repetición. El repaso sale de los datos de la partida, no del vídeo.')}</p></section>`;
 }
 
+/** Qué ha funcionado de la app en una partida */
+function panelChequeo(k: string, titulo = 'Chequeo de la app') {
+  const a = e.chequeos[k], p = e.partidas.find(x => String(x.id) === k);
+  if (!a || !p && a.fin == null) return '';
+  const l = chequear({ a, p, video: e.videos[a.toma ?? k], nombre: campeon, pronto: Date.now() - (a.acaba ?? 0) < 300_000 }), orden = { mal: 0, bien: 1, no: 2 };
+  return `<section class="panel lecciones chequeo"><h2>${titulo}</h2><p>${resumen(l)}</p><ul>${[...l].sort((x, y) => orden[x.estado] - orden[y.estado]).map(x => `<li class="${x.estado}"><b>${{ mal: 'Falló', bien: 'Bien', no: '–' }[x.estado]}</b><div><b>${x.que}</b><span>${esc(x.texto)}</span></div></li>`).join('')}</ul>
+  <p class="pie">«Puesto» quiere decir que la ventana estaba ahí. Si tú no la veías, pon el juego en «Sin bordes». Un guion es que no tocaba o no se puede comprobar.</p>${boton('copiarChequeo', k, 'Copiar para mandarlo')}</section>`;
+}
+/** En el inicio, solo si algo de la última partida ha fallado y es de hoy */
+function avisoChequeo() {
+  const u = ultimoChequeo();
+  if (!u || Date.now() - u[1].fecha > 43_200_000) return '';
+  const [k, a] = u, mal = chequear({ a, p: e.partidas.find(x => String(x.id) === k), video: e.videos[a.toma ?? k], nombre: campeon, pronto: Date.now() - (a.acaba ?? 0) < 300_000 }).filter(x => x.estado === 'mal');
+  return mal.length ? `<section class="panel"><div class="cab"><div><h2>Algo de la app ha fallado en tu última partida</h2><p>${mal.map(x => x.que).join(', ')}.</p></div>${boton('copiarChequeo', k, 'Copiar para mandarlo')}</div></section>` : '';
+}
+const ultimoChequeo = () => Object.entries(e.chequeos).filter(([k, a]) => a.fin != null || e.partidas.some(p => String(p.id) === k)).sort((a, b) => b[1].fecha - a[1].fecha)[0];
+
 function detalle(p: Partida) {
   const mio = p.rol === 'TOP' || p.rol === 'BOTTOM' ? p.rol : null, d = e.diario[p.id] ?? { animo: 0, error: '', nota: '' };
   const notas = mio ? evaluar([p], e.ajustes.metas[mio]) : [], mal = notas.filter(n => n.dist < 0).slice(0, 3), bien = notas.filter(n => n.dist >= 0).slice(-3).reverse();
@@ -228,7 +246,8 @@ function detalle(p: Partida) {
     <label>Error principal<select name="error">${opciones([['', 'Sin apuntar'], ...TEMAS.map(x => [x, x] as [string, string])], d.error)}</select></label>
     <label>Qué te llevas de esta partida<textarea name="nota" rows="3">${esc(d.nota)}</textarea></label></form></section></div>
   ${p.rival && mio ? `<section class="panel"><h2>Notas de ${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}</h2>${notaMatchup(p.campeon, p.rival)}</section>` : ''}
-  <section class="panel"><label>¿Rol mal detectado?<select data-c="corregir" data-id="${p.id}">${opciones([...(p.rol ? [] : [['', 'Sin detectar'] as [string, string]]), ...Object.entries(ROLES)], p.rol ?? '')}</select></label></section>`;
+  <section class="panel"><label>¿Rol mal detectado?<select data-c="corregir" data-id="${p.id}">${opciones([...(p.rol ? [] : [['', 'Sin detectar'] as [string, string]]), ...Object.entries(ROLES)], p.rol ?? '')}</select></label></section>
+  ${panelChequeo(String(p.id))}`;
 }
 
 const notaMatchup = (mio: number, rival: number) => `<form data-auto="nota" data-mio="${mio}" data-rival="${rival}"><label>Se guardan solas y te salen en el draft<textarea name="texto" rows="3" placeholder="Niveles peligrosos, objetos, cómo llevar la oleada…">${esc(e.notas[`${mio}:${rival}`])}</textarea></label></form>`;
@@ -423,7 +442,7 @@ function ajustes() {
     <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
 }
 
-const PANTALLAS: Record<Vista, () => string> = { inicio, partidas, draft, semana, ajustes };
+const PANTALLAS: Record<Vista, () => string> = { inicio, partidas, draft, semana, ajustes: () => { const u = ultimoChequeo(); return ajustes() + (u ? panelChequeo(u[0], `Chequeo de tu última partida: ${esc(campeon(u[1].vivo?.mio ?? u[1].draft?.mio ?? 0))}, ${fecha(u[1].fecha)} a las ${hora(u[1].fecha)}`) : ''); } };
 function pintar() {
   pendiente = false; sucio = false; dibujos = [];
   const foco = document.activeElement as HTMLElement | null, clave = foco?.dataset?.a ? `[data-a="${foco.dataset.a}"][data-v="${CSS.escape(foco.dataset.v ?? '')}"]` : foco?.dataset?.c ? `[data-c="${foco.dataset.c}"]` : '';
@@ -507,6 +526,7 @@ document.addEventListener('click', async ev => {
     case 'metaFuera': await hacer('metaFuera', { id: v }); break;
     case 'moverOverlay': await hacer('moverOverlay'); await repintar(); break;
     case 'instalarVersion': await hacer('instalarVersion'); break;
+    case 'copiarChequeo': { const r = await hacer('copiarChequeo', { clave: v }); if (r.valor) avisar(r.valor); break; }
     case 'informe': { const r = await hacer('informe'); if (r.valor) avisar(r.valor); break; }
     case 'buscarVersion': { const r = await hacer('buscarVersion'); if (r.valor) avisar(r.valor); break; }
     case 'elegirCarpeta': {

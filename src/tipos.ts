@@ -29,6 +29,24 @@ export interface Objetivo { clave: Jugada['clave']; desde: number; meta: number;
 export interface Logro { rol: MiRol; clave: Jugada['clave']; fecha: number; antes: Objetivo['antes']; meta: number }
 /** Una nota tuya en un minuto de la partida, en segundos */
 export interface Marca { id: string; t: number; texto: string; tema: string }
+/** «no» es que no tocaba o no se puede comprobar */
+export interface Prueba { que: string; estado: 'bien' | 'mal' | 'no'; texto: string }
+interface Encima { /** veces que tenía algo que enseñar, las que la ventana estaba puesta y las que lo tenías escondido */ toca: number; vista: number; oculto: number }
+/** Lo que va haciendo la app durante una partida, para el chequeo */
+export interface Apunte {
+  fecha: number; version: string; /** de las que salen en el historial */ historial: boolean; /** la app se abrió con la partida empezada */ tarde?: boolean;
+  /** lo que tenías puesto en Ajustes */ puesto: { runas: boolean; tienda: boolean; carga: boolean; overlay: boolean; compras: boolean; leerCs: boolean; grabar: boolean };
+  draft?: { mio: number; rol: Rol | null; rival: number; socio: number; sop: number; rivales: [number, Rol][] };
+  /** «real» es que el juego ha dado las posiciones */
+  vivo?: { mio: number; rol: Rol | null; real: boolean; rival: number; socio: number; sop: number; rivales: [number, Rol, boolean][]; build: boolean; plan: boolean };
+  runas?: { ok: boolean; texto: string; ids: number[]; aMano?: boolean; hechizos?: string[]; hechizosAMano?: boolean };
+  llevas?: { runas: number[]; hechizos: string[] };
+  tienda?: string; carga?: { vacia?: boolean; vista?: boolean; seg: number };
+  general?: Encima; objetos?: Encima; tocaba14?: boolean; recuerda?: boolean;
+  cs?: { n: number; t: number; leidos: number; muestras: number };
+  /** la clave del vídeo y, si falló, por qué */ toma?: string; video?: string;
+  /** último segundo que dio el juego */ visto?: number; /** acabada, y cuánto duró */ fin?: number; acaba?: number;
+}
 export interface Diario { animo: number; error: string; nota: string }
 export interface Meta { id: string; rol: MiRol; metrica: Metrica; valor: number; veces: number }
 export interface Rango { fecha: number; tier: string; division: string; lp: number; total: number }
@@ -93,6 +111,7 @@ export interface Datos {
   semanaVista: number;
   /** por partida; las que no salen en el historial llevan una clave propia */
   videos: Record<string, Video>;
+  chequeos: Record<string, Apunte>;
   /** cuentas de las que ya se ha mirado el historial entero */
   hondo: string[];
   ajustes: Ajustes;

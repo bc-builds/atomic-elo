@@ -4,6 +4,7 @@ import { armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { botasGratis, calzadoMagico, comprar } from './compra';
 import { lecciones, malRato, mias, miDuelo } from './aprender';
 import { avisar } from './aviso';
+import { chequear, enTexto, GUARDA } from './chequeo';
 import { planDespues } from './despues';
 import { LINEA } from './fases';
 import { leccionesBot, RIVALES_BOT, socioDe, sopDe } from './bot';
@@ -20,8 +21,8 @@ import { colocar, iguales, leerHechizos, ponerHechizos, puestos, type DatosHechi
 import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
 import { TEMAS } from './semana';
 import { aRol, contar, repartir, rivalDe } from './roles';
-import type { Aviso, Baneo, Build, Compra, Despues, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
-import { draftDe, pistaDe, Seguidor, rivalEnVivo, yoEnVivo } from './vivo';
+import type { Apunte, Aviso, Baneo, Build, Compra, Despues, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
+import { draftDe, enGrieta, pistaDe, Seguidor, rivalEnVivo, yoEnVivo } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
 const HISTORIAL = 200, SIEMPRE = 60, PAGINA = 20;
@@ -69,6 +70,9 @@ interface Opciones {
   /** graba la partida: se le llama en cada paso, y con null para acabar */
   grabar?: (clave: string | null, minuto: number) => void;
   avisar: (titulo: string, texto: string, partida?: number) => void;
+  /** qué ventanas están puestas de verdad, y si las has escondido con el atajo */
+  seVe?: () => { general: boolean; objetos: boolean; carga: boolean; oculto: boolean };
+  version?: string;
   rep: Reproductor;
   carpetas: () => string[];
 }
@@ -84,6 +88,8 @@ export class Entrenador {
   private esperando = 0;      // partida recién acabada que aún no está en el historial
   private intentos = 0;
   private partidaActual = 0;
+  private apunte: Apunte | null = null; // el de la partida en curso
+  private delDraft: Partial<Apunte> = {}; // lo que pasó en la selección, hasta que empieza la partida
   private grabable = false;   // de las que salen en el historial, o personalizada
   private toma = '';
   private avisada = 0;
@@ -136,7 +142,7 @@ export class Entrenador {
       if (fase !== antes) apuntar(`fase ${fase}`);
       const draft = fase === 'ChampSelect' ? leerDraft(await this.fuente.get('/lol-champ-select/v1/session').catch(() => ({})), contar(this.d.partidas), this.d.rolesRiot) : null;
       if (!EN_JUEGO.includes(fase)) { this.enEsta = false; this.dePartida = null; }
-      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; this.conHechizos = null; this.hechizosAMano = false; }
+      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; this.conHechizos = null; this.hechizosAMano = false; this.delDraft = {}; }
       // durante la partida se queda lo último del draft, para poder mirar la build
       if (!EN_JUEGO.includes(fase) && (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft))) {
         if (draft?.mio !== this.draft?.mio) this.elegido.mio = 0;
@@ -144,16 +150,19 @@ export class Entrenador {
         await this.calcular();
         this.o.cambia();
       } else if (fase !== antes) this.o.cambia();
-      if (fase === 'ChampSelect') { await this.meterEnTienda(); await this.runasSolas(); }
+      if (fase === 'ChampSelect') { await this.meterEnTienda(); await this.runasSolas(); this.apuntarDraft(); }
       if (fase === 'InProgress' && !this.partidaActual) {
-        const g = (await this.fuente.get('/lol-gameflow/v1/session').catch(() => null))?.gameData;
+        const s = await this.fuente.get('/lol-gameflow/v1/session').catch(() => null), g = s?.gameData;
         this.partidaActual = g?.gameId ?? 0;
         this.grabable = !!COLAS[g?.queue?.id] || !!g?.isCustomGame;
+        if ([undefined, 11].includes(s?.map?.id ?? g?.queue?.mapId)) this.abrirApunte(!!COLAS[g?.queue?.id], !antes || antes === 'Reconnect');
         // si la app se abre a media partida o te reconectas, ya no toca
         if (antes && !['InProgress', 'Reconnect'].includes(antes) && this.grabable && this.d.ajustes.carga) { this.cargando = Date.now(); this.tarjeta(); }
       }
+      if (this.cargando && this.apunte?.carga && this.o.seVe?.().carga) this.apunte.carga.vista = true;
       if (this.cargando && (fase !== 'InProgress' || Date.now() - this.cargando > 480_000)) this.quitarTarjeta();
       if (fase !== 'InProgress' && fase !== 'Reconnect' && this.partidaActual) {
+        this.cerrarApunte();
         [this.esperando, this.intentos, this.partidaActual] = [this.partidaActual, 20, 0];
       }
       if (this.esperando && this.intentos-- > 0) await this.sincronizar();
@@ -172,9 +181,11 @@ export class Entrenador {
     if (!x?.mio || !this.cargando) return;
     const a = avisar({ mio: x.mio, rival, partidas: this.mias().filter(p => p.rol === rol), objetivo: this.d.objetivos[rol as MiRol], plan: this.plan, lecciones: this.plan?.mio === x.mio && this.plan.rival === rival ? this.lecciones : [], ojo: this.plan?.mio === x.mio ? this.ojo : '',
       notas: this.d.notas, diario: this.d.diario, marcas: this.d.marcas, nombre: c => this.d.campeones[c]?.nombre ?? `Campeón ${c}` });
-    if (a.objetivo || a.peligro || a.nota) this.o.carga?.(a); // vacía no pinta nada
+    const hay = !!(a.objetivo || a.peligro || a.nota);
+    if (this.apunte && !this.apunte.carga?.vista) this.apunte.carga = { seg: 0, ...(hay ? {} : { vacia: true }) };
+    if (hay) this.o.carga?.(a); // vacía no pinta nada
   }
-  private quitarTarjeta() { if (this.cargando) { this.cargando = 0; this.o.carga?.(null); } }
+  private quitarTarjeta() { if (this.cargando) { const c = this.apunte?.carga; if (c) { c.seg = (Date.now() - this.cargando) / 1000; if (this.o.seVe?.().carga) c.vista = true; } this.cargando = 0; this.o.carga?.(null); } }
 
   /** Pregunta a la partida directamente, sin depender del cliente. Devuelve cuánto esperar hasta la próxima */
   async pasoVivo(): Promise<number> {
@@ -211,13 +222,64 @@ export class Entrenador {
         this.o.cambia();
       }
     }
-    const b = this.d.ajustes.compras ? this.dePartida : null;
-    this.o.compras(b && comprar(b, yoEnVivo(j)?.items ?? [], j.activePlayer?.currentGold ?? 0, j.gameData.gameTime, this.objetos, botasGratis(j)));
+    const b = this.d.ajustes.compras ? this.dePartida : null, compra = b && comprar(b, yoEnVivo(j)?.items ?? [], j.activePlayer?.currentGold ?? 0, j.gameData.gameTime, this.objetos, botasGratis(j));
+    this.o.compras(compra);
+    this.apuntarVivo(j, v, compra, !!recuerda && recuerda === this.despues?.recuerda);
     if (this.partidaActual && !this.d.pistas[this.partidaActual]) {
       const p = pistaDe(j, this.d.campeones);
       if (p) { this.d.pistas[this.partidaActual] = p; this.o.almacen.guardar(); }
     }
     return this.d.ajustes.overlay ? 500 : 1000; // más seguido, para no juntar varios minions en una lectura
+  }
+
+  // ---- el chequeo: qué ha hecho la app en esta partida ----
+  private apuntarDraft() {
+    const d = this.draft;
+    if (d?.mio) { const rol = d.rol ?? this.habitual(); this.delDraft.draft = { mio: d.mio, rol: d.rol, rival: rivalDe(d, rol, this.elegido.rival), ...this.supports(rol), rivales: d.rivales.map(r => [r.campeon, r.rol]) }; }
+    if (this.enTienda) this.delDraft.tienda = this.enTienda;
+    if (this.delDraft.runas) { if (this.runasAMano) this.delDraft.runas.aMano = true; if (this.hechizosAMano) this.delDraft.runas.hechizosAMano = true; }
+  }
+  private abrirApunte(historial: boolean, tarde: boolean) {
+    const a = this.d.ajustes, k = String(this.partidaActual || 'p' + Date.now()), c = this.d.chequeos;
+    // si la app se cerró a media partida, sigue con el que había
+    this.apunte = c[k] ??= { fecha: Date.now(), version: this.o.version ?? '', historial, ...(tarde ? { tarde } : {}), ...(tarde ? {} : this.delDraft),
+      puesto: { runas: a.runasSolas, tienda: a.tienda, carga: a.carga, overlay: a.overlay, compras: a.compras, leerCs: a.leerCs, grabar: a.grabar } };
+    for (const [v] of Object.entries(c).sort((x, y) => y[1].fecha - x[1].fecha).slice(GUARDA)) delete c[v];
+    this.o.almacen.guardar();
+  }
+  private apuntarVivo(j: any, v: Vivo | null, compra: Compra | null, aviso: boolean) {
+    const a = this.apunte, t = j.gameData.gameTime;
+    if (!a || !yoEnVivo(j)) return;
+    if (!enGrieta(j.gameData)) { for (const [k, x] of Object.entries(this.d.chequeos)) if (x === a) delete this.d.chequeos[k]; this.apunte = null; return; }
+    const antes = a.visto ?? -1, x = this.draft, yo = yoEnVivo(j);
+    a.visto = t;
+    if (!a.vivo && this.enEsta && x) {
+      const rol = x.rol ?? this.habitual(), rival = rivalDe(x, rol, 0);
+      a.vivo = { mio: x.mio, rol: x.rol, real: !!x.rol && !!x.rivales.find(r => r.rol === x.rol)?.real, rival, ...this.supports(rol), rivales: x.rivales.map(r => [r.campeon, r.rol, r.real]), build: !!this.build, plan: !!this.plan || !rival };
+    }
+    a.llevas ??= { runas: (j.activePlayer?.fullRunes?.generalRunes ?? []).map((r: any) => r.id), hechizos: Object.values(yo.summonerSpells ?? {}).map((h: any) => String(h?.displayName ?? '')).filter(Boolean) };
+    if (this.toma) a.toma = this.toma;
+    const ve = this.o.seVe?.();
+    // la ventana tarda un paso en salir
+    const suma = (k: 'general' | 'objetos', hay: boolean) => { if (hay && ve && antes >= 0) { const e = a[k] ??= { toca: 0, vista: 0, oculto: 0 }; e.toca++; if (ve.oculto) e.oculto++; else if (ve[k]) e.vista++; } };
+    suma('general', !!v); suma('objetos', !!compra);
+    if (v) { const c = this.seguidor.contador; a.cs = { n: v.cs, t, leidos: c.leidos, muestras: c.muestras }; if (t >= LINEA * 60 && t < LINEA * 60 + 45 && this.despues && v.objetivos.length) a.tocaba14 = true; if (aviso) a.recuerda = true; }
+    if (Math.floor(t / 120) !== Math.floor(antes / 120)) this.o.almacen.guardar();
+  }
+  private cerrarApunte() {
+    const a = this.apunte;
+    if (!a) return;
+    a.fin = a.visto ?? 0; a.acaba = Date.now(); this.apunte = null; this.delDraft = {};
+    this.o.almacen.guardar();
+  }
+  /** Lo dice quien graba, cuando no puede */
+  sinVideo(texto: string) { if (this.apunte) this.apunte.video = texto; }
+  /** El chequeo para pegarlo en un chat: sin tu nombre ni el número de la partida */
+  chequeo(clave: string): string {
+    const a = this.d.chequeos[clave];
+    if (!a) throw Error('Esa partida no tiene chequeo.');
+    const nombre = (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}`, l = chequear({ a, p: this.mias().find(p => String(p.id) === clave), video: this.d.videos[a.toma ?? clave], nombre });
+    return limpiar(`${enTexto(l, `Atomic Elo ${a.version}, chequeo del ${new Date(a.fecha).toLocaleDateString('es-ES')}`)}\n\nDatos: ${JSON.stringify(a)}`, [this.d.puuid, this.nombre, this.nombre.split('#')[0], this.invocador]);
   }
 
   private async conectar() {
@@ -321,7 +383,7 @@ export class Entrenador {
       if (/no ha/.test(hechizos)) throw Error(this.enRunas);
     }
     catch (e) { if (this.enRunas !== (e as Error).message) this.enRunas = ((e as any).estado || (e as any).code ? 'El cliente no ha dejado poner las runas.' : (e as Error).message) + hechizos; throw Error(this.enRunas); }
-    finally { this.poniendo = false; this.o.cambia(); }
+    finally { this.poniendo = false; this.delDraft.runas = { ok: /^Puestas/.test(this.enRunas), texto: this.enRunas, ids: ids.slice(0, 6), ...(this.conHechizos ? { hechizos: this.conHechizos.map(h => this.datosHechizos[h].nombre) } : {}) }; this.o.cambia(); }
   }
   /** Al bloquear campeón, y otra vez si cambian porque salen más rivales. Si las tocas tú, se queda como lo dejes */
   private async runasSolas() {

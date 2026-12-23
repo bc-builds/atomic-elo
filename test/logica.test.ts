@@ -32,6 +32,8 @@ import { cerrarMp4 } from '../src/mp4';
 import { cambio, otroLunes, resumir } from '../src/semana';
 import { leerMinutos, mediaFases, repartir as porFases } from '../src/fases';
 import { avisar } from '../src/aviso';
+import { chequear, enTexto, GUARDA, resumen as cuentaChequeo } from '../src/chequeo';
+import { CHEQUEO_DEMO } from '../src/demo';
 import { CON_DESPUES, muertesPorTramo, planDespues } from '../src/despues';
 import { CON_PLAN_BOT, encaje, estiloDe, leccionesBot, planDeBot, supports } from '../src/bot';
 import { peores, ratos } from '../ui/visor';
@@ -930,4 +932,35 @@ test('después de la línea: el overlay lo recuerda en el 14 y se quita', async 
   await ent.paso(); await esperar(() => !ent.estado().sincronizando); await ent.pasoVivo(); await ent.pasoVivo();
   const v = ent.estado().despues!; assert.equal(v.mio, 266); assert.equal(capas.at(-1)!.recuerda, undefined);
   t = 850; await ent.pasoVivo(); assert.equal(capas.at(-1)!.recuerda, v.recuerda); t = 900; await ent.pasoVivo(); assert.equal(capas.at(-1)!.recuerda, undefined);
+});
+
+const che = (a: any = {}, x: any = {}): any => Object.fromEntries(chequear({ a: { ...CHEQUEO_DEMO, ...a }, nombre: c => 'C' + c, ...x }).map(y => [y.que, y]));
+test('chequeo: distingue lo que falla de lo que no tocaba', () => {
+  const roles: any = [[266, 'TOP'], [122, 'TOP'], [134, 'MIDDLE'], [111, 'UTILITY']], ok = p({ campeon: 266, rival: 122, cs: 160, dur: 1500, roles, repaso: { v: 3, hay: true, mal: [], bien: [] } });
+  const r = che({}, { p: ok }); for (const q of ['Tu campeón', 'Rival de línea', 'Roles rivales', 'Runas', 'Hechizos', 'Build en la tienda', 'Tarjeta de carga', 'Overlay', 'Minions', 'Repaso']) assert.equal(r[q].estado, 'bien', q);
+  assert.equal(r['Overlay de objetos'].estado, 'mal'); assert.equal(r['Vídeo'].estado, 'mal'); assert.match(r['Vídeo'].texto, /capturar/);
+  assert.equal(che({}, { p: { ...ok, cs: 190 } }).Minions.estado, 'mal'); assert.match(che({}, { p: { ...ok, rival: 86 } })['Rival de línea'].texto, /Creía que era C122 y era C86/);
+  assert.equal(che({ llevas: { runas: [8010], hechizos: ['Destello', 'Prender'] } }).Runas.estado, 'mal'); assert.equal(che({ llevas: { runas: [], hechizos: [] } }).Hechizos.estado, 'no');
+  const nada = che({ puesto: { runas: false, tienda: false, carga: false, overlay: false, compras: false, leerCs: false, grabar: false }, runas: undefined, historial: false }); assert.ok(!Object.values(nada).some((y: any) => y.estado === 'mal'));
+  const tarde = che({ tarde: true, draft: undefined, runas: undefined, tienda: undefined, carga: undefined }); for (const q of ['Draft', 'Runas', 'Build en la tienda', 'Tarjeta de carga']) assert.equal(tarde[q].estado, 'no', q);
+  assert.equal(che({ visto: undefined, fin: 0, vivo: undefined, general: undefined, objetos: undefined, cs: undefined }).Overlay.estado, 'mal');
+  const bot = che({ draft: { ...CHEQUEO_DEMO.draft!, mio: 222, rol: 'BOTTOM', rival: 51, socio: 412, sop: 53 }, vivo: { ...CHEQUEO_DEMO.vivo!, mio: 222, rol: 'BOTTOM', rival: 51, socio: 412, sop: 111 } }); assert.match(bot.Supports.texto, /el suyo era C111/);
+  assert.match(cuentaChequeo(chequear({ a: CHEQUEO_DEMO, p: ok, nombre: String })), /^2 cosas han fallado/); assert.match(enTexto(chequear({ a: CHEQUEO_DEMO, nombre: String }), 'cab'), /\[FALLO\] Vídeo/);
+});
+test('chequeo: se apunta solo durante la partida, y al acabar queda guardado', async () => {
+  let fase = 'ChampSelect', t = 5, hay = true;
+  const vivo = async () => { if (!hay) throw Error(); const v: any = vivoDemo(t); v.activePlayer.fullRunes = { generalRunes: [{ id: 8010 }] }; return v; };
+  const { ent, almacen } = montar({ ...f, get: async r => r.endsWith('gameflow-phase') ? fase : r.endsWith('gameflow/v1/session') ? { gameData: { gameId: 777, queue: { id: 420, mapId: 11 } } } : r.includes('/matches') ? { games: { games: [] } } : f.get(r) },
+    { vivo, version: '9', seVe: () => ({ general: true, objetos: false, carga: true, oculto: false }) });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); await ent.paso(); const mio = ent.estado().draft!.mio;
+  await ent.accion('runas', {}).catch(() => {}); await ent.paso();
+  fase = 'InProgress'; await ent.paso(); const a = almacen.datos.chequeos[777]; assert.ok(a && !a.tarde && a.draft!.mio === mio && a.runas);
+  for (t of [5, 20, 700, 850, 870]) await ent.pasoVivo();
+  assert.ok(a.vivo!.mio === 266 && a.vivo!.rival === 122 && a.vivo!.build); assert.deepEqual(a.llevas!.runas, [8010]); assert.ok(a.general!.vista === a.general!.toca && a.general!.toca >= 3); assert.equal(a.objetos!.vista, 0); assert.ok(a.recuerda && a.tocaba14); assert.equal(a.cs!.t, 870);
+  ent.sinVideo('No.'); assert.equal(a.video, 'No.'); assert.equal(a.fin, undefined); assert.match(ent.chequeo('777'), /chequeo del/);
+  hay = false; fase = 'WaitForStats'; await ent.paso(); assert.equal(a.fin, 870); assert.doesNotMatch(ent.chequeo('777'), /demo-puuid|Invocador/); assert.throws(() => ent.chequeo('1'));
+});
+test('chequeo: en otros mapas nada, y solo se guardan los últimos', async () => {
+  const con = async (mapId: number) => { const x = montar({ ...f, get: async r => r.endsWith('gameflow-phase') ? 'InProgress' : r.endsWith('gameflow/v1/session') ? { gameData: { gameId: 9, queue: { id: 450, mapId } } } : r.includes('/matches') ? { games: { games: [] } } : f.get(r) }); x.almacen.datos.chequeos = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [String(1000 + i), { ...CHEQUEO_DEMO, fecha: i }])); await x.ent.paso(); return x.almacen.datos.chequeos; };
+  assert.equal((await con(12))[9], undefined); const c = await con(11); assert.equal(Object.keys(c).length, GUARDA); assert.ok(c[9].tarde && c[1059] && !c[1000]);
 });

@@ -32,7 +32,7 @@ export function objetivos(j: any): Vivo['objetivos'] {
 
 // en Swiftplay los objetivos salen a otras horas: mejor nada que un tiempo falso
 const CON_TIEMPOS = ['CLASSIC', 'PRACTICETOOL'];
-const enGrieta = (g: any) => g.mapNumber ? g.mapNumber === 11 : CON_TIEMPOS.includes(g.gameMode);
+export const enGrieta = (g: any) => g.mapNumber ? g.mapNumber === 11 : CON_TIEMPOS.includes(g.gameMode);
 
 /** Los que deberías llevar a estas alturas: tu meta del 10 y luego la de toda la partida. Hasta el minuto 1 no hay oleada en línea */
 export const csEsperados = (t: number, m: { csMin: number; cs10: number }) => t < 600 ? m.cs10 * Math.max(0, t - 60) / 540

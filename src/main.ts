@@ -1,11 +1,11 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, screen, shell } from 'electron';
+import { app, clipboard, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, screen, shell } from 'electron';
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { Actualizador } from './actualizar';
 import { Almacen } from './almacen';
-import { AVISO_DEMO, COMPRA_DEMO, fuenteDemo, rangosDemo, vivoDemo } from './demo';
+import { AVISO_DEMO, COMPRA_DEMO, fuenteDemo, rangosDemo, CHEQUEO_DEMO, vivoDemo } from './demo';
 import { Entrenador } from './entrenador';
 import { Grabador, rango } from './grabar';
 import { buscarCliente, carpetas, enPartida, reproductor } from './lcu';
@@ -38,7 +38,7 @@ const cerrar = (v: BrowserWindow) => {
 
 app.whenReady().then(() => {
   const almacen = new Almacen(demo ? null : app.getPath('userData'));
-  if (demo) almacen.datos.rangos = rangosDemo();
+  if (demo) { almacen.datos.rangos = rangosDemo(); almacen.datos.chequeos = { 5047: CHEQUEO_DEMO }; }
   const fuente = demo ? fuenteDemo(Date.now(), process.argv.includes('--partida') ? 'InProgress' : 'ChampSelect') : null;
   const aj = () => almacen.datos.ajustes;
 
@@ -52,6 +52,8 @@ app.whenReady().then(() => {
     overlay: v => poner(general, v),
     compras: c => poner(objetos, c),
     carga: a => poner(carga, a),
+    version: app.getVersion(),
+    seVe: () => ({ general: !!general.win?.isVisible(), objetos: !!objetos.win?.isVisible(), carga: !!carga.win?.isVisible(), oculto }),
     rep: reproductor, carpetas: () => carpetas(aj().carpeta),
     avisar: (title, body, partida) => {
       if (demo || !Notification.isSupported()) return;
@@ -65,7 +67,7 @@ app.whenReady().then(() => {
   let camara: BrowserWindow | null = null, encargo: unknown = null;
   const ventanaLol = ventanaJuego();
   const grabador = new Grabador({ carpeta: join(app.getPath('videos'), 'Atomic Elo'), almacen, cambia: () => ventana?.webContents.send('cambia'),
-    avisar: (title, body) => { if (Notification.isSupported()) new Notification({ title, body }).show(); },
+    avisar: (title, body) => { entrenador.sinVideo(body); if (Notification.isSupported()) new Notification({ title, body }).show(); },
     camara: {
       juego: ventanaLol,
       empezar(x) {
@@ -174,6 +176,7 @@ app.whenReady().then(() => {
         shell.showItemInFolder(f);
         return { ok: true, valor: 'Guardado en Descargas. Pásamelo tal cual.' };
       }
+      if (que === 'copiarChequeo') { clipboard.writeText(entrenador.chequeo(String(x.clave))); return { ok: true, valor: 'Copiado. Pégalo donde quieras.' }; }
       if (que === 'videoCarpeta') { mkdirSync(grabador.ruta(''), { recursive: true }); void shell.openPath(grabador.ruta('')); return { ok: true }; }
       if (que === 'videoBorrar') {
         const clave = String(x.clave), { response } = await dialog.showMessageBox(ventana!, { type: 'none', message: '¿Borrar el vídeo de esta partida?', detail: 'No se puede recuperar. El repaso se queda.', buttons: ['Borrar', 'Cancelar'], defaultId: 1, cancelId: 1 });
