@@ -60,6 +60,7 @@ const MANERAS: Record<number, Manera> = {
   39: { calzar: 1, piezas: { 3153: [1053, 1043, 1037], 3181: [2021, 1037, 3066], 3091: [1043, 1057] } },   // Irelia: Cetro para aguantar la línea
   164: { calzar: 1, piezas: { 3078: [3057, 3044, 3051], 3074: [3077, 1053, 3133] } },                      // Camille: Brillo cuanto antes
   777: { calzar: 1, piezas: { 3153: [1043, 1053, 1037], 6673: [6670, 1037], 3031: [1038, 1037, 1018] } },  // Yone: Grebas y luego velocidad de ataque
+  157: { calzar: 1, piezas: { 6673: [6670, 1037], 3031: [1038, 1037, 1018], 6333: [3133, 1037, 2019] } }, // Yasuo: Carcaj del mediodía antes que el Pico
   10: { calzar: 1, piezas: { 3115: [1043, 1026, 3108], 2510: [3057, 1026, 3067, 1042] } },                 // Kayle
   36: { calzar: null, piezas: { 3083: [1011, 1011, 3801], 3084: [1011, 1011, 3801], 3748: [3077, 1011, 2021] }, antes: [[3083, 1011], [3083, 1011], [3084, 1011]] }, // Mundo: tres cinturones
   82: { calzar: 1, piezas: { 4633: [3147, 3108], 3116: [1026, 1011, 1052], 6653: [3147, 2508] } },         // Mordekaiser

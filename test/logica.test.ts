@@ -1053,3 +1053,11 @@ test('misión de ADC: no se inventa botas', () => {
   assert.equal(mision().lee(1200, 100, [1055, n]).botas, bota); assert.equal(mision().lee(600, 100, [1055, n]).botas, 0); // app abierta tarde
   k.lee(5, 500, []); assert.equal(k.lee(6, 500, [1055]).botas, 0); // partida nueva
 });
+
+test('Yasuo abajo: Arco de Doran, Grebas pronto, su camino y sus parejas', () => {
+  const b = build(157, 'BOTTOM', [AD, AD, AP, TIRADOR, AP]); assert.deepEqual([b.salida[0].id, b.botasEn, b.botas!.id], [1086, 0, 3006]); assert.deepEqual(b.core.map(p => p.id), [6673, 3031, 6333]);
+  assert.equal(build(157, 'TOP', [AD]).salida[0].id === 1086, false); assert.equal(build(222, 'BOTTOM', [AD]).salida[0].id, 1055); // solo él y solo abajo
+  const c = comprar(b, con(1086, 3006), 0, 500, objetos)!; assert.equal(c.id, 6673); assert.equal(c.pasos[0].id, 6670); assert.equal(comprar(b, con(1086), 0, 300, objetos)!.id, 3006);
+  const x = (s: number) => encaje(157, s, 0, {}, String)[0].puntos; assert.ok(x(267) > x(16) && x(267) > x(117) && x(111) > x(99) && x(40) > x(37));
+  const pl = planDeBot({ mio: 157, rival: 50, rol: 'BOTTOM', socio: 267, sop: 412, fichas: {}, nombre: String })!; assert.match(pl.cruce, /burbuja.*gancho.*Muro a la garra/); assert.equal(pl.tramos[0].que, 'cuidado');
+});

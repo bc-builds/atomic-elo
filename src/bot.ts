@@ -36,10 +36,10 @@ const MIOS: Record<number, Mio> = {
     con: { engancha: 'Llega con la Q cargada en los minions. Cuando agarre, actívala y no pares de pegar.', pega: 'Tiene más alcance que tú: que castigue él y tú coge los minions.', protege: 'Tu mejor pareja: con escudo y velocidad puedes quedarte pegando con la Q activa.', mata: 'Entra después, nunca a la vez. Antes del 6 no tienes con qué escapar.' },
     contra: { engancha: 'Hasta el 6 solo tienes la W para frenar y la E para correr. Minions delante y lejos de los arbustos.', pega: 'Te superan en alcance. Guarda la vida y acércate solo cuando hayan tirado lo suyo.', protege: 'Línea tranquila: crece y desde el 6 búscalos tú.', mata: 'W en cuanto salten y E hacia atrás. No actives la Q hasta que hayan gastado su entrada.' },
     bien: { engancha: 2, pega: 0, protege: 3, mata: 0 }, mal: { engancha: -2, pega: -2, protege: 2, mata: -2 } },
-  157: { fuerza: [3, 4, 5], momento: 'El 6 con un support que levante, y luego el Arcoescudo.',
-    combo: 'Carga dos Q en los minions, acércate con la E entre ellos y suelta el tornado. La R entra con cualquiera que esté en el aire, aunque lo levante tu support.',
-    con: { engancha: 'Tu mejor pareja. Si levanta a alguien, desde el 6 tu R entra sola. Entra con él, no antes.', pega: 'Encajáis mal: él quiere distancia y tú cercanía. Farmea y entra cuando el rival haya gastado sus frenos.', protege: 'Que te ponga el escudo justo cuando entres con la E. Cambios cortos y vuelve por los minions.', mata: 'Todo o nada juntos al nivel 2 y 3. Avísale cuando tengas el tornado.' },
-    contra: { engancha: 'Guarda el muro para su agarre. Y no te muevas por minions que te lleven hasta él.', pega: 'Muy difícil: el muro para sus proyectiles, pero dura poco. Entra justo después de que tiren lo gordo.', protege: 'No te pueden parar: tornado, entra y al de atrás. Es de tus mejores líneas.', mata: 'De cerca ganas tú si llevas el escudo de la pasiva cargado.' },
+  157: { fuerza: [2, 4, 5], momento: 'Las Grebas, que te acortan la Q; el 6 con un support que levante, y el Arcoescudo.',
+    combo: 'Carga dos Q en los minions, acércate con la E entre ellos y suelta el tornado. La R entra con cualquiera que esté en el aire, aunque lo levante tu support. Muévete con la E antes de pelear: así llenas el escudo de la pasiva.',
+    con: { engancha: 'Tu mejor pareja. Si levanta a alguien, desde el 6 tu R entra sola. Entra con él, no antes.', pega: 'Encajáis mal: él quiere distancia y tú cercanía. Farmea y entra cuando el rival haya gastado sus frenos.', protege: 'Que te ponga el escudo justo cuando entres con la E. Cambios cortos y vuelve por los minions.', mata: 'Al nivel 1 sois flojos: aguanta. Desde el 3, todo o nada juntos. Avísale cuando tengas el tornado.' },
+    contra: { engancha: 'Guarda el muro para su agarre: solo para lo que viaja, no a quien se te echa encima. Y no te muevas por minions que te lleven hasta él.', pega: 'Muy difícil al 1 y al 2: cede minions. Luego, el muro para sus proyectiles, pero dura poco. Entra justo después de que tiren lo gordo.', protege: 'No te pueden parar: tornado, entra y al de atrás. Es de tus mejores líneas.', mata: 'De cerca ganas tú si llevas el escudo de la pasiva cargado.' },
     bien: { engancha: 4, pega: -3, protege: 1, mata: 2 }, mal: { engancha: 0, pega: -3, protege: 2, mata: 1 } },
   42: { fuerza: [3, 4, 4], momento: 'El Segador de esencia y el nivel 6. Con los cohetes ya castigas de lejos.',
     combo: 'Q de lejos y golpe. Para pelear de verdad, E pegado a él, que le baja las defensas, y golpes. La W, para salir: entrar con ella es quedarse sin huida.',
@@ -116,7 +116,7 @@ const TIRADORES: Record<number, [Fuerza, Tecla, string]> = {
   236: [[4, 5, 4], 'E', 'Entra, pega dos veces y sale. Contéstale cuando la haya gastado. Tiene poco alcance.'],
   523: [[3, 4, 5], 'P', 'Mira qué arma lleva: la verde pega de lejos, la morada te sujeta y la roja lo cura. No tiene huida.'],
   115: [[4, 4, 4], 'W', 'Es su única forma de apartaros. Cuando la gaste, entrad. Y cuidado con las placas: tira las torres muy rápido.'],
-  157: [[3, 4, 5], 'Q', 'Con el tornado cargado, aléjate de tus minions. Su muro para los proyectiles: espera a que lo ponga.'],
+  157: [[2, 4, 5], 'Q', 'Al 1 y al 2 es flojo: castígalo ahí. Con el tornado cargado, aléjate de tus minions. Su muro para los proyectiles: espera a que lo ponga.'],
   235: [[3, 3, 4], 'W', 'Sujeta al que toca y a los de alrededor. No estéis juntos. No tiene huida.'],
   50: [[3, 4, 5], 'E', 'La garra sujeta a la vuelta. Desde el 6 no peleéis pegados a él.'],
   30: [[3, 4, 5], 'Q', 'Muévete sin parar y no le des solo a ti: a uno suelto le pega el doble. Al morir sigue tirando: aléjate.'],
@@ -127,6 +127,8 @@ const TIRADORES: Record<number, [Fuerza, Tecla, string]> = {
 
 /** Lo que solo pasa con esa pareja o en ese cruce: «mío+support» y «mío:rival» */
 const PAREJAS: Record<string, string> = {
+  '157+267': 'De tus mejores parejas ahora mismo: su burbuja y su ola dejan en el aire, y ahí entra tu R. Y su E te hace pegar más.',
+  '157+412': 'Su E los desplaza y cuenta como levantar: desde el 6, ahí entra tu R. El gancho te da tiempo a llegar.', '157+78': 'Su R rápida levanta al que tenga delante: es tu R. Al muro, si puede.', '157+902': 'Su balón manda por los aires al que le da: tu R entra ahí. Y su R te quita el control de encima.', '157+57': 'Su Q aparta y levanta un momento: si lo haces rápido, entra tu R. Y tiene control de sobra para que llegues.', '157+223': 'Su W levanta al salir y te traga si sale mal: puedes entrar con más riesgo.',
   '157+111': 'Su Q y su R te dejan entrar: con la R levanta y tu R sale sola.', '157+12': 'Su Q levanta a los dos: es tu R desde el nivel 6.', '157+497': 'Su W levanta en área: tu R os coge a todos.', '157+526': 'Su W los levanta al caer: ten la R lista.', '157+53': 'Gancho y su E, que levanta: ahí entra tu R.', '157+40': 'Su tornado y el tuyo valen igual: con cualquiera entra tu R.', '157+117': 'Su R sobre ti levanta a los que tengas al lado: entra y pídesela.', '157+161': 'Su E levanta: es de los pocos de lejos con los que tu R entra sola.',
   '67+117': 'Con su W y su escudo te quedas pegando hasta el tercer golpe.', '67+16': 'Te devuelve lo que te quiten en cada cambio: alárgalos.', '67+40': 'Ella los aparta y tú también: a vosotros no se os entra.', '67+12': 'Él los empuja y tú los clavas: buscad un muro.',
   '145+111': 'Cada control suyo es una carga tuya: con ancla y golpe ya llevas dos.', '145+89': 'Encadena tres controles: llegas a la quinta carga casi sin pegar.', '145+412': 'Desde el 6, su gancho marca al objetivo y tu R te lleva hasta él.', '145+555': 'Lo que él sujeta, tú lo revientas. Desde el 6 no debería escaparse nadie bajo de vida.',
@@ -136,6 +138,8 @@ const PAREJAS: Record<string, string> = {
   '42+267': 'Su E hace que tus golpes frenen, y así sale la burbuja.', '42+89': 'Ella sujeta y tú pones la E encima: a los niveles 2 y 3 matáis.', '42+53': 'Si trae a uno, enciende la E antes de que toque el suelo.', '42+111': 'Ancla y tu E pegado: baja defensas y no se mueve.',
 };
 const CRUCES: Record<string, string> = {
+  '157:50': 'Tu peor cruce, vaya abajo o de support: de cerca se cura y aguanta más que tú. Muro a la garra, cambios cortos y sin pelear dentro de su R.', '157:895': 'De tus peores cruces: su W esquiva tus golpes y de cerca gana ella. Con la W puesta, aléjate; pelea cuando la haya gastado.', '157:429': 'Salta tanto que cuesta darle el tornado. Tu muro para sus golpes, pero la E la arranca igual: no te vayas con lanzas puestas.', '157:119': 'Tu muro le para las hachas y la R. Al 1 y al 2 ni te acerques; desde el 3, muro y encima de él.', '157:202': 'Guarda el muro para la cuarta bala o la R. Mientras recarga, E entre minions y a por él.',
+  '157:498': 'Tu muro para las plumas cuando vuelven. Espera a que gaste la R: mientras dura no se la puede tocar.', '157:145': 'Tu muro le para la Q y la W. De cerca pega mucho: entra solo con el tornado.', '157:81': 'Le paras casi todo con el muro. Haz que gaste la E y entra con el tornado.', '157:360': 'Los dos paráis proyectiles, pero tu Q normal no lo es: cuando gire la W, pégale de cerca. Guarda el tornado.', '157:21': 'Tu muro para la R: se la corta entera hacia ese lado.', '157:901': 'Al principio no hace nada: ve a por él desde el 3. Más tarde te supera.', '157:267': 'Muévete siempre para que falle la burbuja. Cuando la falle, entra.',
   '157:412': 'Tu muro para el gancho.', '157:53': 'Tu muro para el gancho.', '157:111': 'Tu muro para el ancla.', '157:89': 'Tu muro para su espada.', '157:99': 'Tu muro para casi todo lo suyo, también la Q.', '157:25': 'Tu muro para su Q.', '157:51': 'Tu muro para su R y sus golpes.', '157:22': 'Tu muro para su flecha.', '157:161': 'Es de tus peores líneas. Hasta el 6 no fuerces nada.', '157:201': 'Te aturde en cuanto entras a pegar. Espera a que falle la Q.',
   '67:51': 'Te saca mucho alcance. No le discutas los dos primeros niveles.', '67:412': 'Tu E le corta la entrada, y también si viene por la linterna.', '67:89': 'Empújala en cuanto llegue: si gastas la E antes, te mata.', '67:555': 'No escondas la vida baja: tu E no llega si ya te ha sujetado.', '67:235': 'Tu Q esquiva bien su W. Entra justo después.',
   '145:222': 'De cerca le ganas. Haz que gaste la E y entra.', '145:51': 'Te saca alcance: cógele los minions con la Q y espera al 6.', '145:117': 'No tires la R hasta que haya usado su W: te convierte al llegar.', '145:25': 'Su escudo negro impide que los tuyos pongan cargas con el control.',
@@ -146,7 +150,10 @@ const CRUCES: Record<string, string> = {
 };
 
 /** % de victorias en los cruces más claros, Emerald+ del parche 16.24 (OP.GG, diciembre de 2026). Solo los que publican */
-export const DUELOS_BOT: Record<number, Record<number, number>> = { 67: { 136: 44 }, 145: { 96: 43.5 }, 222: { 163: 41, 85: 55 }, 81: { 157: 41.5 }, 804: { 161: 42, 145: 53.5 }, 157: { 161: 41.5, 110: 58.5 }, 42: { 30: 35.5, 85: 58.5 } };
+export const DUELOS_BOT: Record<number, Record<number, number>> = { 67: { 136: 44 }, 145: { 96: 43.5 }, 222: { 163: 41, 85: 55 }, 81: { 157: 41.5 }, 804: { 161: 42, 145: 53.5 }, 157: { 161: 41.5, 110: 58.5, 50: 43, 895: 43.5, 429: 47.5, 202: 53, 22: 53, 119: 56 }, 42: { 30: 35.5, 85: 58.5 } };
+
+/** Lo que ese support suma de más sobre los de su tipo, porque gana más de lo que tocaría */
+const MEJOR: Record<string, number> = { '157+267': 2, '157+40': 1.5 };
 
 export const estiloDe = (c: number, f?: Ficha): Estilo | null => SUPPORTS[c]?.[0] ?? (!c || !f ? null : f.roles.includes('tank') ? 'engancha' : f.roles[0] === 'support' ? 'protege' : f.roles[0] === 'assassin' || f.roles[0] === 'fighter' ? 'mata' : 'pega');
 export const RIVALES_BOT = Object.keys(TIRADORES).map(Number);
@@ -156,7 +163,7 @@ export const CON_PLAN_BOT = { mios: Object.keys(MIOS).map(Number), supports: Obj
 export function encaje(mio: number, socio: number, sop: number, F: Record<number, Ficha>, nombre: (c: number) => string) {
   const yo = MIOS[mio], a = estiloDe(socio, F[socio]), b = estiloDe(sop, F[sop]), r: { clave: 'equipo' | 'contra'; puntos: number; texto: string }[] = [];
   if (!yo) return r;
-  if (a) { const x = yo.bien[a] + (PAREJAS[`${mio}+${socio}`] ? 1.5 : 0); r.push({ clave: 'equipo', puntos: x, texto: `${x > 0 ? 'Encaja con' : 'No encaja con'} ${nombre(socio)} en línea` }); }
+  if (a) { const x = yo.bien[a] + (PAREJAS[`${mio}+${socio}`] ? 1.5 : 0) + (MEJOR[`${mio}+${socio}`] ?? 0); r.push({ clave: 'equipo', puntos: x, texto: `${x > 0 ? 'Encaja con' : 'No encaja con'} ${nombre(socio)} en línea` }); }
   if (b) r.push({ clave: 'contra', puntos: yo.mal[b], texto: `${yo.mal[b] > 0 ? 'Lleva bien la línea' : 'Sufre en línea'} contra ${nombre(sop)}` });
   return r;
 }

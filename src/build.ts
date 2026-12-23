@@ -64,6 +64,8 @@ export const BASES: Record<number, [Clase, number[], number?, [number, number][]
 };
 /** Abajo se los hacen de otra manera */
 const BASES_BOT: Record<number, number[]> = { 157: [6673, 3031, 6333] };
+/** Abajo, el que empieza con otra cosa: a Yasuo la velocidad de ataque le acorta la Q, por eso Arco de Doran y Grebas lo primero */
+const SALIDA_BOT: Record<number, [id: number, motivo: string]> = { 157: [1086, 'La velocidad de ataque te acorta la Q'] }, BOTAS_BOT: Record<number, number> = { 157: 0 };
 // lo que la ficha del cliente no dice. 2 es mucho, 1 es algo
 const CURAN: Record<number, number> = { 266: 2, 16: 2, 8: 2, 517: 2, 50: 2, 36: 2, 350: 2, 37: 1, 267: 1, 19: 2, 233: 2, 9: 1, 420: 1, 114: 1, 2: 1, 360: 1, 106: 1, 154: 1, 122: 1, 141: 1, 200: 1, 234: 1, 39: 1, 887: 1, 235: 1, 895: 1, 23: 1, 77: 1, 11: 1, 58: 1, 44: 1, 147: 1, 902: 1, 75: 1 };
 const ESCUDAN: Record<number, number> = { 117: 2, 40: 2, 43: 2, 147: 2, 875: 2, 98: 1, 427: 2, 61: 1, 157: 1, 92: 1, 223: 2, 72: 1, 14: 2, 82: 2, 99: 1, 350: 1, 497: 1, 888: 1, 164: 1 };
@@ -184,12 +186,13 @@ export function armar(x: Entrada): Build | null {
 
   // cuándo: cada campeón tiene su momento, pero si su equipo no aprieta para tenerlas pueden esperar al tercer objeto, y si aprieta mucho se adelantan
   const conocidos5 = x.rivales.length >= 4, defiende3 = bota === defensivas && (bota === 3047 || bota === 3111), aprieta = Math.max(acero, mercurio);
-  const suyo = BOTAS_EN[mio] ?? 1, botasEn = !conocidos5 || !defiende3 ? suyo : aprieta < 1 ? Math.max(2, suyo) : aprieta > 1.4 ? Math.min(1, suyo) : suyo;
+  const suyo = (rol === 'BOTTOM' ? BOTAS_BOT[mio] : undefined) ?? BOTAS_EN[mio] ?? 1, botasEn = !conocidos5 || !defiende3 ? suyo : aprieta < 1 ? Math.max(2, suyo) : aprieta > 1.4 ? Math.min(1, suyo) : suyo;
   const cuando = ['Lo primero que se hace', '', 'Pueden esperar al tercer objeto'][botasEn];
 
   // salida: con daño mágico anillo; en top contra uno a distancia, escudo
   const magico = clase === 'mago' || clase === 'magoLuchador', lejos = rol === 'TOP' && (A_DISTANCIA.has(x.rival) || x.fichas[x.rival]?.roles[0] === 'marksman');
-  const salida = rol === 'JUNGLE' ? [] : [lejos ? pieza2(SALIDA.escudo, `${x.nombre(x.rival)} te pega de lejos`) : clase === 'tanque' ? pieza2(SALIDA.escudo, 'La normal de los tanques') : pieza2(magico ? SALIDA.anillo : SALIDA.espada, 'La normal de línea'), pieza2(SALIDA.pocion, '')];
+  const otra = rol === 'BOTTOM' ? SALIDA_BOT[mio] : undefined;
+  const salida = rol === 'JUNGLE' ? [] : [otra && O[otra[0]]?.tienda ? pieza(...otra) : lejos ? pieza2(SALIDA.escudo, `${x.nombre(x.rival)} te pega de lejos`) : clase === 'tanque' ? pieza2(SALIDA.escudo, 'La normal de los tanques') : pieza2(magico ? SALIDA.anillo : SALIDA.espada, 'La normal de línea'), pieza2(SALIDA.pocion, '')];
   function pieza2(id: number, m: string) { return O[id] ? pieza(id, m) : null; }
 
   // core: su base y lo que casi siempre lleva la gente en tus partidas. Mínimo dos objetos y máximo tres
