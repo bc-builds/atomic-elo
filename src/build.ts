@@ -34,7 +34,7 @@ const FONDO: Record<Clase, [number, number][]> = {
   letal: [[6694, 4], [3142, 3.5], [6697, 3.5], [6699, 3], [6696, 2.5], [3814, 2.5], [3026, 1.5], [3156, 1.5], [6609, 1], [6695, .5]],
   luchador: [[3053, 4], [6610, 3], [3071, 3], [3161, 3], [6333, 2.5], [6665, 2], [3156, 2], [3748, 2], [3026, 1.5], [6609, 1.5], [3742, 1.5], [3065, 1], [4401, 1], [3143, 1], [3075, .5], [3153, .5]],
   tanque: [[6665, 4.5], [3068, 3], [2502, 2.5], [3742, 2], [3084, 2], [3065, 2], [4401, 2], [2504, 2], [3143, 2], [3110, 2], [3075, 1.5], [6664, 1.5], [8020, 1.5]],
-  mago: [[3089, 5], [4645, 4], [3157, 3], [3135, 3], [6653, 2.5], [3137, 2], [3102, 2], [4629, 2], [3165, .5]],
+  mago: [[3089, 5], [4645, 4], [3157, 3], [3135, 3], [6653, 2.5], [3137, 2], [3102, 2], [4629, 2], [3116, 1.5], [4633, 1.5], [3165, .5]],
   magoLuchador: [[4633, 4], [3157, 3], [3116, 3], [6653, 3], [3089, 3], [4629, 2.5], [3135, 2], [3102, 1.5], [3065, 1], [3165, .5]],
 };
 const BOTAS: Record<Clase, number> = { critico: 3006, impacto: 3006, letal: 3158, luchador: 0, tanque: 0, mago: 3020, magoLuchador: 3020 }; // 0: según el rival
@@ -121,7 +121,8 @@ const MOTIVO: Record<Necesidad, (q: string) => string> = {
   escudos: q => `Llevan escudos: ${q}`, tanques: q => q ? `Aguantan mucho: ${q}` : 'Tu equipo pega todo de lo mismo', explosion: q => `Te pueden reventar: ${q}`,
   cc: q => `Mucho control: ${q}`, aguantar: () => 'A tu equipo le falta alguien que aguante',
 };
-const CAMBIO: [Necesidad, string][] = [['magico', 'Si te revienta el daño mágico'], ['fisico', 'Si te revienta el daño físico'], ['curas', 'Si se curan demasiado'], ['tanques', 'Si no bajas a los tanques']];
+const CAMBIO: [Necesidad, string][] = [['magico', 'Si te revienta el daño mágico'], ['fisico', 'Si te revienta el daño físico'], ['curas', 'Si se curan demasiado'], ['tanques', 'Si no bajas a los tanques'],
+  ['explosion', 'Si te matan de golpe'], ['cc', 'Si no te dejan moverte'], ['escudos', 'Si sus escudos lo paran todo']];
 
 export function armar(x: Entrada): Build | null {
   const { objetos: O, mio, rol } = x, ficha = x.fichas[mio];
@@ -141,7 +142,7 @@ export function armar(x: Entrada): Build | null {
     const s = EFECTOS[id]?.sirve;
     if (s?.fisico && !s.magico && nec.fisico.cuanto < .2 || s?.magico && !s.fisico && nec.magico.cuanto < .2) puntos -= 8;
     const motivo = a[0]?.v >= 1 ? MOTIVO[a[0].n](quien(a[0].n)) : f >= .4 && v.n >= 4 ? `Lo llevan ${Math.round(f * 100)} de cada 100 ${x.nombre(mio)} en tus partidas` : i >= 0 ? `Base de ${x.nombre(mio)}` : 'Encaja con tu campeón';
-    return { id, puntos, motivo };
+    return { id, puntos, motivo, f };
   }).sort((a, b) => b.puntos - a.puntos);
 
   // los que hacen daño no se llenan de defensa: con un objeto basta, o dos si aprieta mucho
@@ -175,18 +176,40 @@ export function armar(x: Entrada): Build | null {
   const salida = rol === 'JUNGLE' ? [] : [lejos ? pieza2(SALIDA.escudo, `${x.nombre(x.rival)} te pega de lejos`) : pieza2(magico ? SALIDA.anillo : SALIDA.espada, 'La normal de línea'), pieza2(SALIDA.pocion, '')];
   function pieza2(id: number, m: string) { return O[id] ? pieza(id, m) : null; }
 
-  const llevo = new Set(elegidos.map(c => c.id)), cortan = [3033, 6609, 3075, 3165];
+  // core: su base y lo que casi siempre lleva la gente en tus partidas. Mínimo dos objetos y máximo tres
+  const esCore = elegidos.filter(c => base.includes(c.id) || c.f * fe >= .5).slice(0, 3);
+  for (const c of elegidos) if (esCore.length < 2 && !esCore.includes(c)) esCore.push(c);
+  const huecosVar = elegidos.filter(c => !esCore.includes(c)).map(c => ({ ...c, otras: [] as PiezaBuild[] }));
+
+  const cortan = [3033, 6609, 3075, 3165];
+  // cada alternativa ocupa el hueco del que es incompatible con ella o, si no choca con nada, el que menos alternativas tenga
+  const usados = new Set(elegidos.map(c => c.id)), gruposCore = new Set(esCore.map(c => EFECTOS[c.id]?.grupo).filter(Boolean));
+  const cabe = (id: number) => !usados.has(id) && !gruposCore.has(EFECTOS[id]?.grupo);
+  const poner = (id: number, motivo: string) => {
+    const g = EFECTOS[id]?.grupo, choca = huecosVar.find(h => g && EFECTOS[h.id]?.grupo === g);
+    const vital = (h: { id: number }) => Number(nec.curas.cuanto >= .5 && cortan.includes(h.id)); // si se curan mucho, eso no se quita
+    const h = choca ?? [...huecosVar].sort((a, b) => vital(a) - vital(b) || a.otras.length - b.otras.length || a.puntos - b.puntos)[0];
+    if (h) { h.otras.push(pieza(id, motivo)); usados.add(id); }
+  };
   const componente = COMPONENTES[clase === 'tanque' ? 'tanque' : magico ? 'magico' : 'fisico'];
   const pronto = nec.curas.cuanto >= .5 && O[componente]?.tienda ? pieza(componente, `Pronto, y lo mejoras luego. ${MOTIVO.curas(quien('curas'))}`) : null;
-  const cambios = CAMBIO.flatMap(([n, cuando]) => {
-    if (n === 'curas' && cortan.some(c => llevo.has(c))) return [];
-    const c = candidatos.filter(y => !llevo.has(y.id) && y.id !== 3153 && (EFECTOS[y.id]?.sirve[n] ?? 0) >= 1.5).sort((a, b) => EFECTOS[b.id].sirve[n]! - EFECTOS[a.id].sirve[n]! || b.puntos - a.puntos)[0];
-    return c ? [pieza(c.id, cuando)] : [];
-  }).filter((c, i, l) => l.findIndex(y => y.id === c.id) === i);
+  for (const [n, cuando] of CAMBIO) {
+    if (n === 'curas' && elegidos.some(c => cortan.includes(c.id))) continue;
+    const c = candidatos.filter(y => cabe(y.id) && y.id !== 3153 && (EFECTOS[y.id]?.sirve[n] ?? 0) >= 1.5).sort((a, b) => EFECTOS[b.id].sirve[n]! - EFECTOS[a.id].sirve[n]! || b.puntos - a.puntos)[0];
+    if (c) poner(c.id, cuando);
+  }
+  // que ningún hueco se quede sin alternativa
+  for (let k = huecosVar.filter(h => !h.otras.length).length; k > 0; k--) {
+    const c = candidatos.find(y => cabe(y.id) && y.puntos >= 1 && !huecosVar.some(h => EFECTOS[y.id]?.grupo && EFECTOS[h.id]?.grupo === EFECTOS[y.id].grupo));
+    if (c) poner(c.id, 'También vale');
+  }
   const pide = (Object.keys(MOTIVO) as Necesidad[]).filter(n => nec[n].cuanto >= .45).sort((a, b) => nec[b].cuanto - nec[a].cuanto).map(n => MOTIVO[n](quien(n)));
   return { mio, rival: x.rival, rol, salida: salida.filter((p): p is PiezaBuild => !!p), botas: O[bota]?.tienda ? pieza(bota, porque) : null, pronto,
-    objetos: elegidos.map(c => pieza(c.id, c.motivo)), cambios, pide: pide.slice(0, 5), vistas: v.n, conocidos: x.rivales.length };
+    core: esCore.map(c => pieza(c.id, c.motivo)), variables: huecosVar.map(h => ({ ...pieza(h.id, h.motivo), otras: h.otras })), pide: pide.slice(0, 5), vistas: v.n, conocidos: x.rivales.length };
 }
+
+/** Todo lo que se compra, en orden: las botas y el corte de curas van tras el primer objeto */
+export const ordenDe = (b: Build): PiezaBuild[] => [...b.salida, ...b.core.slice(0, 1), ...(b.botas ? [b.botas] : []), ...(b.pronto ? [b.pronto] : []), ...b.core.slice(1), ...b.variables];
 
 /** items.json del cliente. «final» es que ya no se mejora: sirve para reconocer objetos nuevos en tus partidas */
 export function leerObjetos(lista: any[]): Record<number, Objeto> {
@@ -208,8 +231,8 @@ const UID = 'a70e1c00-e10a-4b1d-9a11-a70e1c0be100';
 export function conjuntos(actual: any, b: Build, titulo: string) {
   if (!Array.isArray(actual?.itemSets)) throw Error('El cliente no ha dado tus conjuntos de objetos.');
   const bloque = (type: string, l: PiezaBuild[]) => ({ type, hideIfSummonerSpell: '', showIfSummonerSpell: '', items: l.map(p => ({ id: String(p.id), count: 1 })) });
-  const blocks = [bloque('Salida', b.salida), bloque('Pronto, contra curas', b.pronto ? [b.pronto] : []), bloque('Botas', b.botas ? [b.botas] : []), bloque('Tu build, en orden', b.objetos),
-    ...b.cambios.map(c => bloque(c.motivo, [c]))].filter(x => x.items.length);
+  const blocks = [bloque('Salida', b.salida), bloque('Core, en orden', ordenDe({ ...b, salida: [], variables: [] })), bloque('Pueden variar, en orden', b.variables),
+    ...b.variables.flatMap(v => v.otras.map(o => bloque(`${o.motivo}, en vez de ${v.nombre}`, [o])))].filter(x => x.items.length);
   return { ...actual, itemSets: [{ uid: UID, title: titulo.slice(0, 75), mode: 'any', map: 'any', type: 'custom', sortrank: 0, startedFrom: 'blank',
     associatedChampions: [b.mio], associatedMaps: [11], blocks, preferredItemSlots: [] }, ...actual.itemSets.filter((s: any) => s.uid !== UID)] };
 }

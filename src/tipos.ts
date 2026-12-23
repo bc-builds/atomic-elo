@@ -55,7 +55,9 @@ export interface Objeto { nombre: string; precio: number; tienda: boolean; final
 export interface PiezaBuild { id: number; nombre: string; precio: number; motivo: string }
 export interface Build {
   mio: number; rival: number; rol: Rol;
-  salida: PiezaBuild[]; botas: PiezaBuild | null; pronto: PiezaBuild | null; objetos: PiezaBuild[]; cambios: PiezaBuild[];
+  salida: PiezaBuild[]; botas: PiezaBuild | null; pronto: PiezaBuild | null; 
+  /** los que no se tocan, en orden, y después los que dependen de la partida, con por qué cambiarlos */
+  core: PiezaBuild[]; variables: (PiezaBuild & { otras: PiezaBuild[] })[];
   pide: string[]; vistas: number; conocidos: number;
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {

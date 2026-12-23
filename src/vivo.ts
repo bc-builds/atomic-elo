@@ -1,4 +1,5 @@
-import type { Ajustes, MiRol, Pista, Rol, Vivo } from './tipos';
+import { aRol, repartir } from './roles';
+import type { Ajustes, Draft, MiRol, Pista, Rol, Vivo } from './tipos';
 
 // Tiempos de la temporada 2026, en segundos. Si Riot los cambia, se tocan solo aquí
 const T = { dragon: 300, dragonVuelve: 300, ancestral: 360, larvas: 480, heraldo: 900, baron: 1200, baronVuelve: 360 };
@@ -54,12 +55,23 @@ export class Seguidor {
   }
 }
 
+const idDe = (p: any, campeones: Record<string, { alias: string }>) => {
+  const alias = p?.rawChampionName?.split('_').at(-1)?.toLowerCase();
+  return Number(alias && Object.keys(campeones).find(k => campeones[k].alias.toLowerCase() === alias)) || 0;
+};
+/** Los diez que han entrado de verdad, por si hubo cambios de última hora, no hubo draft o la app se abrió tarde */
+export function draftDe(j: any, campeones: Record<string, { alias: string }>, ...roles: [Parameters<typeof repartir>[1], Parameters<typeof repartir>[2]]): Draft | null {
+  const yo = yoEnVivo(j), mio = idDe(yo, campeones);
+  if (!mio || !enGrieta(j.gameData)) return null;
+  const de = (suyos: boolean) => j.allPlayers.filter((p: any) => p !== yo && (p.team === yo.team) === suyos).map((p: any) => ({ campeon: idDe(p, campeones), real: aRol(p.position) })).filter((p: any) => p.campeon);
+  return { rol: aRol(yo.position), mio, rivales: repartir(de(false), ...roles), aliados: de(true).map((p: any) => p.campeon), fuera: [] };
+}
+
 /** En partida sí se sabe la posición de verdad: se guarda para no tener que adivinarla luego */
 export function pistaDe(j: any, campeones: Record<string, { alias: string }>): Pista | null {
   const yo = yoEnVivo(j);
   if (!yo || !esRol(yo.position)) return null;
   const rival = j.allPlayers.find((p: any) => p.team !== yo.team && p.position === yo.position);
-  const alias = rival?.rawChampionName?.split('_').at(-1)?.toLowerCase();
-  const id = alias && Object.keys(campeones).find(k => campeones[k].alias.toLowerCase() === alias);
-  return { rol: yo.position, ...(id ? { rival: Number(id) } : {}) };
+  const id = idDe(rival, campeones);
+  return { rol: yo.position, ...(id ? { rival: id } : {}) };
 }

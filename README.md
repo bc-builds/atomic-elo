@@ -9,7 +9,7 @@ cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar tus datos fuera (s
 - **Partidas:** qué mejorar en cada una, oro contra tu rival minuto a minuto, tus muertes y un diario.
 - **Draft:** se abre sola en selección. Deduce el rol de cada rival (por lo que se juega en tus partidas y lo que recomienda
   Riot) y te saca tu matchup; cuando el cliente enseña los roles de verdad, usa esos.
-  También genera la build según tu campeón (aunque solo lo tengas marcado), los rivales y tu equipo, y la mete en la tienda si quieres. Tus campeones por winrate propio y tus notas de cada matchup.
+  También genera la build (orden de compra, core y objetos que pueden variar) según tu campeón (aunque solo lo tengas marcado), los rivales y tu equipo, y la mete en la tienda si quieres. Tus campeones por winrate propio y tus notas de cada matchup.
 - **Semana:** metas semanales y los errores que más repites. Avisa de parar si encadenas derrotas.
 - **Overlay:** CS/min contra tu meta, oro sin gastar, visión y tiempos de dragón, larvas, heraldo y barón.
 

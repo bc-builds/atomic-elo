@@ -1,6 +1,7 @@
 import { errores, evaluar, ganarPerder, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, rachaMala, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
 import { CLAVES, CONSEJOS, distancia, formato, METRICAS } from '../src/metricas';
 import { COLAS } from '../src/partida';
+import { ordenDe } from '../src/build';
 import { rivalDe } from '../src/roles';
 import type { Build, Estado, Metrica, MiRol, Partida, PiezaBuild, Rol } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
@@ -125,15 +126,16 @@ function detalle(p: Partida) {
 
 const notaMatchup = (mio: number, rival: number) => `<form data-auto="nota" data-mio="${mio}" data-rival="${rival}"><label>Se guardan solas y te salen en el draft<textarea name="texto" rows="3" placeholder="Niveles peligrosos, objetos, cómo llevar la oleada…">${esc(e.notas[`${mio}:${rival}`])}</textarea></label></form>`;
 
-const objeto = (p: PiezaBuild, n = '') => `<li><span class="cara" aria-hidden="true">${esc(p.nombre.slice(0, 2))}${e.demo ? '' : `<span class="trama"><img src="champ://o${p.id}/" alt=""></span>`}</span><div><b>${n}${esc(p.nombre)}</b>${p.motivo ? `<span>${esc(p.motivo)}</span>` : ''}</div><i>${p.precio}</i></li>`;
+const iconoDe = (p: PiezaBuild) => `<span class="cara" aria-hidden="true">${esc(p.nombre.slice(0, 2))}${e.demo ? '' : `<span class="trama"><img src="champ://o${p.id}/" alt=""></span>`}</span>`;
+const objeto = (p: PiezaBuild) => `<li>${iconoDe(p)}<div><b>${esc(p.nombre)}</b>${p.motivo ? `<span>${esc(p.motivo)}</span>` : ''}</div><i>${p.precio}</i></li>`;
 function panelBuild(b: Build | null, mio: number, support: boolean) {
   if (!mio) return '';
   if (!b) return `<section class="panel"><h2>Build</h2>${vacio(support ? 'De support no hago builds, solo del resto de roles.' : 'Abre el cliente del LoL para sacarla: los objetos y sus precios vienen de ahí.')}</section>`;
   return `<section class="panel build"><div class="cab"><h2>Build de ${esc(campeon(b.mio))}${b.rival ? ` contra ${esc(campeon(b.rival))}` : ''}</h2>${boton('tienda', '', e.ajustes.tienda ? 'En la tienda: sí' : 'Meter en la tienda', 'accion', `aria-pressed="${e.ajustes.tienda}"`)}</div>
   <p>${b.conocidos < 5 ? `Con ${b.conocidos} de 5 rivales. Se afina según eligen.` : 'Con los 5 rivales.'}${e.enTienda ? ' ' + esc(e.enTienda) : ''}</p>
-  <div class="columnas"><div><h3>En orden</h3><ol class="objetos">${b.objetos.map((p, i) => objeto(p, `${i + 1}. `)).join('')}</ol></div>
-  <div><h3>Salida y botas</h3><ul class="objetos">${[...b.salida, ...(b.pronto ? [b.pronto] : []), ...(b.botas ? [b.botas] : [])].map(p => objeto(p)).join('')}</ul>
-  ${b.cambios.length ? `<h3>Cambios según vaya</h3><ul class="objetos">${b.cambios.map(p => objeto(p)).join('')}</ul>` : ''}</div>
+  <h3>Orden de compra</h3><ol class="orden">${ordenDe(b).map((p, i) => `<li>${iconoDe(p)}<span>${i + 1}. ${esc(p.nombre)}</span></li>`).join('')}</ol>
+  <div class="columnas"><div><h3>Core de esta partida</h3><ul class="objetos">${b.core.map(objeto).join('')}</ul>${b.botas || b.pronto ? `<h3>Botas y componentes</h3><ul class="objetos">${[b.botas, b.pronto].filter(x => !!x).map(objeto).join('')}</ul>` : ''}</div>
+  <div><h3>Pueden variar</h3><ul class="objetos">${b.variables.map(v => objeto(v.otras.length ? v : { ...v, motivo: `${v.motivo}. Mejor no lo cambies` }) + v.otras.map(o => objeto(o).replace('<li>', '<li class="otra">')).join('')).join('')}</ul></div>
   <div><h3>Lo que pide la partida</h3>${b.pide.length ? `<ul class="pide">${b.pide.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p>Aún nada claro.</p>'}
   <p class="pie">${b.vistas ? `También mira ${plural(b.vistas, 'build', 'builds')} de ${esc(campeon(b.mio))} en tus partidas guardadas.` : `No hay partidas guardadas con ${esc(campeon(b.mio))}: va con su base de siempre.`}</p></div></div></section>`;
 }

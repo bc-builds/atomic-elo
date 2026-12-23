@@ -5,7 +5,7 @@ import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
 import { aRol, contar, repartir, rivalDe } from './roles';
 import type { Build, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Rol, Vivo } from './tipos';
-import { pistaDe, Seguidor } from './vivo';
+import { draftDe, pistaDe, Seguidor } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
 const HISTORIAL = 60, PAGINA = 20;
@@ -52,6 +52,7 @@ export class Entrenador {
   private elegido: { mio: number; rival: number; rol: Rol | null } = { mio: 0, rival: 0, rol: null };
   private invocador = 0;
   private enTienda = '';      // lo que se le dice al usuario
+  private enEsta = false;     // la build de esta partida ya está hecha
   private metida = '';        // la última build metida, para no repetirla
   constructor(private o: Opciones) {}
   private get d() { return this.o.almacen.datos; }
@@ -71,6 +72,7 @@ export class Entrenador {
       const antes = this.fase;
       this.fase = fase;
       const draft = fase === 'ChampSelect' ? leerDraft(await this.fuente.get('/lol-champ-select/v1/session').catch(() => ({})), contar(this.d.partidas), this.d.rolesRiot) : null;
+      if (!EN_JUEGO.includes(fase)) this.enEsta = false;
       if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null }; this.metida = this.enTienda = ''; }
       // durante la partida se queda lo último del draft, para poder mirar la build
       if (!EN_JUEGO.includes(fase) && (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft))) {
@@ -104,6 +106,18 @@ export class Entrenador {
     }
     this.enVivo = true; this.fallosVivo = 0;
     this.o.overlay(this.d.ajustes.overlay ? this.seguidor.leer(j, this.d.ajustes, this.habitual() as MiRol) : null);
+    // una sola vez, al empezar: en partida no se va cambiando sola
+    if (this.fuente && EN_JUEGO.includes(this.fase) && !this.enEsta) {
+      const x = draftDe(j, this.d.campeones, contar(this.d.partidas), this.d.rolesRiot);
+      if (x) {
+        this.enEsta = true;
+        x.rol ??= this.draft?.rol ?? null;
+        this.elegido.mio = 0;
+        this.draft = x;
+        await this.calcular();
+        this.o.cambia();
+      }
+    }
     if (this.partidaActual && !this.d.pistas[this.partidaActual]) {
       const p = pistaDe(j, this.d.campeones);
       if (p) { this.d.pistas[this.partidaActual] = p; this.o.almacen.guardar(); }

@@ -52,6 +52,11 @@ section, .dos { margin: 0 0 28px; }
 .objetos li { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--b); margin-bottom: -1px; font-size: 13px; }
 .objetos b, .objetos div > span { display: block; }
 .objetos i { font-style: normal; }
+.objetos .otra { margin-left: 28px; border-style: dashed; }
+.objetos .otra:has(+ :not(.otra)) { margin-bottom: 12px; }
+.orden { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); margin: 8px 0 22px; padding: 0 1px 1px 0; }
+.orden li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--b); margin: 0 -1px -1px 0; padding: 9px 10px; font-size: 13px; }
+.orden .cara { flex: none; }
 .pide li { padding: 9px 0; border-bottom: 1px solid var(--b); font-size: 13px; }
 .pool .fuera .enlace > span:last-child { text-decoration: line-through; }
 
