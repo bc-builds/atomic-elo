@@ -9,7 +9,7 @@ import { csEsperados } from '../src/vivo';
 import { socioDe, sopDe } from '../src/bot';
 import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
-import type { Baneo, Build, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
+import type { Baneo, Build, Despues, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 import { peores, Visor, type Momento } from './visor';
 
@@ -250,6 +250,17 @@ function panelPlan(p: Plan | null) {
   <div>${punto('La oleada', p.ola)}${punto('Tu momento', p.momento)}</div></div>`}
   <p class="pie">${!p.conocido ? `No tengo plan propio contra ${esc(campeon(p.rival))}, así que va por su tipo de campeón. ` : !p.propio ? `De ${esc(campeon(p.mio))} no tengo plan: esto es solo lo que hace tu rival. ` : ''}Son consejos, no estadística${p.tramos.some(t => t.tuyo) ? '; lo que pone «Tú» sí sale de tus partidas' : ''}. Si algo no te cuadra, apúntalo en las notas del matchup.</p></section>`;
 }
+const RELOJ = { vuestro: 'El tiempo juega con vosotros', suyo: 'El tiempo juega con ellos', igual: 'El tiempo no decide' };
+function panelDespues(p: Despues | null) {
+  if (!p) return '';
+  const punto = (t: string, x: string) => x ? `<h3>${t}</h3><p>${esc(x)}</p>` : '';
+  return `<section class="panel build plan"><h2>Después de la línea: ${esc(campeon(p.mio))}</h2>
+  <ul class="tramos">${p.tramos.map(t => `<li class="${t.fuerte ? 'pelea' : 'igual'}"><span>${t.cuando}${t.fuerte ? ', tu mejor momento' : ''}</span><b>${esc(t.sitio)}</b><span class="tuyo">${esc(t.texto)}</span>${t.tuyo ? `<span class="tuyo">Tú: ${esc(t.tuyo)}.</span>` : ''}</li>`).join('')}</ul>
+  <div class="columnas"><div>${p.reloj ? punto(RELOJ[p.reloj.que], p.reloj.texto) : '<h3>El tiempo</h3><p>Cuando se vean más campeones te digo a quién le conviene que dure.</p>'}${punto('Cuándo eres fuerte', p.pico)}${punto(p.solo ? 'Por qué solo' : 'Por qué con tu equipo', p.porque)}</div>
+  <div>${punto('En pelea', p.pelea)}${punto('Cuidado', p.ojo)}${punto(p.solo ? 'Cuando estés solo' : 'Al coger la lateral', p.como)}${punto('Su lateral', p.suLateral)}</div>
+  <div>${punto('Si vais por delante', p.delante)}${punto('Si vais por detrás', p.detras)}${p.tuyo.length ? `<h3>Lo que dicen tus partidas</h3>${p.tuyo.map(t => `<p>${esc(t)}</p>`).join('')}` : ''}</div></div>
+  <p class="pie">${p.propio ? '' : `De ${esc(campeon(p.mio))} no tengo plan propio: va por su tipo de campeón. `}Son consejos, no estadística; lo tuyo sí sale de tus partidas. En el minuto 14 el overlay te lo recuerda en una línea.</p></section>`;
+}
 function panelRunas(r: Runas | null, mio: number) {
   if (!mio) return '';
   if (!r) return e.build ? `<section class="panel"><h2>Runas</h2>${vacio('El cliente no ha dado las runas de este campeón.')}</section>` : '';
@@ -310,7 +321,7 @@ function draft() {
   const nombres = listaCampeones(e.campeones).map(([k, n]) => [String(k), n] as [string, string]);
   const mio = dMio || d?.mio || 0, rival = rivalDe(d, d?.rol ?? r, dRival);
   const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
-  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${!d?.rol || d.rol === r ? panelObjetivo(r, true) : ''}${!d || d.banea ? panelBaneos(e.baneos, mio, !!d) : ''}${panelPicks(mio, d?.rol ?? r)}${panelLecciones(e.lecciones, mio, rival)}${panelPlan(e.plan)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
+  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${!d?.rol || d.rol === r ? panelObjetivo(r, true) : ''}${!d || d.banea ? panelBaneos(e.baneos, mio, !!d) : ''}${panelPicks(mio, d?.rol ?? r)}${panelLecciones(e.lecciones, mio, rival)}${panelPlan(e.plan)}${panelDespues(e.despues)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
   <div class="dos"><section class="panel"><h2>Tus campeones de ${ROLES[r]}</h2>${pool.length ? `<table class="pool"><thead><tr><th>Campeón</th><th>Ganadas</th><th>Partidas</th><th>${rival ? 'Contra ' + esc(campeon(rival)) : ''}</th></tr></thead><tbody>${pool.map(c => {
     const x = contra.filter(p => p.campeon === c.campeon), no = d?.fuera.includes(c.campeon);
     return `<tr class="${no ? 'fuera' : ''}"><td>${boton('mio', c.campeon, `${cara(c.campeon)}<span>${esc(campeon(c.campeon))}</span>`, 'enlace', `aria-pressed="${mio === c.campeon}"`)}${no ? ' <span>fuera</span>' : ''}</td><td>${pct(c.wr)}</td><td>${c.n}</td><td>${rival ? x.length ? `${x.filter(p => p.gana).length} de ${x.length}` : 'nunca' : ''}</td></tr>`;

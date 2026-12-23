@@ -11,10 +11,10 @@ type Tecla = 'P' | 'Q' | 'W' | 'E' | 'R';
 interface Mio { fuerza: Fuerza; combo: string; momento: string; con: Record<Estilo, string>; contra: Record<Estilo, string>; /** cuánto le viene bien cada tipo de support, de -4 a 4 */ bien: Record<Estilo, number>; mal: Record<Estilo, number> }
 
 const MIOS: Record<number, Mio> = {
-  67: { fuerza: [2, 3, 5], momento: 'La Espada del Rey Arruinado y el nivel 6. Hasta ahí, llegar vivo ya es ganar.',
+  67: { fuerza: [2, 3, 5], momento: 'La Hoja del rey arruinado y el nivel 6. Hasta ahí, llegar vivo ya es ganar.',
     combo: 'Golpe, Q y otros dos golpes seguidos al mismo: al tercero salta la W. La E, contra un muro o para quitarte a alguien de encima.',
     con: { engancha: 'Ve solo cuando él ya haya agarrado a alguien: Q hacia ellos, tres golpes y E si queda un muro detrás.', pega: 'Deja que desgaste él y farmea. Entra cuando el rival baje de media vida, no antes.', protege: 'Es tu mejor pareja: cambios de tres golpes en cuanto te ponga el escudo, y fuera.', mata: 'No le sigas en todas. Ve cuando puedas pegar tres veces seguidas al mismo.' },
-    contra: { engancha: 'Guarda la E para el que entre: lo empujas y se acabó la jugada. No uses la Q hacia delante si aún tiene su agarre.', pega: 'Es tu peor línea: te pegan de más lejos. Cede minions, quédate a rango de experiencia y espera a la Espada.', protege: 'No te van a matar, así que haz cambios cortos y crece. Tú escalas mejor.', mata: 'No gastes la E para hacer daño: es lo que te salva cuando salten.' },
+    contra: { engancha: 'Guarda la E para el que entre: lo empujas y se acabó la jugada. No uses la Q hacia delante si aún tiene su agarre.', pega: 'Es tu peor línea: te pegan de más lejos. Cede minions, quédate a rango de experiencia y espera a la Hoja.', protege: 'No te van a matar, así que haz cambios cortos y crece. Tú escalas mejor.', mata: 'No gastes la E para hacer daño: es lo que te salva cuando salten.' },
     bien: { engancha: 2, pega: -1, protege: 3, mata: 0 }, mal: { engancha: -1, pega: -3, protege: 1, mata: -1 } },
   145: { fuerza: [3, 4, 4], momento: 'Cuando evolucione la Q. Desde ahí, si uno se queda solo, lo matas.',
     combo: 'Golpes hasta llegar a la quinta carga y Q cuando no haya minions cerca, para que todos los misiles vayan a él. La W, para añadir cargas a quien ya no se mueve.',
@@ -100,7 +100,7 @@ const TIRADORES: Record<number, [Fuerza, Tecla, string]> = {
   15: [[3, 3, 4], 'E', 'Su escudo se come una habilidad. Gástaselo con algo flojo antes del control bueno.'],
   21: [[4, 4, 5], 'Q', 'Rebota: si mata un minion, te da el doble. No te pongas detrás de uno a punto de morir. Guarda un control para cortar su R.'],
   18: [[4, 5, 4], 'E', 'Si te pone la bomba, aléjate: cada golpe la hace más gorda. No pelees bajo de vida, que salta y se le recarga.'],
-  67: [[2, 3, 5], 'E', 'No te quedes con un muro detrás. Es floja al principio: castígala antes de la Espada.'],
+  67: [[2, 3, 5], 'E', 'No te quedes con un muro detrás. Es floja al principio: castígala antes de la Hoja.'],
   96: [[2, 3, 4], 'W', 'Mientras le dura, pega de muy lejos. Retrocede y vuelve cuando se le acabe. No tiene huida.'],
   29: [[2, 3, 4], 'Q', 'Si desaparece, juega atrás: vuelve pegando más rápido. Al principio es flojo.'],
   429: [[4, 5, 4], 'E', 'Cada golpe te clava una lanza y luego las arranca todas. Corta pronto y no te vayas con muchas puestas.'],
@@ -141,7 +141,7 @@ const CRUCES: Record<string, string> = {
   '145:222': 'De cerca le ganas. Haz que gaste la E y entra.', '145:51': 'Te saca alcance: cógele los minions con la Q y espera al 6.', '145:117': 'No tires la R hasta que haya usado su W: te convierte al llegar.', '145:25': 'Su escudo negro impide que los tuyos pongan cargas con el control.',
   '222:53': 'Sin huida, un gancho es la muerte. Siempre un minion en medio.', '222:89': 'Tus minions no paran su espada. Pon la E a tus pies en cuanto salga.', '222:157': 'Su muro para tus cohetes y tu R. Usa la minigun cuando ya no lo tenga.', '222:115': 'Os empuja y os quita torres. No dejes que le salga gratis: cohetes desde el borde.', '222:555': 'Por debajo de media vida, vuelve a base aunque pierdas una oleada.',
   '81:157': 'Tu peor cruce: su muro te para Q y W. Farmea de lado y no pelees hasta que lo ponga.', '81:25': 'Si te sujeta sin E, no sales. Quédate detrás de un minion.', '81:360': 'Su W borra tu Q y tu W. Espera a que la gire.', '81:145': 'Con la E la dejas siempre sin llegar. Q entre los minions y fuera.',
-  '804:51': 'No le discutas los primeros niveles. Espera al 6.', '804:145': 'Se te echa encima desde el 6: guarda la R para ese momento.', '804:161': 'Te toca siempre primero. Muévete de lado y no te quedes a pegar.', '804:67': 'Te gana desde la Espada: castígala antes.',
+  '804:51': 'No le discutas los primeros niveles. Espera al 6.', '804:145': 'Se te echa encima desde el 6: guarda la R para ese momento.', '804:161': 'Te toca siempre primero. Muévete de lado y no te quedes a pegar.', '804:67': 'Te gana desde la Hoja: castígala antes.',
   '42:30': 'Tu peor cruce: te gana de lejos y al morir sigue pegando. No te quedes a rematarlo.', '42:115': 'Te gana de lejos. Usa la W para cruzar solo si ya ha gastado la suya.', '42:85': 'Le ganas de lejos: no dejes que se acerque gratis.', '42:67': 'Castígala pronto con la Q: luego te supera.',
 };
 

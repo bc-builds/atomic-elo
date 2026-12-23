@@ -4,6 +4,8 @@ import { armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { botasGratis, calzadoMagico, comprar } from './compra';
 import { lecciones, malRato, mias, miDuelo } from './aprender';
 import { avisar } from './aviso';
+import { planDespues } from './despues';
+import { LINEA } from './fases';
 import { leccionesBot, RIVALES_BOT, socioDe, sopDe } from './bot';
 import { recomendarBaneos } from './baneos';
 import { planDeLinea, RIVALES_TOP, tipoRival } from './linea';
@@ -18,7 +20,7 @@ import { colocar, iguales, leerHechizos, ponerHechizos, puestos, type DatosHechi
 import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
 import { TEMAS } from './semana';
 import { aRol, contar, repartir, rivalDe } from './roles';
-import type { Aviso, Baneo, Build, Compra, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
+import type { Aviso, Baneo, Build, Compra, Despues, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
 import { draftDe, pistaDe, Seguidor, rivalEnVivo, yoEnVivo } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
@@ -98,6 +100,7 @@ export class Entrenador {
   private conHechizos: [number, number] | null = null; // los últimos puestos en este draft
   private hechizosAMano = false;
   private plan: Plan | null = null;
+  private despues: Despues | null = null;
   private lecciones: Leccion[] = [];
   private baneos: Baneo[] = [];
   private ojo = ''; // el rato en que sueles morir en este cruce
@@ -119,7 +122,7 @@ export class Entrenador {
     const { pistas, rolesRiot, ...d } = this.d;
     return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
       fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, picks: this.picks,
-      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, plan: this.plan, lecciones: this.lecciones, baneos: this.baneos, runas: this.runas, enRunas: this.enRunas, teclas: this.teclas(), repasada: this.repasada, viendo: this.viendo };
+      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, plan: this.plan, despues: this.despues, lecciones: this.lecciones, baneos: this.baneos, runas: this.runas, enRunas: this.enRunas, teclas: this.teclas(), repasada: this.repasada, viendo: this.viendo };
   }
 
   /** Un paso del bucle. No lanza nunca: sin cliente, simplemente se queda desconectado */
@@ -159,7 +162,7 @@ export class Entrenador {
       const estaba = this.fuente;
       if (estaba) apuntar(`se pierde el cliente: ${(e as Error).message}`);
       this.quitarTarjeta();
-      this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.runas = null; this.plan = null; this.picks = []; this.enEsta = false;
+      this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.runas = null; this.plan = null; this.despues = null; this.picks = []; this.enEsta = false;
       if (estaba) this.o.cambia();
     }
   }
@@ -192,7 +195,7 @@ export class Entrenador {
     const v = this.d.ajustes.overlay ? this.seguidor.leer(j, this.d.ajustes, this.habitual() as MiRol, this.d.ajustes.leerCs ? this.o.pantalla : undefined) : null;
     const meta = v && v.tiempo < 90 && this.d.objetivos[(aRol(yoEnVivo(j)?.position) ?? this.habitual()) as MiRol];
     // primero lo de este cruce y luego tu objetivo
-    const recuerda = v && v.tiempo < 45 && this.enEsta && this.ojo || meta && FALLOS[meta.clave as Fallo].nombre;
+    const recuerda = v && v.tiempo < 45 && this.enEsta && this.ojo || v && this.enEsta && v.objetivos.length && v.tiempo >= LINEA * 60 && v.tiempo < LINEA * 60 + 45 && this.despues?.recuerda || meta && FALLOS[meta.clave as Fallo].nombre;
     this.o.overlay(v && { ...v, rival: rivalEnVivo(j, this.d.campeones, this.objetos, this.enEsta ? this.build?.rival : 0), ...(recuerda ? { recuerda } : {}) });
     // una sola vez, al empezar: en partida no se va cambiando sola
     if (this.fuente && EN_JUEGO.includes(this.fase) && !this.enEsta) {
@@ -267,7 +270,7 @@ export class Entrenador {
     const d = this.draft, e = this.elegido, rol = d?.rol ?? e.rol ?? this.habitual(), mio = e.mio || d?.mio || 0, rival = rivalDe(d, rol, e.rival);
     this.baneos = !d || d.banea ? recomendarBaneos({ rol, mio, pool: rol === 'TOP' || rol === 'BOTTOM' ? this.d.ajustes.pool[rol] : [], rivales: rol === 'BOTTOM' ? RIVALES_BOT : RIVALES_TOP, fuera: [...(d?.fuera ?? []), ...(d?.aliados ?? [])], partidas: this.d.partidas, puuid: this.d.puuid,
       nombre: c => this.d.campeones[c]?.nombre ?? `Campeón ${c}` }) : [];
-    if (!mio) { this.build = null; this.runas = null; this.plan = null; this.lecciones = []; this.ojo = ''; return; }
+    if (!mio) { this.build = null; this.runas = null; this.plan = null; this.despues = null; this.lecciones = []; this.ojo = ''; return; }
     const { socio, sop } = this.supports(rol), rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : []), ...(sop ? [sop] : [])])], aliados = [...new Set([...(d?.aliados ?? []), ...(socio ? [socio] : [])])];
     await this.traerFichas([mio, ...rivales, ...aliados]);
     const x = { mio, rol, rival, socio, sop, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas, puuid: this.d.puuid, nombre: (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}` };
@@ -277,6 +280,7 @@ export class Entrenador {
     const rato = rival ? malRato(mias(x).filter(p => p.rival === rival)) : null;
     this.ojo = rato ? `Ojo del ${rato.de} al ${rato.a} contra ${x.nombre(rival)}` : '';
     this.plan = planDeLinea(x);
+    this.despues = planDespues({ ...x, duelo: this.build?.duelo ?? miDuelo(duelo(mio, rival), x), metas: this.d.ajustes.metas[rol as MiRol] });
     this.runas = await recomendarRunas(x, this.datosRunas, () => this.runasDeRiot(mio, rol), this.datosHechizos);
   }
   private async runasDeRiot(mio: number, rol: Rol): Promise<any[]> {

@@ -105,6 +105,13 @@ export interface Turno { antes: number; despues: number; hecho: boolean }
 export interface ParteNota { clave: 'tu' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
 export interface Pick { campeon: number; puntos: number; partes: ParteNota[] }
 /** Lo que el cliente dice de un campeón. «aguante» y «cc» van de 0 a 3 */
+/** Qué hacer cuando acaba la línea. «solo» es si te toca lateral; «reloj», a quién le conviene que dure */
+export interface Despues {
+  mio: number; solo: boolean; propio: boolean; porque: string; pico: string; como: string; pelea: string; ojo: string; suLateral: string; delante: string; detras: string;
+  tramos: { cuando: string; sitio: string; texto: string; /** tu mejor momento */ fuerte: boolean; tuyo?: string }[];
+  reloj: { que: 'vuestro' | 'suyo' | 'igual'; texto: string } | null;
+  /** lo que dicen tus partidas */ tuyo: string[]; /** lo que enseña el overlay al acabar la línea */ recuerda: string;
+}
 export interface Ficha { dano: 'fisico' | 'magico' | 'mixto'; roles: string[]; aguante: number; cc: number; /** por tecla, P la pasiva; los segundos son los de nivel 1 */ habilidades?: Record<string, { nombre: string; segundos: number }> }
 export interface Objeto { nombre: string; precio: number; tienda: boolean; final: boolean; icono: string; /** componentes */ de: number[] }
 export interface PiezaBuild { id: number; nombre: string; precio: number; motivo: string }
@@ -146,7 +153,7 @@ export interface Runas {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; version?: string; novedad?: string;
 }

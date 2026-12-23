@@ -32,6 +32,7 @@ import { cerrarMp4 } from '../src/mp4';
 import { cambio, otroLunes, resumir } from '../src/semana';
 import { leerMinutos, mediaFases, repartir as porFases } from '../src/fases';
 import { avisar } from '../src/aviso';
+import { CON_DESPUES, muertesPorTramo, planDespues } from '../src/despues';
 import { CON_PLAN_BOT, encaje, estiloDe, leccionesBot, planDeBot, supports } from '../src/bot';
 import { peores, ratos } from '../ui/visor';
 import { CIFRAS } from '../src/cifras';
@@ -897,4 +898,36 @@ test('champ select: se sabe quién es tu support', () => {
 test('tarjeta de carga de bot: su support, el tuyo y sin pasarse', () => {
   const x = avisar({ mio: 222, rival: 51, partidas: [], plan: bot(222, 51, 412, 111), lecciones: [], ojo: '', notas: { '222:51': 'a '.repeat(200) }, diario: {}, marcas: {}, nombre: c => 'C' + c });
   assert.equal(x.titulo, 'C222 y C412 contra C51 y C111'); assert.match(x.peligro, /^Espera a la Q de C111/); assert.match(x.con!, /^Con C412: /); assert.ok(x.peligro.length <= 150 && x.con!.length <= 130 && x.nota.length <= 100);
+});
+
+const FD: any = { 1: { dano: 'fisico', roles: ['fighter'], aguante: 2, cc: 1 }, 54: { dano: 'magico', roles: ['tank'], aguante: 3, cc: 3 }, 103: { dano: 'magico', roles: ['mage', 'assassin'], aguante: 1, cc: 2 }, 51: { dano: 'fisico', roles: ['marksman'], aguante: 1, cc: 1 }, 238: { dano: 'fisico', roles: ['assassin'], aguante: 1, cc: 0 }, 117: { dano: 'magico', roles: ['support'], aguante: 1, cc: 2 }, 114: { dano: 'fisico', roles: ['fighter'], aguante: 1, cc: 1 }, 64: { dano: 'fisico', roles: ['fighter'], aguante: 2, cc: 1 }, 119: { dano: 'fisico', roles: ['marksman'], aguante: 1, cc: 1 } };
+for (const [c, r] of [[10, 'mage'], [222, 'marksman']] as any) FD[c] = { dano: 'fisico', roles: [r], aguante: 1, cc: 1 };
+const des = (mio: number, rol: any, extra: any = {}) => planDespues({ mio, rol, rival: 0, rivales: [], aliados: [], fichas: FD, partidas: [], puuid: 'yo', nombre: c => 'C' + c, ...extra });
+test('después de la línea: los trece, sin huecos ni con el draft vacío', () => {
+  assert.equal(CON_DESPUES.length, 13);
+  for (const c of CON_DESPUES) for (const rol of ['TOP', 'BOTTOM']) for (const rivales of [[], [114, 238, 54, 51]]) {
+    const x = des(c, rol, { rivales })!; assert.equal(x.tramos.length, 3); assert.equal(x.tramos.filter(t => t.fuerte).length, 1, String(c)); assert.ok(x.pico && x.pelea && x.delante && x.detras && x.recuerda.length <= 30); assert.ok(!JSON.stringify(x).includes('undefined'));
+  }
+  assert.equal(des(39, 'JUNGLE'), null); assert.equal(des(0, 'TOP'), null); assert.equal(des(54, 'TOP')!.propio, false);
+});
+test('después de la línea: lateral o equipo según la partida, y a quién le conviene que dure', () => {
+  assert.equal(des(164, 'TOP', { aliados: [54, 103, 51, 117], rival: 1, duelo: 55 })!.solo, true);
+  const no = des(777, 'TOP', { aliados: [64, 238, 117], rival: 114, rivales: [114], duelo: 44 })!; assert.equal(no.solo, false); assert.match(no.porque, /C114 te gana solo/); assert.match(no.suLateral, /C114/);
+  assert.equal(des(222, 'BOTTOM', { aliados: [54, 103, 51, 117] })!.solo, false); // un ADC no se queda solo
+  assert.equal(des(10, 'TOP', { aliados: [117, 51, 54], rivales: [64, 119, 238, 1] })!.reloj!.que, 'vuestro'); assert.equal(des(39, 'TOP', { aliados: [64, 119, 1], rivales: [10, 222, 117, 54] })!.reloj!.que, 'suyo'); assert.equal(des(10, 'TOP', { rivales: [64] })!.reloj, null);
+  assert.match(des(222, 'BOTTOM', { rivales: [238, 54] })!.ojo, /C238 va a ir a por ti.*C54 gaste el control/); assert.match(des(164, 'TOP', { rivales: [103, 51] })!.pelea, /Tu objetivo es C51, y si no llegas, C103/);
+});
+test('después de la línea: lo tuyo sale de tus partidas', () => {
+  const j = (id: number, dur: number, gana: boolean, muertes: any[] = []) => p({ id, puuid: 'yo', campeon: 39, dur, gana, muertes });
+  const l = [1, 2, 3].map(i => j(i, 1300, true)).concat([4, 5, 6].map(i => j(i, 2400, false, [{ t: 600, solo: true }, { t: 1300, solo: true }, { t: 1500, solo: false }])));
+  const m = muertesPorTramo(l); assert.equal(m[0]!.media, 0); assert.deepEqual([m[1]!.n, m[1]!.media, m[1]!.solo], [3, 2, 3]); assert.equal(m[2]!.media, 0);
+  const x = des(39, 'TOP', { partidas: l })!; assert.match(x.tuyo[0], /Ganas 3 de 3 si acaba antes del 25 y 0 de 3.*cerrar pronto/); assert.match(x.tuyo[1], /del 20 al 30/); assert.match(x.tramos[1].tuyo!, /^2 muertes/);
+  assert.deepEqual(des(39, 'TOP')!.tuyo, []);
+});
+test('después de la línea: el overlay lo recuerda en el 14 y se quita', async () => {
+  let t = 700;
+  const { ent, capas } = montar({ ...f, get: async r => r.endsWith('gameflow-phase') ? 'InProgress' : r.includes('/matches') ? { games: { games: [] } } : f.get(r) }, { vivo: async () => vivoDemo(t) });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); await ent.pasoVivo(); await ent.pasoVivo();
+  const v = ent.estado().despues!; assert.equal(v.mio, 266); assert.equal(capas.at(-1)!.recuerda, undefined);
+  t = 850; await ent.pasoVivo(); assert.equal(capas.at(-1)!.recuerda, v.recuerda); t = 900; await ent.pasoVivo(); assert.equal(capas.at(-1)!.recuerda, undefined);
 });
