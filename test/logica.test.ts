@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { Almacen } from '../src/almacen';
 import { armar, BASES, conjuntos, gruposDe, ordenDe, leerFicha, leerObjetos } from '../src/build';
 import { OBJETOS } from '../src/demo-objetos';
+import { comprar, pendientes } from '../src/compra';
 import { evaluar, ganarPerder, lpTotal, lunes, nombreTotal, porCampeon, progreso, rachaMala, sesiones } from '../src/analisis';
 import { fuenteDemo, vivoDemo } from '../src/demo';
 import { Entrenador, leerDraft } from '../src/entrenador';
@@ -24,7 +25,7 @@ const p = (x: Partial<Partida>): Partida => ({ id: 1, puuid: 'a', fecha: 0, dur:
   metricas: { csMin: 7, cs10: 70, oro15: 0, muertes: 5, muertesLinea: 1, muertesSolo: 1, kp: 50, dano: 22, vision: .7 }, ...x });
 const montar = (fuente: Fuente, extra: any = {}) => {
   const almacen = new Almacen(null), capas: (Vivo | null)[] = [], avisos: string[] = [];
-  return { almacen, capas, avisos, ent: new Entrenador({ almacen, demo: false, buscar: () => fuente, vivo: async () => vivoDemo(), cambia() {}, overlay: v => capas.push(v), avisar: t => avisos.push(t), ...extra }) };
+  return { almacen, capas, avisos, ent: new Entrenador({ almacen, demo: false, buscar: () => fuente, vivo: async () => vivoDemo(), cambia() {}, overlay: v => capas.push(v), compras() {}, avisar: t => avisos.push(t), ...extra }) };
 };
 const esperar = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise(r => setTimeout(r, 5)); assert.ok(ok()); };
 
@@ -119,7 +120,7 @@ test('las partidas guardadas por versiones viejas se completan sin duplicarse', 
   assert.equal(almacen.datos.partidas.filter(x => x.id === 5000).length, 1);
   assert.ok(almacen.datos.partidas.every(x => x.roles!.length === 10)); assert.deepEqual(almacen.datos.rolesRiot[122], ['TOP']);
 });
-const objetos = leerObjetos(OBJETOS.map(([id, name, priceTotal, m]) => ({ id, name, priceTotal, inStore: true, to: m ? [1] : [] })));
+const objetos = leerObjetos(OBJETOS.map(([id, name, priceTotal, m, from]) => ({ id, name, priceTotal, from, inStore: true, to: m ? [1] : [] })));
 const ficha = (damageType: string, roles: string[], durability = 1, crowdControl = 1) => leerFicha({ tacticalInfo: { damageType }, roles, playstyleInfo: { durability, crowdControl } });
 const AD = ficha('kPhysical', ['fighter'], 2), AP = ficha('kMagic', ['mage']), TANQUE = ficha('kPhysical', ['tank'], 3, 3), TIRADOR = ficha('kPhysical', ['marksman']);
 // 9001-9005: rivales inventados, para probar una sola cosa cada vez
@@ -167,6 +168,39 @@ test('build: si el parche quita un objeto se salta, y uno nuevo entra si se ve e
   const l = lleva(build(222, 'BOTTOM', [AD], { objetos: sin, partidas }));
   assert.ok(!l.includes(3031) && l.includes(9999)); assert.equal(build(222, 'BOTTOM', [], { objetos: {} }), null); assert.equal(build(222, 'UTILITY', []), null);
 });
+const con = (...ids: number[]) => ids.map((itemID, slot) => ({ itemID, count: 1, slot }));
+test('compra: descuenta los componentes que llevas y gasta lo más posible', () => {
+  const b = build(164, 'TOP', [AD, AD, AD, AD, AD]), c = (oro: number, ...l: number[]) => comprar(b, con(...l), oro, 600, objetos)!; // Camille: Trinidad 3333 = Brillo 900 + Fago 1100 + Hacha 1200 + 133
+  const nada = c(0, 1055); assert.equal(nada.id, 3078); assert.equal(nada.coste, 3333); assert.equal(nada.falta, 3333); assert.deepEqual(nada.comprar, []);
+  const x = c(1300, 1055, 3057); assert.equal(x.coste, 2433); assert.equal(x.falta, 1133); assert.ok(x.comprar.reduce((s, y) => s + y.precio, 0) <= 1300 && x.comprar.length > 0);
+  // un Fago a medias (espada larga) solo cuesta lo que le queda
+  const f = c(750, 1055, 1036, 3057, 3051); assert.deepEqual(f.comprar.map(y => [y.id, y.precio]), [[3044, 750]]);
+  const ya = c(3400, 1055); assert.equal(ya.falta, 0); assert.equal(ya.comprar[0].id, 3078);
+  assert.deepEqual(c(133 + 1200, 1055, 3057, 3044, 3051).comprar[0], { id: 3078, nombre: 'Fuerza de trinidad', precio: 133 }); assert.ok(c(133 + 1200, 1055, 3057, 3044, 3051).comprar.length > 1);
+});
+test('compra: sigue la build aunque cambies cosas', () => {
+  const b = build(164, 'TOP', [AD, AD, AD, AD, AD]), ids = (...l: number[]) => pendientes(b, con(...l), objetos).map(x => x.id), v = b.variables;
+  assert.equal(ids(3078)[0], b.botas!.id); assert.equal(ids(3078, 3158)[0], 3074); // otras botas también valen
+  assert.ok(!ids(3078, v[0].otras[0].id).includes(v[0].id)); assert.equal(ids(3089).length, ids().length - 1); assert.ok(!ids(3089).includes(v.at(-1)!.id));
+  assert.equal(comprar(b, con(3078, 3047, 3074, ...v.map(x => x.id)), 5000, 2000, objetos), null);
+  // con la Hidra casi hecha, no te manda a otra cosa
+  assert.equal(comprar(b, con(3078, 3077, 1053), 0, 900, objetos)!.id, 3074);
+});
+test('compra: salida, inventario lleno, talismán aparte y Manamune cargado', () => {
+  const b = build(164, 'TOP', [AD]), s = comprar(b, [{ itemID: 3340, slot: 6 }], 500, 5, objetos)!;
+  assert.deepEqual(s.comprar.map(x => x.id), [1055, 2003]); assert.equal(comprar(b, [], 500, 600, objetos)!.id, 3078);
+  const lleno = comprar(b, con(1055, 2055, 2003, 1083, 1054, 1056), 1200, 600, objetos)!; assert.equal(lleno.lleno, true); assert.deepEqual(lleno.comprar, []);
+  // lleno pero juntando piezas sí cabe
+  assert.equal(comprar(b, con(1055, 2055, 2003, 3057, 3044, 3051), 133, 600, objetos)!.comprar[0].id, 3078);
+  const ez = build(81, 'BOTTOM', [AD]); assert.ok(!pendientes(ez, con(3042), objetos).some(x => x.id === 3004));
+});
+test('compra: ninguna sugerencia se pasa de oro ni de huecos, con ningún campeón', () => {
+  for (const id of Object.keys(BASES).map(Number)) { const b = build(id, 'TOP', [AP, TANQUE, AD, TIRADOR, AP]);
+    for (const oro of [0, 350, 875, 1300, 2150, 3600, 7000]) for (const l of [[1055], [1055, 1036, 1028], [1055, b.core[0].id, 1001, 3133, 1029, 2003]]) {
+      const c = comprar(b, con(...l), oro, 700, objetos)!, gasto = c.comprar.reduce((s, x) => s + x.precio, 0);
+      assert.ok(gasto <= oro, `${id} con ${oro}: ${gasto}`); assert.ok(c.coste >= 0 && c.coste <= c.precio); assert.ok(c.comprar.every(x => x.nombre));
+    } }
+});
 test('tienda: respeta tus conjuntos, no se duplica y no escribe si el cliente no los da', () => {
   const b = build(222, 'BOTTOM', [AD]), uno = conjuntos({ accountId: 7, itemSets: [{ uid: 'mio' }] }, b, 'x'), dos = conjuntos(uno, b, 'y');
   assert.equal(dos.itemSets.length, 2); assert.equal(dos.itemSets[1].uid, 'mio'); assert.equal(dos.accountId, 7);
@@ -187,10 +221,14 @@ test('draft: pilla el campeón marcado sin bloquear, y si cambias se rehace la b
 });
 test('build en partida: sale aunque no hubiera draft, una sola vez, y se quita al acabar', async () => {
   let fase = 'InProgress', j: any = vivoDemo();
-  const { ent } = montar({ ...f, get: async r => r.endsWith('gameflow-phase') ? fase : f.get(r) }, { vivo: async () => j });
+  const compras: any[] = [];
+  const { ent } = montar({ ...f, get: async r => r.endsWith('gameflow-phase') ? fase : f.get(r) }, { vivo: async () => j, compras: (c: any) => compras.push(c) });
   await ent.paso(); assert.equal(ent.estado().build, null);
   await ent.pasoVivo(); const b = ent.estado().build!; assert.equal(b.mio, 266); assert.equal(b.rival, 122); assert.equal(b.rol, 'TOP');
-  j = { ...j, allPlayers: [j.allPlayers[0]] }; await ent.pasoVivo(); await ent.paso(); assert.equal(ent.estado().build, b);
+  assert.equal(compras.at(-1).id, b.core[0].id); assert.ok(compras.at(-1).coste < compras.at(-1).precio);
+  await ent.accion('elegir', { mio: 58, rival: 0, rol: 'TOP' }); await ent.pasoVivo(); assert.equal(compras.at(-1).id, b.core[0].id); // mirar otro no cambia el overlay
+  await ent.accion('elegir', { mio: 0, rival: 0, rol: 'TOP' });
+  j = { ...j, allPlayers: [j.allPlayers[0]] }; await ent.pasoVivo(); await ent.paso(); assert.deepEqual([ent.estado().build!.mio, ent.estado().build!.rival], [266, 122]);
   fase = 'Lobby'; await ent.paso(); assert.equal(ent.estado().build, null);
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {

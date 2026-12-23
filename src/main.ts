@@ -4,19 +4,20 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Actualizador } from './actualizar';
 import { Almacen } from './almacen';
-import { fuenteDemo, rangosDemo, vivoDemo } from './demo';
+import { COMPRA_DEMO, fuenteDemo, rangosDemo, vivoDemo } from './demo';
 import { Entrenador } from './entrenador';
 import { buscarCliente, enPartida } from './lcu';
 import { CLIC, lectorTeclas, TAB } from './tecla';
-import type { Vivo } from './tipos';
+import type { Compra, Vivo } from './tipos';
 import { Seguidor } from './vivo';
 
 const demo = process.argv.includes('--demo');
 const apretada = lectorTeclas();
 const ANCHO = 272, ALTO = 236;
-let ventana: BrowserWindow | null = null, capa: BrowserWindow | null = null;
-let moviendo = false, ultimo: Vivo | null = null, oculto = false, conTab = false;
-let clicAntes = false, agarre: { x: number; y: number } | null = null; // punto del overlay por el que se arrastra
+interface Capa { win: BrowserWindow | null; dato: Vivo | Compra | null; pagina: string; pos: 'overlayPos' | 'comprasPos'; derecha: boolean; muestra: () => Vivo | Compra | null }
+let ventana: BrowserWindow | null = null;
+let moviendo = false, oculto = false, conTab = false;
+let clicAntes = false, agarre: { capa: Capa; x: number; y: number } | null = null; // overlay que se arrastra y por qué punto
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'champ', privileges: { standard: true, secure: true } }]);
 app.setAppUserModelId('app.atomicelo');
@@ -41,46 +42,51 @@ app.whenReady().then(() => {
     buscar: () => fuente ?? buscarCliente(aj().carpeta),
     vivo: demo ? async () => { if (!process.argv.includes('--partida')) throw Error('sin partida'); return vivoDemo(); } : enPartida,
     cambia: () => ventana?.webContents.send('cambia'),
-    overlay: v => {
-      if (v && !ultimo && moviendo) mover(); // al empezar la partida se fija solo: si no, se comería los clics
-      ultimo = v;
-      pintarCapa();
-    },
+    overlay: v => poner(general, v),
+    compras: c => poner(objetos, c),
     avisar: (title, body) => { if (!demo && Notification.isSupported()) new Notification({ title, body }).show(); },
   });
 
   const actualizador = new Actualizador(() => ventana?.webContents.send('cambia'));
 
-  function crearCapa() {
-    const zona = screen.getPrimaryDisplay().workArea, p = aj().overlayPos;
+  const general: Capa = { win: null, dato: null, pagina: 'overlay', pos: 'overlayPos', derecha: false, muestra: () => new Seguidor().leer(vivoDemo(), aj()) };
+  const objetos: Capa = { win: null, dato: null, pagina: 'objetos', pos: 'comprasPos', derecha: true, muestra: () => COMPRA_DEMO };
+  const capas = [general, objetos];
+  function poner(c: Capa, v: Capa['dato']) {
+    if (v && !c.dato && moviendo) mover(); // al empezar la partida se fijan solos: si no, se comerían los clics
+    c.dato = v;
+    pintarCapa(c);
+  }
+  function crearCapa(c: Capa) {
+    const zona = screen.getPrimaryDisplay().workArea, p = aj()[c.pos];
     const visible = p && screen.getAllDisplays().some(({ bounds: b }) => p.x >= b.x - 40 && p.y >= b.y && p.x < b.x + b.width - 40 && p.y < b.y + b.height - 40);
-    capa = new BrowserWindow({ width: ANCHO, height: ALTO, x: visible ? p.x : zona.x + 24, y: visible ? p.y : zona.y + Math.round(zona.height * .3),
+    const w = c.win = new BrowserWindow({ width: ANCHO, height: ALTO, x: visible ? p.x : c.derecha ? zona.x + zona.width - ANCHO - 24 : zona.x + 24, y: visible ? p.y : zona.y + Math.round(zona.height * .3),
       frame: false, resizable: false, skipTaskbar: true, focusable: false, show: false, backgroundColor: '#000000', webPreferences: web });
-    cerrar(capa);
-    capa.setAlwaysOnTop(true, 'screen-saver');
-    capa.on('closed', () => { capa = null; });
-    capa.webContents.on('did-finish-load', pintarCapa);
-    void capa.loadFile(join(__dirname, 'ui/overlay.html'));
+    cerrar(w);
+    w.setAlwaysOnTop(true, 'screen-saver');
+    w.on('closed', () => { c.win = null; });
+    w.webContents.on('did-finish-load', () => pintarCapa(c));
+    void w.loadFile(join(__dirname, `ui/${c.pagina}.html`));
   }
-  function pintarCapa() {
-    const v = ultimo ?? (moviendo ? new Seguidor().leer(vivoDemo(), aj()) : null);
-    if (!v || (oculto && !moviendo)) { capa?.hide(); return; }
-    if (!capa) { crearCapa(); return; }
-    capa.webContents.send('vivo', v, moviendo);
-    if (!capa.isVisible()) capa.showInactive();
-    capa.moveTop(); // el juego se pone delante al cargar
+  function pintarCapa(c: Capa) {
+    const v = c.dato ?? (moviendo ? c.muestra() : null);
+    if (!v || (oculto && !moviendo)) { c.win?.hide(); return; }
+    if (!c.win) { crearCapa(c); return; }
+    c.win.webContents.send('vivo', v, moviendo);
+    if (!c.win.isVisible()) c.win.showInactive();
+    c.win.moveTop(); // el juego se pone delante al cargar
     // se repite tras cada showInactive: Windows puede perder el estilo al enseñar la ventana
-    soltar();
-    opacar();
+    ajustar(c);
   }
-  // los clics van siempre al juego, salvo con Tab apretado o al colocarlo desde Ajustes
-  function soltar() { capa?.setIgnoreMouseEvents(!moviendo && !conTab); }
-  function guardarPos() { const [x, y] = capa!.getPosition(); aj().overlayPos = { x, y }; almacen.guardar(); }
-  function opacar() { capa?.setOpacity(moviendo ? 1 : (conTab ? aj().opacidadTab : aj().opacidad) / 100); }
+  // los clics van siempre al juego, salvo con Tab apretado o al colocarlos desde Ajustes
+  function ajustar(c: Capa) {
+    c.win?.setIgnoreMouseEvents(!moviendo && !conTab);
+    c.win?.setOpacity(moviendo ? 1 : (conTab ? aj().opacidadTab : aj().opacidad) / 100);
+  }
+  function guardarPos(c: Capa) { const [x, y] = c.win!.getPosition(); aj()[c.pos] = { x, y }; almacen.guardar(); }
   function mover() {
     moviendo = !moviendo;
-    if (!moviendo && capa) guardarPos();
-    pintarCapa();
+    for (const c of capas) { if (!moviendo && c.win) guardarPos(c); pintarCapa(c); }
     ventana?.webContents.send('cambia');
     return moviendo;
   }
@@ -105,7 +111,7 @@ app.whenReady().then(() => {
       if (que === 'moverOverlay') return { ok: true, valor: mover() };
       if (que === 'buscarVersion') return { ok: true, valor: await actualizador.buscar() };
       if (que === 'instalarVersion') {
-        if (ultimo && !demo) throw Error('Estás en partida. Se instalará al cerrar la app.');
+        if (capas.some(c => c.dato) && !demo) throw Error('Estás en partida. Se instalará al cerrar la app.');
         actualizador.instalar();
         return { ok: true };
       }
@@ -126,7 +132,7 @@ app.whenReady().then(() => {
   void ventana.loadFile(join(__dirname, 'ui/index.html'));
   ventana.on('closed', () => { ventana = null; app.quit(); });
 
-  globalShortcut.register('Control+Shift+L', () => { oculto = !oculto; pintarCapa(); });
+  globalShortcut.register('Control+Shift+L', () => { oculto = !oculto; capas.forEach(pintarCapa); });
   globalShortcut.register('Control+Shift+M', mover);
 
   actualizador.empezar();
@@ -134,16 +140,20 @@ app.whenReady().then(() => {
   bucle(() => entrenador.paso(), 3000);
   bucle(() => entrenador.pasoVivo(), 1000);
   setInterval(() => {
-    if (!capa?.isVisible()) { conTab = false; agarre = null; return; }
+    const vistas = capas.filter(c => c.win?.isVisible());
+    if (!vistas.length) { conTab = false; agarre = null; return; }
     const ahora = apretada(TAB);
-    if (ahora !== conTab) { conTab = ahora; opacar(); soltar(); capa.webContents.send('tab', conTab); }
+    if (ahora !== conTab) { conTab = ahora; for (const c of vistas) { ajustar(c); c.win!.webContents.send('tab', conTab); } }
     // se arrastra a mano: el arrastre de Windows le quitaría el foco al juego
     const clic = conTab && !moviendo && apretada(CLIC);
     if (clic) {
-      const c = screen.getCursorScreenPoint(), b = capa.getBounds();
-      if (!clicAntes && c.x >= b.x && c.y >= b.y && c.x < b.x + b.width && c.y < b.y + b.height) agarre = { x: c.x - b.x, y: c.y - b.y };
-      if (agarre) capa.setBounds({ x: c.x - agarre.x, y: c.y - agarre.y, width: ANCHO, height: ALTO });
-    } else if (agarre) { agarre = null; guardarPos(); }
+      const p = screen.getCursorScreenPoint();
+      if (!clicAntes) for (const capa of vistas) {
+        const b = capa.win!.getBounds();
+        if (p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) agarre = { capa, x: p.x - b.x, y: p.y - b.y };
+      }
+      agarre?.capa.win?.setBounds({ x: p.x - agarre.x, y: p.y - agarre.y, width: ANCHO, height: ALTO });
+    } else if (agarre) { if (agarre.capa.win) guardarPos(agarre.capa); agarre = null; }
     clicAntes = clic;
   }, 16);
 });

@@ -10,6 +10,6 @@ if (process.argv.includes('--test')) {
   rmSync('dist', { recursive: true, force: true });
   await build({ ...comun, platform: 'node', format: 'cjs', external: ['electron', 'koffi'], outdir: 'dist',
     entryPoints: ['src/main.ts', 'src/preload.ts'] });
-  await build({ ...comun, platform: 'browser', format: 'iife', outdir: 'dist/ui', entryPoints: ['ui/app.ts', 'ui/overlay.ts'] });
+  await build({ ...comun, platform: 'browser', format: 'iife', outdir: 'dist/ui', entryPoints: ['ui/app.ts', 'ui/overlay.ts', 'ui/objetos.ts'] });
   cpSync('ui', 'dist/ui', { recursive: true, filter: f => !f.endsWith('.ts') });
 }

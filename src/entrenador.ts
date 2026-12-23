@@ -1,11 +1,12 @@
 import { Almacen } from './almacen';
 import { leerRango, rachaMala } from './analisis';
 import { armar, conjuntos, leerFicha, leerObjetos } from './build';
+import { comprar } from './compra';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
 import { aRol, contar, repartir, rivalDe } from './roles';
-import type { Build, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Rol, Vivo } from './tipos';
-import { draftDe, pistaDe, Seguidor } from './vivo';
+import type { Build, Compra, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Rol, Vivo } from './tipos';
+import { draftDe, pistaDe, Seguidor, yoEnVivo } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
 const HISTORIAL = 60, PAGINA = 20;
@@ -29,6 +30,7 @@ interface Opciones {
   vivo: () => Promise<any>;
   cambia: () => void;
   overlay: (v: Vivo | null) => void;
+  compras: (c: Compra | null) => void;
   avisar: (titulo: string, texto: string) => void;
 }
 
@@ -52,6 +54,7 @@ export class Entrenador {
   private elegido: { mio: number; rival: number; rol: Rol | null } = { mio: 0, rival: 0, rol: null };
   private invocador = 0;
   private enTienda = '';      // lo que se le dice al usuario
+  private dePartida: Build | null = null; // la de la partida en curso, aunque mires otras en la app
   private enEsta = false;     // la build de esta partida ya está hecha
   private metida = '';        // la última build metida, para no repetirla
   constructor(private o: Opciones) {}
@@ -72,7 +75,7 @@ export class Entrenador {
       const antes = this.fase;
       this.fase = fase;
       const draft = fase === 'ChampSelect' ? leerDraft(await this.fuente.get('/lol-champ-select/v1/session').catch(() => ({})), contar(this.d.partidas), this.d.rolesRiot) : null;
-      if (!EN_JUEGO.includes(fase)) this.enEsta = false;
+      if (!EN_JUEGO.includes(fase)) { this.enEsta = false; this.dePartida = null; }
       if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null }; this.metida = this.enTienda = ''; }
       // durante la partida se queda lo último del draft, para poder mirar la build
       if (!EN_JUEGO.includes(fase) && (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft))) {
@@ -91,7 +94,7 @@ export class Entrenador {
       if (fase === 'ChampSelect') return 1000;
     } catch {
       const estaba = this.fuente;
-      this.fuente = null; this.fase = ''; this.draft = null; this.build = null;
+      this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.enEsta = false;
       if (estaba) this.o.cambia();
     }
   }
@@ -101,7 +104,7 @@ export class Entrenador {
     const j = await this.o.vivo().catch(() => null);
     if (!j?.gameData) {
       // un fallo suelto no la da por acabada
-      if (this.enVivo && ++this.fallosVivo >= 3) { this.enVivo = false; this.o.overlay(null); }
+      if (this.enVivo && ++this.fallosVivo >= 3) { this.enVivo = false; this.dePartida = null; this.o.overlay(null); this.o.compras(null); }
       return this.enVivo ? 1000 : 2000;
     }
     this.enVivo = true; this.fallosVivo = 0;
@@ -115,9 +118,12 @@ export class Entrenador {
         this.elegido.mio = 0;
         this.draft = x;
         await this.calcular();
+        this.dePartida = this.build;
         this.o.cambia();
       }
     }
+    const b = this.d.ajustes.compras ? this.dePartida : null;
+    this.o.compras(b && comprar(b, yoEnVivo(j)?.items ?? [], j.activePlayer?.currentGold ?? 0, j.gameData.gameTime, this.objetos));
     if (this.partidaActual && !this.d.pistas[this.partidaActual]) {
       const p = pistaDe(j, this.d.campeones);
       if (p) { this.d.pistas[this.partidaActual] = p; this.o.almacen.guardar(); }
@@ -275,8 +281,9 @@ export class Entrenador {
       case 'ajustes':
         Object.assign(d.ajustes, { avisoOro: num(x.avisoOro, 100, 10000), derrotas: Math.round(num(x.derrotas, 1, 10)),
           opacidad: Math.round(num(x.opacidad, 15, 100)), opacidadTab: Math.round(num(x.opacidadTab, 15, 100)),
-          carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay });
+          carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, compras: !!x.compras });
         if (!d.ajustes.overlay) this.o.overlay(null);
+        if (!d.ajustes.compras) this.o.compras(null);
         break;
       case 'rol': {
         const id = Number(x.id), r = aRol(x.rol);

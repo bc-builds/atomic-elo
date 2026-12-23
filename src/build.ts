@@ -223,7 +223,7 @@ export function leerObjetos(lista: any[]): Record<number, Objeto> {
   const r: Record<number, Objeto> = {};
   for (const o of Array.isArray(lista) ? lista : []) {
     const precio = o.priceTotal ?? o.price ?? 0, tienda = o.inStore !== false && precio > 0 && !o.requiredChampion && !o.requiredAlly;
-    if (o.id > 0 && o.id < 10000) r[o.id] = { nombre: o.name, precio, tienda, final: tienda && precio >= 2200 && !o.to?.length, icono: o.iconPath ?? '' };
+    if (o.id > 0 && o.id < 10000) r[o.id] = { nombre: o.name, precio, tienda, final: tienda && precio >= 2200 && !o.to?.length, icono: o.iconPath ?? '', de: Array.isArray(o.from) ? o.from.map(Number) : [] };
   }
   return r;
 }

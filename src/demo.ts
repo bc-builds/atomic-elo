@@ -1,6 +1,6 @@
 import { BASES } from './build';
 import { OBJETOS } from './demo-objetos';
-import type { Fuente } from './tipos';
+import type { Compra, Fuente } from './tipos';
 
 // Datos inventados con la misma forma que los del cliente: así la demo pasa por el mismo código que lo real
 const CAMPEONES: [number, string, string][] = [
@@ -73,7 +73,7 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       if (ruta.endsWith('current-summoner')) return { puuid: YO, summonerId: 1, gameName: 'Invocador', tagLine: 'DEMO' };
       if (ruta.endsWith('champion-summary.json')) return CAMPEONES.map(([id, name, alias]) => ({ id, name, alias }));
       if (ruta.includes('/item-sets/')) return tienda;
-      if (ruta.endsWith('/items.json')) return OBJETOS.map(([id, name, priceTotal, mejora]) => ({ id, name, priceTotal, inStore: true, to: mejora ? [1] : [] }));
+      if (ruta.endsWith('/items.json')) return OBJETOS.map(([id, name, priceTotal, mejora, from]) => ({ id, name, priceTotal, from, inStore: true, to: mejora ? [1] : [] }));
       if (ruta.includes('/v1/champions/')) {
         const [damageType, roles, durability, crowdControl] = FICHAS[parseInt(ruta.split('/').at(-1)!)] ?? ['kPhysical', ['fighter'], 2, 1];
         return { tacticalInfo: { damageType }, roles, playstyleInfo: { durability, crowdControl } };
@@ -96,9 +96,12 @@ export const rangosDemo = (ahora = Date.now()) => ({ [YO]: Array.from({ length: 
 export const vivoDemo = (t = 754) => ({
   activePlayer: { riotId: 'Invocador#DEMO', currentGold: 1460 },
   allPlayers: [
-    { riotId: 'Invocador#DEMO', riotIdGameName: 'Invocador', team: 'ORDER', position: 'TOP', rawChampionName: 'game_character_displayname_Aatrox', scores: { creepScore: 84, wardScore: 6.2 } },
+    { riotId: 'Invocador#DEMO', riotIdGameName: 'Invocador', team: 'ORDER', position: 'TOP', rawChampionName: 'game_character_displayname_Aatrox', items: [{ itemID: 1055, count: 1, slot: 0 }, { itemID: 3133, count: 1, slot: 1 }, { itemID: 3340, count: 1, slot: 6 }], scores: { creepScore: 84, wardScore: 6.2 } },
     { riotId: 'Rival#1', riotIdGameName: 'Rival', team: 'CHAOS', position: 'TOP', rawChampionName: 'game_character_displayname_Darius', scores: { creepScore: 80, wardScore: 5 } },
   ],
   events: { Events: [{ EventName: 'DragonKill', EventTime: 512, KillerName: 'Rival', DragonType: 'Fire' }] },
   gameData: { gameTime: t, gameMode: 'CLASSIC' },
 });
+/** Lo que se ve al colocar el overlay de objetos fuera de partida */
+export const COMPRA_DEMO: Compra = { id: 3078, nombre: 'Fuerza de trinidad', precio: 3333, oro: 1460, coste: 2433, falta: 973, lleno: false, luego: 'Hidra voraz',
+  comprar: [{ id: 3044, nombre: 'Fago', precio: 1100 }, { id: 1036, nombre: 'Espada larga', precio: 350 }] };

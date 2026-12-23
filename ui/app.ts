@@ -185,13 +185,14 @@ function ajustes() {
     <div class="grupo"><button class="accion lleno">Guardar metas</button>${boton('usarMias', r, 'Usar mis medias al ganar')}</div></form></section>
   <section class="panel"><h2>App</h2><form data-form="ajustes">
     <label class="marca"><input type="checkbox" name="overlay" ${a.overlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
-    <label>Opacidad del overlay (%)<input name="opacidad" type="number" min="15" max="100" required value="${a.opacidad}"></label>
+    <label class="marca"><input type="checkbox" name="compras" ${a.compras ? 'checked' : ''}><span>Mostrar el overlay de objetos</span></label>
+    <label>Opacidad de los overlays (%)<input name="opacidad" type="number" min="15" max="100" required value="${a.opacidad}"></label>
     <label>Opacidad con Tab apretado (%)<input name="opacidadTab" type="number" min="15" max="100" required value="${a.opacidadTab}"></label>
     <label>Resaltar el oro sin gastar a partir de<input name="avisoOro" type="number" min="100" max="10000" required value="${a.avisoOro}"></label>
     <label>Avisarme de parar tras estas derrotas seguidas<input name="derrotas" type="number" min="1" max="10" required value="${a.derrotas}"></label>
     <label>Carpeta de League of Legends<span class="junto"><input name="carpeta" type="text" value="${esc(a.carpeta)}" placeholder="Se busca sola">${boton('elegirCarpeta', '', 'Elegir')}</span></label>
     <button class="accion">Guardar ajustes</button></form>
-    <h3>Overlay</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Sale solo al entrar en partida y no se puede pinchar. Para moverlo, mantén Tab y arrástralo. Ctrl+Shift+L lo oculta.</p>${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover el overlay')}
+    <h3>Overlays</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Salen solos al entrar en partida y no se pueden pinchar. Para mover uno, mantén Tab y arrástralo. Ctrl+Shift+L los oculta. El de objetos dice cuánto oro te falta para el siguiente de tu build y qué puedes comprar ya.</p>${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover los overlays')}
     <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}</section></div>
     <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
 }

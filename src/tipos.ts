@@ -27,6 +27,9 @@ export interface Ajustes {
   /** meter la build en la tienda del juego */
   tienda: boolean;
   overlayPos: { x: number; y: number } | null;
+  /** el overlay de objetos */
+  compras: boolean;
+  comprasPos: { x: number; y: number } | null;
   /** en tanto por ciento: de normal y mientras se mantiene Tab */
   opacidad: number;
   opacidadTab: number;
@@ -51,8 +54,13 @@ export interface RivalDraft { campeon: number; rol: Rol; seguro: number; real: b
 export interface Draft { rol: Rol | null; mio: number; rivales: RivalDraft[]; aliados: number[]; fuera: number[] }
 /** Lo que el cliente dice de un campeón. «aguante» y «cc» van de 0 a 3 */
 export interface Ficha { dano: 'fisico' | 'magico' | 'mixto'; roles: string[]; aguante: number; cc: number }
-export interface Objeto { nombre: string; precio: number; tienda: boolean; final: boolean; icono: string }
+export interface Objeto { nombre: string; precio: number; tienda: boolean; final: boolean; icono: string; /** componentes */ de: number[] }
 export interface PiezaBuild { id: number; nombre: string; precio: number; motivo: string }
+/** «coste» es lo que falta por pagar contando los componentes que ya llevas; «falta», lo que no cubre tu oro */
+export interface Compra {
+  id: number; nombre: string; precio: number; oro: number; coste: number; falta: number;
+  comprar: { id: number; nombre: string; precio: number }[]; lleno: boolean; luego: string;
+}
 export interface Build {
   mio: number; rival: number; rol: Rol;
   salida: PiezaBuild[]; botas: PiezaBuild | null; pronto: PiezaBuild | null; 
