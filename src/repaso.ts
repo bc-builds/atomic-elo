@@ -2,7 +2,7 @@ import type { Jugada, Repaso, Rol } from './tipos';
 
 // Repasa la partida con la línea de tiempo del cliente: no ve el vídeo, pero sabe quién mata a quién, dónde y cuándo, y el oro, el
 // nivel y los minions de cada minuto. Solo dice lo que esos datos aseguran; el resto se mira en la repetición
-export const VERSION = 1;
+export const VERSION = 2;
 
 export interface Cinta {
   cuadros: any[]; dur: number; yo: number; rival: number | null; rol: Rol | null;
@@ -123,9 +123,11 @@ export function repasar(c: Cinta): Repaso {
     const cortes = [0, ...muertes.map(e => e.t), c.dur], k = cortes.slice(1).map((t, i) => t - cortes[i]), max = Math.max(...k), i = k.indexOf(max);
     if (max >= 720) pon(bien, 'seguro', cortes[i], 1.7, `Pasas ${Math.floor(max / 60)} minutos sin morir, del ${reloj(cortes[i])} al ${reloj(cortes[i + 1])}.`);
   }
+  const total: Repaso['total'] = {};
+  for (const j of mal) { const x = total[j.clave] ??= { n: 0, peso: 0 }; x.n++; x.peso = Math.round((x.peso + j.peso) * 10) / 10; }
   // las que más pesan, contadas en orden
   const mejores = (l: Jugada[]) => l.sort((a, b) => b.peso - a.peso).slice(0, 5).sort((a, b) => a.t - b.t);
-  return { v: VERSION, hay: true, mal: mejores(mal), bien: mejores(bien) };
+  return { v: VERSION, hay: true, mal: mejores(mal), bien: mejores(bien), total };
 }
 
 /** Lo que más te conviene arreglar: lo que más pesa en esta y más se repite en las anteriores de ese rol */

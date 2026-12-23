@@ -2,6 +2,7 @@ import { errores, evaluar, ganarPerder, media, MINIMO, nombreTotal, porCampeon, 
 import { CLAVES, CONSEJOS, distancia, formato, METRICAS } from '../src/metricas';
 import { COLAS } from '../src/partida';
 import { ordenDe } from '../src/build';
+import { candidatos, DE, esFallo, FALLOS, ganadas, medibles, progreso as avance, veces, type Fallo } from '../src/objetivo';
 import { foco } from '../src/repaso';
 import { rivalDe } from '../src/roles';
 import type { Build, Estado, Jugada, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Plan, Rol, Runas } from '../src/tipos';
@@ -78,8 +79,8 @@ function inicio() {
   const ventaja = (t: string, x: { n: number; wr: number | null }) => `<li><span>${t}</span><b>${pct(x.wr)}</b><span>${plural(x.n, 'partida', 'partidas')}</span></li>`;
 
   return cab + `
-  <section class="panel foco">${foco.dist < 0 ? `<div><h2>Tu foco: ${METRICAS[foco.metrica].nombre}</h2><p>${CONSEJOS[r_][foco.metrica]}</p></div>
-    <p class="actual"><span class="pct">${formato(foco.metrica, foco.valor)}</span>Meta: ${formato(foco.metrica, foco.meta)}</p>` : '<div><h2>Cumples todas tus metas</h2><p>Súbelas un poco en Ajustes para seguir apretando.</p></div>'}</section>
+  ${panelObjetivo(r_) || `<section class="panel foco">${foco.dist < 0 ? `<div><h2>Tu foco: ${METRICAS[foco.metrica].nombre}</h2><p>${CONSEJOS[r_][foco.metrica]}</p></div>
+    <p class="actual"><span class="pct">${formato(foco.metrica, foco.valor)}</span>Meta: ${formato(foco.metrica, foco.meta)}</p>` : '<div><h2>Cumples todas tus metas</h2><p>Súbelas un poco en Ajustes para seguir apretando.</p></div>'}</section>`}
   <section><h2 class="banda">Tus medias, de peor a mejor</h2><ul class="casillas">${notas.map(n => casilla(n, true)).join('')}</ul></section>
   <section class="panel"><div class="cab"><h2>Partida a partida</h2><select data-c="metrica" aria-label="Métrica">${opciones(CLAVES.map(m => [m, METRICAS[m].nombre]), metrica)}</select></div>
     ${serie.length ? `<p class="leyenda"><i></i>Victoria <i class="hueco"></i>Derrota</p>` + grafica(`${M.nombre}, partida a partida`, el => linea(el, { bolas: true, cero: M.signo, fmt: n => formato(metrica, n), ref: { y: metas[metrica], nombre: `Meta ${formato(metrica, metas[metrica])}` },
@@ -107,13 +108,36 @@ function partidas() {
 
 const botonVer = (p: Partida, t: number, mas = '') => boton('ver', `${p.id}:${t}`, reloj(t) + mas, 'accion hora', `aria-label="Ver el ${reloj(t)} en la repetición" ${e.viendo ? 'disabled' : ''}`);
 const jugadas = (p: Partida, l: Jugada[]) => l.length ? `<ul class="jugadas">${l.map(j => `<li>${botonVer(p, j.t)}<div><b>${esc(j.texto)}</b>${j.consejo ? `<span>${esc(j.consejo)}</span>` : ''}</div></li>`).join('')}</ul>` : '';
-const FOCOS: Record<Jugada['clave'], string> = { torre: 'No regalar muertes a torres', pelea: 'Elegir y entrar mejor en las peleas', seguidas: 'No morir dos veces seguidas', gank: 'Que no te pille su jungla', duelo: 'Elegir mejor el 1 contra 1', pillado: 'Que no te pillen solo',
-  oro: 'No perder oro sin pelear', farmeo: 'No dejar de coger minions', parado: 'Gastar el oro antes', convertir: '', seguro: '' };
+/** Tu objetivo. En el draft va corto; en Inicio, con de dónde sale y para cambiarlo */
+function panelObjetivo(r: MiRol, corto = false) {
+  const o = e.objetivos[r];
+  if (!o || !esFallo(o.clave)) return '';
+  const F = FALLOS[o.clave], x = avance(o, e.partidas, r), g = ganadas(e.partidas, r, o.clave), logros = e.logros.filter(l => l.rol === r);
+  const huecos = Array.from({ length: DE }, (_, i) => { const u = x.ultimas[i]; return `<li class="${u ? u.bien ? 'si' : 'no' : ''}">${u ? boton('abrir', u.id, u.bien ? 'Bien' : 'Falló', 'accion', `aria-label="Partida ${i + 1}: ${u.bien ? 'cumplida' : 'fallada'}. Abrirla"`) : ''}</li>`; }).join('');
+  return `<section class="panel objetivo"><h2>Tu objetivo${corto ? '' : ` de ${ROLES[r]}`}: <span class="inv">${F.nombre}</span></h2><p><b>${F.regla}</b></p>
+  <div class="cab"><ul class="huecos" aria-label="Tus últimas ${DE} partidas con este objetivo">${huecos}</ul><p>${x.jugadas ? `Llevas ${x.limpias} de ${x.ultimas.length}. ` : 'Empieza a contar en la siguiente. '}Lo tienes cuando te salga en ${o.meta} de las últimas ${DE}.</p></div>
+  ${corto ? '' : `<p>No vale si ${F.cuenta}. Antes te pasaba en ${o.antes.falla} de ${o.antes.de}${x.jugadas ? `; desde que lo tienes, en ${x.falla} de ${x.jugadas}` : ''}.${g ? ` Cuando te pasa ganas el ${pct(g.si)} y cuando no, el ${pct(g.no)}.` : ''}</p>
+  <div class="cab"><label>Cambiar de objetivo<select data-c="objetivo">${opciones([...new Set<Fallo>([o.clave, ...candidatos(e.partidas, r).map(c => c.clave)])].map(k => [k, FALLOS[k].nombre]), o.clave)}</select></label>
+  <p class="pie">Solo cuentan las de ${ROLES[r]} que pasan del minuto 15.${logros.length ? ` Ya conseguidos: ${logros.slice(-4).reverse().map(l => FALLOS[l.clave as Fallo].nombre).join(', ')}.` : ''}</p></div>`}</section>`;
+}
+/** Cómo ha ido el objetivo en una partida, si ya lo tenías cuando la jugaste */
+function objetivoEn(p: Partida) {
+  const r = p.rol as MiRol, l = e.logros.filter(x => x.rol === r && x.fecha >= p.fecha).sort((a, b) => a.fecha - b.fecha)[0], o = l ? null : e.objetivos[r];
+  if (l && l.fecha === p.fecha) return { clave: l.clave as Fallo, logrado: true };
+  return o && p.fecha > o.desde && medibles([p], r).length ? { clave: o.clave as Fallo, logrado: false } : null;
+}
 function panelFoco(p: Partida) {
   if (!p.repaso) return `<section class="panel"><p>${e.conectado ? 'Esta partida es demasiado antigua para repasarla.' : 'Abre el cliente del LoL y la repaso jugada a jugada.'}</p></section>`;
   if (!p.repaso.hay) return `<section class="panel"><p>El cliente no ha dado los detalles de esta partida, así que no puedo repasarla jugada a jugada.</p></section>`;
+  const o = objetivoEn(p);
+  if (o) {
+    const n = veces(p, o.clave), peor = p.repaso.mal.filter(j => j.clave === o.clave).sort((a, b) => b.peso - a.peso)[0], sig = e.objetivos[p.rol as MiRol];
+    return `<section class="panel foco repaso"><div><h2>${o.logrado ? 'Objetivo conseguido' : n ? 'Esta vez no sale el objetivo' : 'Objetivo cumplido'}</h2><p><span class="inv">${FALLOS[o.clave].nombre}</span></p>
+    <p>${n ? `${n > 1 ? `Te pasa ${n} veces. ` : ''}${peor ? `Minuto ${reloj(peor.t)}: ${esc(peor.texto)} ` : ''}<b>${FALLOS[o.clave].regla}</b>` : 'No te ha pasado ni una vez.'}${o.logrado && sig ? ` Ahora toca: <b>${FALLOS[sig.clave as Fallo].nombre}</b>.` : ''}</p></div>
+    <p class="pie" role="status">${esc(e.viendo) || 'Pulsa un minuto y se abre la repetición. El repaso sale de los datos de la partida, no del vídeo.'}</p></section>`;
+  }
   const x = foco(p.repaso, recientes(e.partidas.filter(q => q.rol === p.rol && q.fecha < p.fecha)).map(q => q.repaso));
-  return `<section class="panel foco repaso"><div><h2>Para la siguiente</h2>${x ? `<p><span class="inv">${FOCOS[x.clave]}</span></p><p>Minuto ${reloj(x.jugada.t)}: ${esc(x.jugada.texto)} <b>${esc(x.jugada.consejo)}</b></p>
+  return `<section class="panel foco repaso"><div><h2>Para la siguiente</h2>${x ? `<p><span class="inv">${FALLOS[x.clave as Fallo].nombre}</span></p><p>Minuto ${reloj(x.jugada.t)}: ${esc(x.jugada.texto)} <b>${esc(x.jugada.consejo)}</b></p>
   <p class="pie">${x.antes ? `También te pasó en ${x.antes} de tus ${x.de} anteriores${p.rol ? ` de ${ROLES[p.rol]}` : ''}.` : x.de ? `No te había pasado en tus ${x.de} anteriores.` : ''}</p>` : '<p>Ningún fallo gordo. Repite lo que has hecho.</p>'}</div>
   <p class="pie" role="status">${esc(e.viendo) || 'Pulsa un minuto y se abre la repetición. El repaso sale de los datos de la partida, no del vídeo.'}</p></section>`;
 }
@@ -200,7 +224,7 @@ function draft() {
   const nombres = Object.entries(e.campeones).map(([k, c]) => [k, c.nombre] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
   const mio = dMio || d?.mio || 0, rival = rivalDe(d, d?.rol ?? r, dRival);
   const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
-  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${panelPicks(mio, d?.rol ?? r)}${panelPlan(e.plan)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
+  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${!d?.rol || d.rol === r ? panelObjetivo(r, true) : ''}${panelPicks(mio, d?.rol ?? r)}${panelPlan(e.plan)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
   <div class="dos"><section class="panel"><h2>Tus campeones de ${ROLES[r]}</h2>${pool.length ? `<table class="pool"><thead><tr><th>Campeón</th><th>Ganadas</th><th>Partidas</th><th>${rival ? 'Contra ' + esc(campeon(rival)) : ''}</th></tr></thead><tbody>${pool.map(c => {
     const x = contra.filter(p => p.campeon === c.campeon), no = d?.fuera.includes(c.campeon);
     return `<tr class="${no ? 'fuera' : ''}"><td>${boton('mio', c.campeon, `${cara(c.campeon)}<span>${esc(campeon(c.campeon))}</span>`, 'enlace', `aria-pressed="${mio === c.campeon}"`)}${no ? ' <span>fuera</span>' : ''}</td><td>${pct(c.wr)}</td><td>${c.n}</td><td>${rival ? x.length ? `${x.filter(p => p.gana).length} de ${x.length}` : 'nunca' : ''}</td></tr>`;
@@ -252,7 +276,8 @@ function ajustes() {
     <h3>Overlays</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Salen solos al entrar en partida y no se pueden pinchar. Para mover uno, mantén Tab y arrástralo. Ctrl+Shift+L los oculta. El de objetos dice para qué piezas de tu build te da el oro y cuánto te falta para las siguientes.</p>${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover los overlays')}
     <h3>Repeticiones</h3><p>Al pulsar un minuto del repaso se abre la repetición. Para que además salte sola a ese minuto hay que permitirlo en el juego: añade la línea «EnableReplayApi=1» a su game.cfg y la quita si lo desactivas.</p>
     ${boton('saltar', '', a.saltar ? 'Saltar al minuto: sí' : 'Saltar al minuto: no', 'accion', `aria-pressed="${a.saltar}"`)}
-    <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}</section></div>
+    <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}
+    <h3>¿Algo va mal?</h3><p>Guarda un archivo con lo último que ha hecho la app y lo que ha contestado el cliente. No lleva tu nombre, ni tus notas, ni sale de tu PC si no lo mandas tú.</p>${boton('informe', '', 'Guardar informe')}</section></div>
     <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
 }
 
@@ -304,7 +329,7 @@ document.addEventListener('click', async ev => {
     case 'poolFuera': await hacer('pool', { rol: rolActual(), id: v }); break;
     case 'verMetrica': metrica = v as Metrica; pintar(); break;
     case 'cola': cola = v; pintar(); break;
-    case 'abrir': abierta = Number(v); pintar(); scrollTo(0, 0); break;
+    case 'abrir': vista = 'partidas'; abierta = Number(v); pintar(); scrollTo(0, 0); break;
     case 'ver': { const [id, t] = v.split(':').map(Number), r = await hacer('repeticion', { id, t }); if (r.valor) avisar(r.valor); break; }
     case 'saltar': { const r = await hacer('saltar'); if (r.ok) avisar(e.ajustes.saltar ? 'Activado. Vale para la próxima repetición que abras.' : 'Desactivado.'); break; }
     case 'volver': abierta = null; pintar(); break;
@@ -314,6 +339,7 @@ document.addEventListener('click', async ev => {
     case 'metaFuera': await hacer('metaFuera', { id: v }); break;
     case 'moverOverlay': await hacer('moverOverlay'); break;
     case 'instalarVersion': await hacer('instalarVersion'); break;
+    case 'informe': { const r = await hacer('informe'); if (r.valor) avisar(r.valor); break; }
     case 'buscarVersion': { const r = await hacer('buscarVersion'); if (r.valor) avisar(r.valor); break; }
     case 'elegirCarpeta': {
       const r = await hacer('elegirCarpeta'), i = document.querySelector<HTMLInputElement>('[name=carpeta]');
@@ -343,6 +369,7 @@ document.addEventListener('change', async ev => {
     case 'metrica': metrica = t.value as Metrica; pintar(); break;
     case 'dMio': dMio = Number(t.value); pintar(); elegir(); break;
     case 'dRival': dRival = Number(t.value); pintar(); elegir(); break;
+    case 'objetivo': await hacer('objetivo', { rol: rolActual(), clave: t.value }); t.blur(); await traer(true); break;
     case 'pool': await hacer('pool', { rol: rolActual(), id: t.value, dentro: true }); break;
     case 'corregir': await hacer('rol', { id: t.dataset.id, rol: t.value }); await traer(true);
   }

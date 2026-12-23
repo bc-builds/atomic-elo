@@ -16,6 +16,8 @@ import { buscarCliente } from '../src/lcu';
 import { formato, METAS } from '../src/metricas';
 import { leerPartida } from '../src/partida';
 import { duelo, recomendar, situacion, type Mesa } from '../src/picks';
+import { candidatos, crear, ganadas, medibles, progreso as avance, revisar } from '../src/objetivo';
+import { apuntar, limpiar } from '../src/registro';
 import { foco, repasar } from '../src/repaso';
 import { permitir, ponerLinea, verEn } from '../src/repeticion';
 import { CON_PLAN, planDeLinea } from '../src/linea';
@@ -349,7 +351,7 @@ test('repaso: lo bueno, el equipo rojo, lo que se repite y sin línea de tiempo'
   const r = cinta([mata(500, 1, 6), torre(530, 200, 1), mata(1300, 1, 8, [2]), torre(1340, 200)]);
   assert.match(r.bien.find(j => j.clave === 'duelo')!.texto, /Matas a C6 1 contra 1 y luego cae una torre/); assert.ok(claves(r.bien).includes('convertir')); assert.ok(claves(r.bien).includes('seguro')); assert.ok(claves(r.bien).includes('farmeo'));
   const rojo = cinta([mata(1200, 1, 6, [2], 5000)], undefined, { yo: 6, rival: 1 }).mal[0]; assert.match(rojo.texto, /en su lado/); // para el rojo, abajo a la izquierda es del rival
-  assert.deepEqual(cinta([], undefined, { cuadros: [] }), { v: 1, hay: false, mal: [], bien: [] });
+  assert.deepEqual(cinta([], undefined, { cuadros: [] }), { v: 2, hay: false, mal: [], bien: [] });
   const dos = cinta([mata(400, 7, 1, [6]), mata(900, 6, 1)]), f = foco(dos, Array.from({ length: 10 }, () => cinta([mata(400, 7, 1, [6])])))!;
   assert.equal(f.clave, 'gank'); assert.equal(f.antes, 10); assert.equal(f.de, 10); assert.equal(foco(cinta([]), []), null);
   const muchas = cinta(Array.from({ length: 9 }, (_, i) => mata(300 + i * 160, 6, 1))); assert.equal(muchas.mal.length, 5); assert.ok(muchas.mal.every((j, i, l) => !i || l[i - 1].t <= j.t));
@@ -469,6 +471,45 @@ test('plan de línea: nombre y segundos salen del cliente', () => {
   const f = leerFicha({ passive: { name: 'P' }, spells: [{ spellKey: 'e', name: 'Atrapar', cooldownCoefficients: [26, 24] }] });
   assert.deepEqual([plan(39, 122, { f })!.espera!.nombre, plan(39, 122, { f })!.espera!.segundos], ['Atrapar', 26]); assert.equal(plan(39, 122)!.espera!.segundos, 0);
 });
+// partidas de top: cada letra es una, g = le pilla el jungla, d = pierde un 1 contra 1, . = limpia
+const serie = (s: string, desde = 0, x: any = {}): any[] => [...s].map((c, i) => { const k = c === 'g' ? 'gank' : c === 'd' ? 'duelo' : ''; return { id: desde + i + 1, fecha: desde + i + 1, puuid: 'a', rol: 'TOP', dur: 1800, gana: c === '.', campeon: 39, rival: 122,
+  repaso: { v: 2, hay: true, bien: [], mal: k ? [{ clave: k, t: 1, peso: 3, texto: '' }] : [], total: k ? { [k]: { n: 1, peso: 3 } } : {} }, ...x }; });
+test('objetivo: elige lo que más cuesta y cuenta desde ahí', () => {
+  const l = serie('gg.gdg.gdg'); assert.deepEqual(candidatos(l, 'TOP').map(c => c.clave), ['gank']); // el duelo pasa en 2 de 10
+  const o = revisar(undefined, l, 'TOP').objetivo!; assert.deepEqual(o, { clave: 'gank', desde: 10, meta: 4, antes: { falla: 6, de: 10 } });
+  assert.equal(crear(serie('gggggggg..'), 'TOP', 'gank').meta, 3);
+  assert.equal(revisar(undefined, serie('gggg'), 'TOP').objetivo, undefined); assert.equal(revisar(undefined, serie('..........'), 'TOP').objetivo, undefined);
+  assert.equal(revisar(undefined, l, 'BOTTOM').objetivo, undefined);
+  const p = avance(o, [...l, ...serie('.g.', 10)], 'TOP'); assert.deepEqual([p.jugadas, p.limpias, p.falla, p.logrado, p.ultimas.map(u => u.bien)], [3, 2, 1, null, [true, false, true]]);
+  assert.equal(medibles([...serie('.', 0, { dur: 800 }), ...serie('.', 1, { repaso: { v: 2, hay: false, mal: [], bien: [] } }), ...serie('.', 2, { rol: 'MIDDLE' })], 'TOP').length, 0);
+});
+test('objetivo: no cambia hasta que lo tienes, y luego pasa al siguiente', () => {
+  const l = serie('ggdgdgdggd'), o = revisar(undefined, l, 'TOP').objetivo!; assert.equal(o.clave, 'gank');
+  for (const s of ['....', 'g.g.g.g', 'ddddg..g']) { const r = revisar(o, [...l, ...serie(s, 10)], 'TOP'); if (s === 'ddddg..g') break; assert.deepEqual(r.objetivo, o, s); assert.equal(r.logros.length, 0); }
+  const r = revisar(o, [...l, ...serie('g.ddd.', 10)], 'TOP'); assert.equal(r.logros.length, 1); assert.equal(r.logros[0].clave, 'gank'); assert.equal(r.logros[0].fecha, 15); // cinco jugadas, una con gank
+  assert.equal(r.objetivo!.clave, 'duelo'); assert.equal(r.objetivo!.desde, 15);
+  assert.deepEqual(revisar(r.objetivo, [...l, ...serie('g.ddd.', 10)], 'TOP'), { objetivo: r.objetivo, logros: [] }); // repetirlo no cambia nada
+  assert.equal(ganadas(serie('gggg.....'), 'TOP', 'gank'), null); assert.deepEqual(ganadas(serie('ggggg.....'), 'TOP', 'gank'), { si: 0, no: 100 });
+});
+test('objetivo: cuenta también los fallos que no se enseñan', () => {
+  const r = cinta(Array.from({ length: 9 }, (_, i) => mata(300 + i * 160, 6, 1))); assert.equal(r.mal.length, 5); assert.equal(Object.values(r.total!).reduce((s, x) => s + x!.n, 0), 9);
+});
+test('objetivo: sale solo, se puede cambiar y se recuerda al empezar la partida', async () => {
+  const { ent, almacen, capas } = montar(f); await ent.paso(); await esperar(() => !ent.estado().sincronizando);
+  const o = almacen.datos.objetivos.TOP!; assert.ok(o); const otra = o.clave === 'duelo' ? 'gank' : 'duelo';
+  await ent.accion('objetivo', { rol: 'TOP', clave: otra }); assert.equal(almacen.datos.objetivos.TOP!.clave, otra); await assert.rejects(ent.accion('objetivo', { rol: 'TOP', clave: 'seguro' }), /válido/);
+  const vivo = vivoDemo(); vivo.gameData.gameTime = 30; const x = montar(f, { vivo: async () => vivo }); x.almacen.datos.objetivos = almacen.datos.objetivos;
+  await x.ent.pasoVivo(); assert.ok(x.capas.at(-1)!.recuerda); vivo.gameData.gameTime = 200; await x.ent.pasoVivo(); assert.equal(x.capas.at(-1)!.recuerda, undefined); void capas;
+});
+test('informe: sirve para arreglarlo y no dice quién eres', async () => {
+  const { ent, almacen } = montar(f); await ent.paso(); await esperar(() => !ent.estado().sincronizando);
+  const e = ent.estado(); almacen.datos.notas['39:122'] = 'nota secreta'; almacen.datos.ajustes.carpeta = 'C:\\Users\\pepe\\lol';
+  apuntar(`cliente PUT /x/${e.puuid}: 400 Max pages reached`); const t = ent.informe('1.2.3');
+  assert.match(t, /1\.2\.3/); assert.match(t, /400 Max pages reached/); assert.match(t, /ChampSelect/);
+  for (const x of [e.puuid, e.nombre, 'nota secreta', 'pepe']) assert.ok(!t.includes(x), x);
+  assert.equal(limpiar('abre C:\\Users\\pepe\\x y /item-sets/12345/sets', []), 'abre C:\\Users\\<tú>\\x y /item-sets/<tú>/sets');
+});
+test('informe: sin números de partida', () => { assert.equal(limpiar('partida 7412345678: 404 a /games/7412345678', []), 'partida <n>: 404 a /games/<n>'); });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;
   const fuente: Fuente = { ...f, get: async r => {

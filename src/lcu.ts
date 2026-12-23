@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Agent, request } from 'node:https';
 import { join } from 'node:path';
+import { apuntar } from './registro';
 import type { Fuente } from './tipos';
 
 // El cliente y la partida usan un certificado propio de Riot. Solo se salta la comprobación aquí, y solo contra este mismo PC
@@ -13,7 +14,7 @@ export function pedir(puerto: number, ruta: string, clave?: string, espera = 800
       const trozos: Buffer[] = [];
       res.on('data', t => trozos.push(t)).on('error', mal).on('end', () => {
         if (res.statusCode! >= 200 && res.statusCode! < 300) ok(Buffer.concat(trozos));
-        else mal(Object.assign(Error(`${ruta}: ${res.statusCode}`), { estado: res.statusCode }));
+        else { apuntar(`cliente ${cuerpo == null ? 'GET' : metodo} ${ruta}: ${res.statusCode} ${Buffer.concat(trozos).toString('utf8').slice(0, 160)}`); mal(Object.assign(Error(`${ruta}: ${res.statusCode}`), { estado: res.statusCode })); }
       });
     });
     r.on('timeout', () => r.destroy(Error('sin respuesta'))).on('error', mal).end(cuerpo);

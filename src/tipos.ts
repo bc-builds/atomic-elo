@@ -20,7 +20,10 @@ export interface Partida {
 /** Un momento de la partida: cuándo, qué pasó y qué hacer. «peso» es lo que influye */
 export interface Jugada { clave: 'torre' | 'pelea' | 'seguidas' | 'gank' | 'duelo' | 'pillado' | 'oro' | 'farmeo' | 'parado' | 'convertir' | 'seguro'; t: number; peso: number; texto: string; consejo?: string }
 /** «hay» es false si el cliente no dio la línea de tiempo */
-export interface Repaso { v: number; hay: boolean; mal: Jugada[]; bien: Jugada[] }
+export interface Repaso { v: number; hay: boolean; mal: Jugada[]; bien: Jugada[]; /** todos los fallos, no solo los cinco que se enseñan */ total?: Partial<Record<Jugada['clave'], { n: number; peso: number }>> }
+/** «desde» es la última partida antes de ponerlo; «meta», en cuántas de las últimas cinco no te tiene que pasar */
+export interface Objetivo { clave: Jugada['clave']; desde: number; meta: number; antes: { falla: number; de: number } }
+export interface Logro { rol: MiRol; clave: Jugada['clave']; fecha: number; antes: Objetivo['antes']; meta: number }
 export interface Diario { animo: number; error: string; nota: string }
 export interface Meta { id: string; rol: MiRol; metrica: Metrica; valor: number; veces: number }
 export interface Rango { fecha: number; tier: string; division: string; lp: number; total: number }
@@ -60,6 +63,8 @@ export interface Datos {
   rolesRiot: Record<string, Rol[]>;
   /** la página de runas de la app en el cliente */
   paginaRunas: { id: number; nombre: string } | null;
+  objetivos: Partial<Record<MiRol, Objetivo>>;
+  logros: Logro[];
   ajustes: Ajustes;
 }
 /** «seguro» va de 0 a 100; «real» es que lo ha dicho el cliente, no la predicción */
@@ -109,5 +114,7 @@ export interface Vivo {
   tiempo: number; cs: number; csMin: number; metaCs: number; difCs: number;
   oro: number; oroAlto: boolean; vision: number; visionParada: number | null;
   objetivos: { nombre: string; en: number }[];
+  /** tu objetivo, solo al empezar */
+  recuerda?: string;
 }
 export interface Fuente { get(ruta: string): Promise<any>; bin(ruta: string): Promise<Buffer>; put(ruta: string, cuerpo: unknown): Promise<void>; post(ruta: string, cuerpo: unknown): Promise<void> }

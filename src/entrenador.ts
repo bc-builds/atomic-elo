@@ -6,6 +6,8 @@ import { planDeLinea } from './linea';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
 import { candidatos, recomendar, situacion } from './picks';
+import { crear, esFallo, FALLOS, progreso, revisar, veces, type Fallo } from './objetivo';
+import { apuntar, limpiar, registro } from './registro';
 import { foco, VERSION } from './repaso';
 import { permitir, verEn, type Reproductor } from './repeticion';
 import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
@@ -100,6 +102,7 @@ export class Entrenador {
       const fase: string = await this.fuente.get('/lol-gameflow/v1/gameflow-phase');
       const antes = this.fase;
       this.fase = fase;
+      if (fase !== antes) apuntar(`fase ${fase}`);
       const draft = fase === 'ChampSelect' ? leerDraft(await this.fuente.get('/lol-champ-select/v1/session').catch(() => ({})), contar(this.d.partidas), this.d.rolesRiot) : null;
       if (!EN_JUEGO.includes(fase)) { this.enEsta = false; this.dePartida = null; }
       if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; }
@@ -118,8 +121,9 @@ export class Entrenador {
       }
       if (this.esperando && this.intentos-- > 0) await this.sincronizar();
       if (fase === 'ChampSelect') return 1000;
-    } catch {
+    } catch (e) {
       const estaba = this.fuente;
+      if (estaba) apuntar(`se pierde el cliente: ${(e as Error).message}`);
       this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.runas = null; this.plan = null; this.picks = []; this.enEsta = false;
       if (estaba) this.o.cambia();
     }
@@ -134,7 +138,9 @@ export class Entrenador {
       return this.enVivo ? 1000 : 2000;
     }
     this.enVivo = true; this.fallosVivo = 0;
-    this.o.overlay(this.d.ajustes.overlay ? this.seguidor.leer(j, this.d.ajustes, this.habitual() as MiRol) : null);
+    const v = this.d.ajustes.overlay ? this.seguidor.leer(j, this.d.ajustes, this.habitual() as MiRol) : null;
+    const meta = v && v.tiempo < 90 && this.d.objetivos[(aRol(yoEnVivo(j)?.position) ?? this.habitual()) as MiRol];
+    this.o.overlay(meta ? { ...v, recuerda: FALLOS[meta.clave as Fallo].nombre } : v);
     // una sola vez, al empezar: en partida no se va cambiando sola
     if (this.fuente && EN_JUEGO.includes(this.fase) && !this.enEsta) {
       const x = draftDe(j, this.d.campeones, contar(this.d.partidas), this.d.rolesRiot);
@@ -275,6 +281,7 @@ export class Entrenador {
         const juegos: any[] = r?.games?.games ?? [];
         const acabada = juegos.find(g => g.gameId === this.esperando)?.gameId ?? 0;
         if (acabada) this.esperando = 0;
+        let recien: Partida | null = null;
         const nuevas = juegos.filter(g => !tengo.has(g.gameId) && COLAS[g.queueId] && g.gameDuration >= 300);
         for (const g of nuevas) {
           try {
@@ -285,17 +292,20 @@ export class Entrenador {
             if (i < 0) this.d.partidas.push(p); else this.d.partidas[i] = p;
             tengo.add(p.id);
             if (p.id === acabada) {
-              if (p.repaso!.hay) this.contar(p); else if (this.intentos > 0) this.esperando = acabada; // la línea de tiempo tarda un poco más
+              if (p.repaso!.hay) recien = p; else if (this.intentos > 0) this.esperando = acabada; // la línea de tiempo tarda un poco más
             }
-          } catch { fallos++; }
+          } catch (e) { fallos++; apuntar(`partida ${g.gameId}: ${(e as Error).message}`); }
         }
+        if (recien) this.contar(recien);
         this.o.almacen.guardar();
         this.o.cambia();
         if (juegos.length < PAGINA) break;
       }
       if (fallos) this.aviso = `No se han podido leer ${fallos} partidas. Se reintenta en la próxima actualización.`;
+      this.objetivos();
       this.mirarRacha();
-    } catch {
+    } catch (e) {
+      apuntar(`historial: ${(e as Error).message}`);
       this.aviso = 'El cliente no ha dado el historial. Prueba a actualizar en un rato.';
     } finally {
       this.sincronizando = false;
@@ -311,9 +321,29 @@ export class Entrenador {
     return leerPartida(j, tl, puuid, this.d.pistas[id], { nombre: c => this.d.campeones[c]?.nombre ?? 'un rival', csMin: r => this.d.ajustes.metas[r === 'BOTTOM' ? 'BOTTOM' : 'TOP'].csMin });
   }
 
-  /** Recién acabada: se abre sola en la app y avisa con lo primero que conviene arreglar */
+  private mias() { return this.d.partidas.filter(p => p.puuid === this.d.puuid); }
+  private objetivos() {
+    const l = this.mias();
+    for (const rol of ['TOP', 'BOTTOM'] as MiRol[]) {
+      // en la demo se pone unas partidas atrás, para que se vea cómo avanza
+      const antes = this.d.objetivos[rol] ?? (this.o.demo ? revisar(undefined, l.filter(p => p.rol === rol).sort((a, b) => a.fecha - b.fecha).slice(0, -4), rol).objetivo : undefined);
+      const { objetivo, logros } = revisar(antes, l, rol);
+      if (objetivo) this.d.objetivos[rol] = objetivo; else delete this.d.objetivos[rol];
+      this.d.logros.push(...logros);
+    }
+  }
+  /** Recién acabada: se abre sola en la app y avisa de cómo va tu objetivo o, si no hay, de lo primero que conviene arreglar */
   private contar(p: Partida) {
     this.repasada = p.id;
+    const rol = p.rol as MiRol, o = this.d.objetivos[rol];
+    if (o && progreso(o, this.mias(), rol).ultimas.at(-1)?.id === p.id) {
+      const k = o.clave as Fallo, x = progreso(o, this.mias(), rol), van = `Llevas ${x.limpias} de tus últimas ${x.ultimas.length}.`;
+      this.objetivos();
+      const nuevo = this.d.objetivos[rol];
+      this.o.avisar('Partida repasada', x.logrado ? `Objetivo conseguido: ${FALLOS[k].nombre}.${nuevo ? ` El siguiente: ${FALLOS[nuevo.clave as Fallo].nombre}.` : ''}`
+        : veces(p, k) ? `Esta vez no sale el objetivo: ${FALLOS[k].nombre}. ${van}` : `Objetivo cumplido: ${FALLOS[k].nombre}. ${van}`, p.id);
+      return;
+    }
     const x = foco(p.repaso!, this.d.partidas.filter(q => q.puuid === p.puuid && q.rol === p.rol && q.fecha < p.fecha).sort((a, b) => b.fecha - a.fecha).map(q => q.repaso));
     this.o.avisar('Partida repasada', x?.jugada.consejo ?? 'Ningún fallo gordo. Mira lo que te ha salido bien.', p.id);
   }
@@ -340,6 +370,15 @@ export class Entrenador {
     if (n < this.d.ajustes.derrotas || ultima === this.avisada) return;
     this.avisada = ultima;
     this.o.avisar(`${n} derrotas seguidas`, 'Levántate 15 minutos antes de la siguiente. La cola sigue ahí.');
+  }
+
+  /** Lo que hace falta para saber qué ha fallado, sin decir quién eres ni lo que has escrito */
+  informe(version: string): string {
+    const d = this.d, { carpeta, ...ajustes } = d.ajustes;
+    const datos = { version, sistema: `${process.platform} ${process.getSystemVersion?.() ?? ''}`, conectado: !!this.fuente, fase: this.fase, carpetaElegida: !!carpeta, partidas: this.mias().length, sinRepaso: this.mias().filter(p => !p.repaso?.hay).length,
+      aviso: this.aviso, enRunas: this.enRunas, enTienda: this.enTienda, objetos: Object.keys(this.objetos).length, estilos: Object.keys(this.datosRunas.estilos).length, objetivos: d.objetivos, ajustes, draft: this.draft, elegido: this.elegido, runas: this.runas, plan: this.plan && { tramos: this.plan.tramos, conocido: this.plan.conocido },
+      build: this.build, picks: this.picks.map(p => p.campeon) };
+    return limpiar(`${JSON.stringify(datos, null, 1)}\n\n${registro()}\n`, [d.puuid, this.nombre, this.nombre.split('#')[0], this.invocador]);
   }
 
   // ---- lo que pide la ventana ----
@@ -386,6 +425,12 @@ export class Entrenador {
         d.ajustes.runasSolas = !d.ajustes.runasSolas;
         if (d.ajustes.runasSolas && this.fase === 'ChampSelect') await this.runasSolas();
         break;
+      case 'objetivo': {
+        const r = rol(x.rol);
+        if (!esFallo(x.clave)) throw Error('Objetivo no válido.');
+        if (d.objetivos[r]?.clave !== x.clave) d.objetivos[r] = crear(this.mias(), r, x.clave);
+        break;
+      }
       case 'diario': d.diario[Number(x.id)] = { animo: num(x.animo, 0, 5), error: texto(x.error, 60), nota: texto(x.nota) }; break;
       case 'nota': {
         const k = `${Number(x.mio)}:${Number(x.rival)}`, t = texto(x.texto).trim();

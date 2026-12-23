@@ -105,6 +105,17 @@ label.marca { display: flex; margin-bottom: 10px; }
 
 .foco { display: flex; justify-content: space-between; align-items: center; gap: 28px; }
 .foco p { margin: 0; }
+.objetivo p { margin: 0 0 14px; }
+.objetivo .cab { align-items: center; gap: 18px; justify-content: flex-start; }
+.objetivo .cab p, .objetivo .cab label { margin: 0; }
+.objetivo .cab label { flex: 0 0 390px; }
+.objetivo .cab select { width: 100%; max-width: none; white-space: nowrap; }
+.objetivo .cab + p { margin-top: 14px; }
+.huecos { display: flex; flex: none; padding: 0 1px 0 0; }
+.huecos li { width: 74px; height: 42px; border: 1px dashed var(--b); margin-right: -1px; }
+.huecos .si, .huecos .no { border-style: solid; }
+.huecos .accion { width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none; justify-content: center; }
+.huecos .si .accion { background: var(--b); color: var(--n); }
 .actual { flex: none; text-align: right; font-size: 13px; }
 .pct { display: block; width: fit-content; margin: 0 0 6px auto; font-size: 56px; font-weight: 700; line-height: 1.1; letter-spacing: -.04em; background: var(--b); color: var(--n); padding: 0 8px; }
 ul { list-style: none; margin: 0; padding: 0; }

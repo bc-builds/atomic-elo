@@ -12,6 +12,6 @@ const uno = (n: number) => n.toLocaleString('es-ES', { minimumFractionDigits: 1,
     <dl>${fila('Oro sin gastar', v.oro.toLocaleString('es-ES'), v.oroAlto)}
     ${fila('Visión', v.visionParada ? `${v.vision}, igual ${v.visionParada} min` : String(v.vision), v.visionParada != null)}
     ${v.objetivos.map(o => fila(o.nombre, o.en ? reloj(o.en) : 'en el mapa')).join('')}</dl>
-    <p>${mover ? 'Arrástrame. Ctrl+Shift+M para fijar' : 'Tab y arrastra para moverlo'}</p>`;
+    <p>${v.recuerda && !mover ? `<b>${v.recuerda}</b>` : mover ? 'Arrástrame. Ctrl+Shift+M para fijar' : 'Tab y arrastra para moverlo'}</p>`;
 });
 (window as any).elo.alTab((tab: boolean) => document.getElementById('capa')!.classList.toggle('tab', tab));

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, screen } from 'electron';
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, screen, shell } from 'electron';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,6 +9,7 @@ import { Entrenador } from './entrenador';
 import { buscarCliente, carpetas, enPartida, reproductor } from './lcu';
 import { CLIC, lectorTeclas, TAB } from './tecla';
 import type { Compra, Vivo } from './tipos';
+import { apuntar } from './registro';
 import { Seguidor } from './vivo';
 
 const demo = process.argv.includes('--demo');
@@ -121,12 +122,18 @@ app.whenReady().then(() => {
         actualizador.instalar();
         return { ok: true };
       }
+      if (que === 'informe') {
+        const f = join(app.getPath('downloads'), `atomic-elo-informe-${Date.now()}.txt`);
+        writeFileSync(f, entrenador.informe(app.getVersion()));
+        shell.showItemInFolder(f);
+        return { ok: true, valor: 'Guardado en Descargas. Pásamelo tal cual.' };
+      }
       if (que === 'elegirCarpeta') {
         const r = await dialog.showOpenDialog(ventana!, { properties: ['openDirectory'], title: 'Carpeta de League of Legends' });
         return { ok: true, valor: r.filePaths[0] ?? null };
       }
       return { ok: true, valor: await entrenador.accion(que, x) };
-    } catch (e) { return { ok: false, error: (e as Error).message }; }
+    } catch (e) { apuntar(`acción ${que}: ${(e as Error).message}`); return { ok: false, error: (e as Error).message }; }
   });
 
   Menu.setApplicationMenu(null);

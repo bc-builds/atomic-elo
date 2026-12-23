@@ -4,7 +4,7 @@ import { METAS } from './metricas';
 import type { Datos } from './tipos';
 
 export const vacio = (): Datos => ({
-  puuid: '', partidas: [], diario: {}, notas: {}, semana: [], rangos: {}, pistas: {}, campeones: {}, rolesRiot: {}, paginaRunas: null,
+  puuid: '', partidas: [], diario: {}, notas: {}, semana: [], rangos: {}, pistas: {}, campeones: {}, rolesRiot: {}, paginaRunas: null, objetivos: {}, logros: [],
   ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, tienda: false, runasSolas: false, overlayPos: null, compras: true, comprasPos: null, opacidad: 85, opacidadTab: 100, pool: { TOP: [39, 164, 777, 10, 36, 82], BOTTOM: [] }, saltar: false, avisoOro: 1300, derrotas: 2 },
 });
 
