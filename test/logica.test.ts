@@ -18,6 +18,7 @@ import { leerPartida } from '../src/partida';
 import { duelo, recomendar, situacion, type Mesa } from '../src/picks';
 import { foco, repasar } from '../src/repaso';
 import { permitir, ponerLinea, verEn } from '../src/repeticion';
+import { importar, leerRunas, ordenar, recomendarRunas } from '../src/runas';
 import { contar, repartir } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
 import { objetivos, pistaDe, Seguidor } from '../src/vivo';
@@ -384,6 +385,52 @@ test('game.cfg: solo toca su línea, y se puede deshacer', () => {
   assert.equal(ponerLinea('[General]\nEnableReplayApi=0\nA=1\n', true), '[General]\nEnableReplayApi=1\nA=1\n'); assert.equal(ponerLinea('[HUD]\nX=1\n', true), '[General]\nEnableReplayApi=1\n[HUD]\nX=1\n');
   const c = mkdtempSync(join(tmpdir(), 'elo-')); assert.equal(permitir([c], true), false);
   mkdirSync(join(c, 'Config')); writeFileSync(join(c, 'Config/game.cfg'), t, 'latin1'); assert.equal(permitir([c, c], true), true); assert.equal(readFileSync(join(c, 'Config/game.cfg'), 'latin1'), si); assert.deepEqual(readdirSync(join(c, 'Config')), ['game.cfg']);
+});
+const DR = async () => leerRunas(await f.get('/lol-perks/v1/perks'), await f.get('/lol-perks/v1/styles'));
+const runasDe = async (mio: number, rivales: any[], extra: any = {}) => {
+  const fichas: any = { [mio]: FI[mio] ?? AD }, ids = rivales.map((r, i) => { const id = r.id ?? 900 + i; fichas[id] = r.f ?? r; return id; });
+  return (await recomendarRunas({ mio, rol: 'TOP', rival: ids[0] ?? 0, rivales: ids, aliados: [], fichas, objetos: {}, partidas: [], nombre: (c: number) => 'C' + c, ...extra }, await DR(), extra.riot ?? (() => f.get('/recommended-pages/'))))!;
+};
+const idsDe = (r: any): number[] => r.runas.map((x: any) => x.id);
+test('runas: la página de cada uno y siempre válida', async () => {
+  const D = await DR(), claves: Record<number, number> = { 39: 8010, 164: 8437, 777: 8008, 10: 8005, 36: 8437, 82: 8010 };
+  for (const c of POOL) for (const l of [[], [AD], [AP, AP, AP, AP, AP], [TANQUE, TANQUE, TANQUE, TANQUE, TANQUE], [TIRADOR, AD, AP, TANQUE, TANQUE]]) {
+    const r = await runasDe(c, l); assert.equal(r.runas.length, 9); assert.equal(idsDe(r)[0], claves[c]); assert.equal(r.riot, false); assert.ok(r.runas.every(x => /[a-z]/.test(x.nombre)));
+    assert.deepEqual(ordenar(D, r.principal.id, r.segunda.id, idsDe(r).slice(0, 6), idsDe(r).slice(6)), idsDe(r)); assert.notEqual(r.principal.id, r.segunda.id);
+  }
+});
+test('runas: cambian con el rival y con su equipo', async () => {
+  const lejos = await runasDe(39, [TIRADOR]); assert.equal(lejos.segunda.id, 8400); assert.ok(idsDe(lejos).includes(8444)); assert.match(lejos.motivos[8444], /lejos/);
+  const facil = await runasDe(39, [{ id: 266, f: AD }]); assert.equal(facil.segunda.id, 8300); assert.deepEqual(facil.motivos, {});
+  const jax = await runasDe(39, [{ id: 24, f: AD }]); assert.ok(idsDe(jax).includes(8473)); assert.match(jax.motivos[8473], /difícil/); // mal matchup
+  const tanques = await runasDe(777, [TANQUE, TANQUE, TANQUE, TANQUE, AD]); assert.ok(idsDe(tanques).includes(8017)); assert.ok(idsDe(tanques).includes(8242)); assert.ok(idsDe(tanques).includes(5013));
+  const poco = await runasDe(164, [AD, AD, AD, AD, AD].map(x => ({ ...x, cc: 0 }))); assert.ok(idsDe(poco).includes(8451)); assert.ok(!idsDe(poco).includes(8242));
+});
+test('runas: el resto de campeones usa la de Riot, y si no hay, nada', async () => {
+  const r = await runasDe(266, [TIRADOR]); assert.equal(r.riot, true); assert.ok(idsDe(r).includes(8444));
+  assert.equal(await runasDe(266, [AD], { riot: async () => [] }), null); assert.equal((await runasDe(39, [AD], { rol: 'MIDDLE' })).riot, true);
+  assert.equal(await recomendarRunas({ mio: 39 } as any, { nombres: {}, estilos: {} }, async () => []), null);
+});
+test('runas: importa en su página, no toca las tuyas y avisa si no puede', async () => {
+  const g = fuenteDemo(), r = await runasDe(39, [AD]), otra = await runasDe(39, [TIRADOR]);
+  await importar(g, r); await importar(g, otra); const l = await g.get('/lol-perks/v1/pages');
+  assert.deepEqual(l.map((p: any) => p.name), ['La mía', 'Atomic Elo']); assert.deepEqual(l[0].selectedPerkIds, [1]); assert.deepEqual(l[1].selectedPerkIds, idsDe(otra)); assert.equal((await g.get('/lol-perks/v1/currentpage')).name, 'Atomic Elo');
+  const lleno = fuenteDemo(); await assert.rejects(importar({ ...lleno, get: async x => x.endsWith('inventory') ? { canAddCustomPage: false } : lleno.get(x) }, r), /libres/); assert.equal((await lleno.get('/lol-perks/v1/pages')).length, 1);
+  const sordo = fuenteDemo(); await assert.rejects(importar({ ...sordo, post: async () => {} }, r), /no ha aceptado/);
+});
+test('runas solas: al bloquear, se rehacen si sale tu rival y respetan lo que toques', async () => {
+  const g = fuenteDemo(); let hecho = false, rival: any = [], rol = 'top', fase = 'ChampSelect';
+  const { ent } = montar({ ...g, get: async r => r.endsWith('gameflow-phase') ? fase : r.includes('champ-select') ? { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 39, assignedPosition: rol }], theirTeam: rival, actions: [[{ type: 'pick', actorCellId: 0, championId: 39, completed: hecho }]] } : g.get(r) });
+  const paginas = async () => (await g.get('/lol-perks/v1/pages')).filter((p: any) => p.name === 'Atomic Elo');
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); assert.ok(ent.estado().runas);
+  hecho = true; await ent.paso(); assert.equal((await paginas()).length, 0); // apagado de serie
+  await ent.accion('runasSolas', {}); assert.equal((await paginas()).length, 1); assert.match(ent.estado().enRunas, /Puestas/);
+  await ent.accion('elegir', { mio: 777, rival: 0, rol: 'TOP' }); await ent.paso(); assert.equal((await paginas())[0].selectedPerkIds[0], 8010); // mirar otro campeón no las cambia
+  await ent.accion('elegir', { mio: 0, rival: 0, rol: 'TOP' });
+  rival = [{ championId: 51 }]; await ent.accion('elegir', { mio: 0, rival: 51, rol: 'TOP' }); await ent.paso(); assert.ok((await paginas())[0].selectedPerkIds.includes(8444));
+  await g.put('/lol-perks/v1/currentpage', 7); await ent.accion('elegir', { mio: 0, rival: 266, rol: 'TOP' }); await ent.paso(); assert.match(ent.estado().enRunas, /cambiado tú/); assert.equal((await g.get('/lol-perks/v1/currentpage')).id, 7);
+  await ent.accion('runas', {}); assert.equal((await g.get('/lol-perks/v1/currentpage')).name, 'Atomic Elo'); // a mano sí
+  fase = 'InProgress'; await ent.paso(); await assert.rejects(ent.accion('runas', {}), /empezado/);
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;

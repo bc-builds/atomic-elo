@@ -31,6 +31,8 @@ export interface Ajustes {
   overlay: boolean;
   /** meter la build en la tienda del juego */
   tienda: boolean;
+  /** meter las runas solas al bloquear campeón */
+  runasSolas: boolean;
   overlayPos: { x: number; y: number } | null;
   /** el overlay de objetos */
   compras: boolean;
@@ -84,9 +86,14 @@ export interface Build {
   core: PiezaBuild[]; variables: (PiezaBuild & { otras: PiezaBuild[] })[];
   pide: string[]; vistas: number; conocidos: number;
 }
+/** Las nueve en el orden del cliente: cuatro, dos y tres fragmentos. «riot» es que la base es la recomendada del cliente */
+export interface Runas {
+  mio: number; rival: number; riot: boolean; principal: { id: number; nombre: string }; segunda: { id: number; nombre: string };
+  runas: { id: number; nombre: string }[]; motivos: Record<number, string>;
+}
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; runas: Runas | null; enRunas: string; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; moviendo?: boolean; version?: string; novedad?: string;
 }

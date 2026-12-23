@@ -68,7 +68,7 @@ const ESCUDAN: Record<number, number> = { 117: 2, 40: 2, 43: 2, 147: 2, 875: 2, 
 const PEGAN = new Set([157, 777, 23, 11, 24, 39, 114, 200, 234, 887, 48, 10]);       // cuerpo a cuerpo que viven del básico
 const NO_PEGAN = new Set([81, 202, 21, 110, 901, 42, 104]);                          // tiradores que viven de habilidades
 const MELES_CRITICO = new Set([157, 777, 23, 895]), SOLO_A_DISTANCIA = new Set([3085, 3094]);
-const A_DISTANCIA = new Set([85, 150, 126, 17, 133, 67, 10, 8, 13, 41, 50, 6, 68, 893, 112, 222]);
+export const A_DISTANCIA = new Set([85, 150, 126, 17, 133, 67, 10, 8, 13, 41, 50, 6, 68, 893, 112, 222]);
 /** Cuántos objetos se hace cada uno antes de las botas mejoradas. Los demás, uno */
 const BOTAS_EN: Record<number, number> = { 777: 0, 36: 2 };
 export const COMPONENTES = { fisico: 3123, magico: 3916, tanque: 3076 }, SALIDA = { espada: 1055, escudo: 1054, anillo: 1056, pocion: 2003 };

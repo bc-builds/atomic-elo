@@ -7,8 +7,9 @@ import { COLAS, leerPartida } from './partida';
 import { candidatos, recomendar, situacion } from './picks';
 import { foco, VERSION } from './repaso';
 import { permitir, verEn, type Reproductor } from './repeticion';
+import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
 import { aRol, contar, repartir, rivalDe } from './roles';
-import type { Build, Compra, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Partida, Pick, Rol, Turno, Vivo } from './tipos';
+import type { Build, Compra, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Partida, Pick, Rol, Runas, Turno, Vivo } from './tipos';
 import { draftDe, pistaDe, Seguidor, yoEnVivo } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
@@ -67,6 +68,12 @@ export class Entrenador {
   private build: Build | null = null;
   private elegido: { mio: number; rival: number; rol: Rol | null } = { mio: 0, rival: 0, rol: null };
   private picks: Pick[] = [];
+  datosRunas: DatosRunas = { nombres: {}, estilos: {} };
+  private runas: Runas | null = null;
+  private enRunas = '';       // lo que se le dice al usuario
+  private puestas: { clave: string; ids: number[] } | null = null; // las últimas metidas en este draft
+  private runasAMano = false; // las ha cambiado en el cliente: ya no se tocan solas
+  private poniendo = false;
   private repasada = 0; private viendo = ''; private abriendo = false;
   private invocador = 0;
   private enTienda = '';      // lo que se le dice al usuario
@@ -80,7 +87,7 @@ export class Entrenador {
     const { pistas, rolesRiot, ...d } = this.d;
     return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
       fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, picks: this.picks,
-      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, repasada: this.repasada, viendo: this.viendo };
+      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, runas: this.runas, enRunas: this.enRunas, repasada: this.repasada, viendo: this.viendo };
   }
 
   /** Un paso del bucle. No lanza nunca: sin cliente, simplemente se queda desconectado */
@@ -93,7 +100,7 @@ export class Entrenador {
       this.fase = fase;
       const draft = fase === 'ChampSelect' ? leerDraft(await this.fuente.get('/lol-champ-select/v1/session').catch(() => ({})), contar(this.d.partidas), this.d.rolesRiot) : null;
       if (!EN_JUEGO.includes(fase)) { this.enEsta = false; this.dePartida = null; }
-      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null }; this.metida = this.enTienda = ''; }
+      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; }
       // durante la partida se queda lo último del draft, para poder mirar la build
       if (!EN_JUEGO.includes(fase) && (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft))) {
         if (draft?.mio !== this.draft?.mio) this.elegido.mio = 0;
@@ -101,7 +108,7 @@ export class Entrenador {
         await this.calcular();
         this.o.cambia();
       } else if (fase !== antes) this.o.cambia();
-      if (fase === 'ChampSelect') await this.meterEnTienda();
+      if (fase === 'ChampSelect') { await this.meterEnTienda(); await this.runasSolas(); }
       if (fase === 'InProgress' && !this.partidaActual)
         this.partidaActual = (await this.fuente.get('/lol-gameflow/v1/session').catch(() => null))?.gameData?.gameId ?? 0;
       if (fase !== 'InProgress' && fase !== 'Reconnect' && this.partidaActual) {
@@ -111,7 +118,7 @@ export class Entrenador {
       if (fase === 'ChampSelect') return 1000;
     } catch {
       const estaba = this.fuente;
-      this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.picks = []; this.enEsta = false;
+      this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.runas = null; this.picks = []; this.enEsta = false;
       if (estaba) this.o.cambia();
     }
   }
@@ -154,6 +161,7 @@ export class Entrenador {
     const yo = await f.get('/lol-summoner/v1/current-summoner');
     this.d.puuid = yo.puuid; this.invocador = yo.summonerId ?? 0;
     this.objetos = leerObjetos(await f.get('/lol-game-data/assets/v1/items.json').catch(() => []));
+    this.datosRunas = leerRunas(await f.get('/lol-perks/v1/perks').catch(() => []), await f.get('/lol-perks/v1/styles').catch(() => []));
     this.nombre = yo.gameName ? `${yo.gameName}#${yo.tagLine}` : yo.displayName ?? '';
     const lista: any[] = await f.get('/lol-game-data/assets/v1/champion-summary.json').catch(() => []);
     for (const c of lista) if (c.id > 0) this.d.campeones[c.id] = { nombre: c.name, alias: c.alias };
@@ -190,11 +198,40 @@ export class Entrenador {
       this.picks = recomendar(m);
     }
     const d = this.draft, e = this.elegido, rol = d?.rol ?? e.rol ?? this.habitual(), mio = e.mio || d?.mio || 0, rival = rivalDe(d, rol, e.rival);
-    if (!mio) { this.build = null; return; }
+    if (!mio) { this.build = null; this.runas = null; return; }
     const rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : [])])], aliados = d?.aliados ?? [];
     await this.traerFichas([mio, ...rivales, ...aliados]);
-    this.build = armar({ mio, rol, rival, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas,
-      nombre: c => this.d.campeones[c]?.nombre ?? `Campeón ${c}` });
+    const x = { mio, rol, rival, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas, nombre: (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}` };
+    this.build = armar(x);
+    this.runas = await recomendarRunas(x, this.datosRunas, () => this.runasDeRiot(mio, rol));
+  }
+  private async runasDeRiot(mio: number, rol: Rol): Promise<any[]> {
+    for (const r of [rol, rol.toLowerCase()]) {
+      const l = await this.fuente?.get(`/lol-perks/v1/recommended-pages/champion/${mio}/position/${r}/map/11`).catch(() => null);
+      if (l?.length) return l;
+    }
+    return [];
+  }
+  private async ponerRunas() {
+    const r = this.runas, f = this.fuente;
+    if (!r || !f || this.poniendo) return;
+    this.poniendo = true;
+    const ids = r.runas.map(x => x.id);
+    this.puestas = { clave: ids.join(), ids };
+    try { await importar(f, r); this.enRunas = 'Puestas en el cliente, en la página «Atomic Elo».'; }
+    catch (e) { this.enRunas = (e as any).estado || (e as any).code ? 'El cliente no ha dejado poner las runas.' : (e as Error).message; throw Error(this.enRunas); }
+    finally { this.poniendo = false; this.o.cambia(); }
+  }
+  /** Al bloquear campeón, y otra vez si cambian porque salen más rivales. Si las tocas tú, se queda como lo dejes */
+  private async runasSolas() {
+    const r = this.runas, d = this.draft;
+    if (!this.d.ajustes.runasSolas || this.runasAMano || !r || !d?.turno?.hecho || !d.rol || r.mio !== d.mio) return;
+    if (this.puestas?.clave === r.runas.map(x => x.id).join()) return;
+    if (this.puestas) {
+      const p = await buscarPagina(this.fuente!).catch(() => null), actual = await this.fuente!.get('/lol-perks/v1/currentpage').catch(() => null);
+      if (!p || actual?.id !== p.id || !mismas(p.selectedPerkIds, this.puestas.ids)) { this.runasAMano = true; this.enRunas = 'Las has cambiado tú, así que no las toco.'; this.o.cambia(); return; }
+    }
+    await this.ponerRunas().catch(() => {});
   }
   /** Solo si lo has activado, y sin tocar los conjuntos que ya tengas */
   private async meterEnTienda() {
@@ -331,6 +368,16 @@ export class Entrenador {
       case 'tienda':
         d.ajustes.tienda = !d.ajustes.tienda; this.metida = this.enTienda = '';
         if (d.ajustes.tienda && this.fase === 'ChampSelect') await this.meterEnTienda();
+        break;
+      case 'runas':
+        if (!this.runas) throw Error('Aún no hay runas que poner.');
+        if (EN_JUEGO.includes(this.fase)) throw Error('La partida ya ha empezado.');
+        this.runasAMano = false;
+        await this.ponerRunas();
+        return;
+      case 'runasSolas':
+        d.ajustes.runasSolas = !d.ajustes.runasSolas;
+        if (d.ajustes.runasSolas && this.fase === 'ChampSelect') await this.runasSolas();
         break;
       case 'diario': d.diario[Number(x.id)] = { animo: num(x.animo, 0, 5), error: texto(x.error, 60), nota: texto(x.nota) }; break;
       case 'nota': {

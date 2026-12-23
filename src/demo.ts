@@ -1,5 +1,6 @@
 import { BASES } from './build';
 import { OBJETOS } from './demo-objetos';
+import { FRAGMENTOS, RUNAS } from './demo-runas';
 import type { Compra, Fuente } from './tipos';
 
 // Datos inventados con la misma forma que los del cliente: así la demo pasa por el mismo código que lo real
@@ -73,9 +74,15 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
     fechas.push(ahora - 86_400_000 * dia - (n + 1) * 2_700_000);
   const todas = fechas.reverse().map((f, i) => crear(i, f));
   let tienda: any = { accountId: 1, timestamp: 0, itemSets: [{ uid: 'mio', title: 'El mío', blocks: [] }] };
+  const paginas: any[] = [{ id: 7, name: 'La mía', isEditable: true, isValid: true, selectedPerkIds: [1] }];
+  let actual = 7;
   return {
-    async put(_ruta, cuerpo) { tienda = cuerpo; },
-    async post() {},
+    async put(ruta, cuerpo: any) {
+      if (ruta.endsWith('currentpage')) actual = cuerpo;
+      else if (ruta.includes('/lol-perks/')) { const i = paginas.findIndex(p => p.id === Number(ruta.split('/').at(-1))); paginas[i] = cuerpo; if (cuerpo.current) actual = cuerpo.id; }
+      else tienda = cuerpo;
+    },
+    async post(ruta, cuerpo: any) { if (ruta.endsWith('/pages')) { paginas.push({ ...cuerpo, id: 90 + paginas.length, isEditable: true, isValid: true }); actual = paginas.at(-1).id; } },
     async bin() { throw Error('la demo no lleva iconos'); },
     async get(ruta) {
       const id = Number(ruta.split('/').at(-1)), una = todas.find(t => t.juego.gameId === id);
@@ -87,6 +94,12 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       }
       if (ruta.endsWith('current-summoner')) return { puuid: YO, summonerId: 1, gameName: 'Invocador', tagLine: 'DEMO' };
       if (ruta.endsWith('champion-summary.json')) return CAMPEONES.map(([id, name, alias]) => ({ id, name, alias }));
+      if (ruta.endsWith('/lol-perks/v1/perks')) return [...RUNAS.flatMap(x => x[2].flat()), ...FRAGMENTOS.flat()].map(([id, name]) => ({ id, name, iconPath: '' }));
+      if (ruta.endsWith('/lol-perks/v1/styles')) return RUNAS.map(([id, name, filas]) => ({ id, name, slots: [...filas.map((l, i) => ({ type: i ? 'kMixedRegularSplashable' : 'kKeyStone', perks: l.map(y => y[0]) })), ...FRAGMENTOS.map(l => ({ type: 'kStatMod', perks: l.map(y => y[0]) }))] }));
+      if (ruta.includes('/recommended-pages/')) return [{ primaryPerkStyleId: 8000, secondaryPerkStyleId: 8400, keystone: { id: 8010 }, perks: [8010, 9111, 9105, 8299, 8444, 8451, 5008, 5008, 5001].map(id => ({ id })) }];
+      if (ruta.endsWith('/lol-perks/v1/pages')) return structuredClone(paginas);
+      if (ruta.endsWith('/currentpage')) return structuredClone(paginas.find(p => p.id === actual));
+      if (ruta.endsWith('/lol-perks/v1/inventory')) return { canAddCustomPage: true };
       if (ruta.includes('/item-sets/')) return tienda;
       if (ruta.endsWith('/items.json')) return OBJETOS.map(([id, name, priceTotal, mejora, from]) => ({ id, name, priceTotal, from, inStore: true, to: mejora ? [1] : [] }));
       if (ruta.includes('/v1/champions/')) {

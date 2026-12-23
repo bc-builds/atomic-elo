@@ -1,0 +1,25 @@
+// Runas del parche 16.24 para la demo y las pruebas: rama, nombre y filas. La app de verdad las pide al cliente
+export const RUNAS: [number, string, [number, string][][]][] = [
+  [8100, "Dominación", [[[8112, "Electrocutar"], [8128, "Cosecha oscura"], [9923, "Lluvia de cuchillas"]],
+    [[8126, "Golpe bajo"], [8139, "Sabor a sangre"], [8143, "Impacto repentino"]],
+    [[8137, "Sexto sentido"], [8140, "Recuerdo macabro"], [8141, "Guardián de profundidad"]],
+    [[8135, "Cazador de tesoros"], [8105, "Cazador incesante"], [8106, "Cazador definitivo"]]]],
+  [8300, "Inspiración", [[[8351, "Mejora glacial"], [8360, "Libro de hechizos"], [8369, "Primer golpe"]],
+    [[8306, "Destello hextech"], [8304, "Calzado mágico"], [8321, "Reembolso"]],
+    [[8313, "Tónico triple"], [8352, "Tónico de distorsión temporal"], [8345, "Entrega de galletas"]],
+    [[8347, "Perspicacia cósmica"], [8410, "Velocidad de acercamiento"], [8316, "Manitas"]]]],
+  [8000, "Precisión", [[[8005, "Ataque intensificado"], [8008, "Compás letal"], [8021, "Pies veloces"], [8010, "Conquistador"]],
+    [[9101, "Absorber vida"], [9111, "Triunfo"], [8009, "Claridad mental"]],
+    [[9104, "Leyenda: Presteza"], [9105, "Leyenda: Velocidad"], [9103, "Leyenda: Linaje"]],
+    [[8014, "Golpe de gracia"], [8017, "Derribado"], [8299, "Último esfuerzo"]]]],
+  [8400, "Valor", [[[8437, "Garras del inmortal"], [8439, "Reverberacción"], [8465, "Protector"]],
+    [[8446, "Demoler"], [8463, "Fuente de vida"], [8401, "Golpe de escudo"]],
+    [[8429, "Condicionamiento"], [8444, "Fuerzas renovadas"], [8473, "Revestimiento de huesos"]],
+    [[8451, "Sobrecrecimiento"], [8453, "Revitalizar"], [8242, "Inquebrantable"]]]],
+  [8200, "Brujería", [[[8214, "Invocar a Aery"], [8229, "Cometa arcano"], [8230, "Tensión del saqueador de tormentas"], [8992, "Toque de muerte ígnea"]],
+    [[8224, "Arcanólogo axiomático"], [8226, "Banda de maná"], [8275, "Capa del nimbo"]],
+    [[8210, "Trascendencia"], [8234, "Celeridad"], [8233, "Concentración absoluta"]],
+    [[8237, "Piroláser"], [8232, "Caminar sobre agua"], [8236, "Se avecina tormenta"]]]],
+];
+export const FRAGMENTOS: [number, string][][] = [[[5008, "Fuerza adaptable"], [5005, "Velocidad de ataque"], [5007, "Velocidad de habilidades"]],
+  [[5008, "Fuerza adaptable"], [5010, "Velocidad de movimiento"], [5001, "Vida por nivel"]], [[5011, "Vida"], [5013, "Tenacidad"], [5001, "Vida por nivel"]]];

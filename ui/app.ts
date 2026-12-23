@@ -4,7 +4,7 @@ import { COLAS } from '../src/partida';
 import { ordenDe } from '../src/build';
 import { foco } from '../src/repaso';
 import { rivalDe } from '../src/roles';
-import type { Build, Estado, Jugada, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Rol } from '../src/tipos';
+import type { Build, Estado, Jugada, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Rol, Runas } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 
 declare const window: Window & { elo: {
@@ -143,6 +143,17 @@ const notaMatchup = (mio: number, rival: number) => `<form data-auto="nota" data
 
 const iconoDe = (p: PiezaBuild) => `<span class="cara" aria-hidden="true">${esc(p.nombre.slice(0, 2))}${e.demo ? '' : `<span class="trama"><img src="champ://o${p.id}/" alt=""></span>`}</span>`;
 const objeto = (p: PiezaBuild) => `<li>${iconoDe(p)}<div><b>${esc(p.nombre)}</b>${p.motivo ? `<span>${esc(p.motivo)}</span>` : ''}</div><i>${p.precio}</i></li>`;
+function panelRunas(r: Runas | null, mio: number) {
+  if (!mio) return '';
+  if (!r) return e.build ? `<section class="panel"><h2>Runas</h2>${vacio('El cliente no ha dado las runas de este campeón.')}</section>` : '';
+  const una = (x: Runas['runas'][number], i: number) => `<li class="${i === 0 ? 'clave' : ''}"><span class="cara" aria-hidden="true">${esc(x.nombre.slice(0, 2))}${e.demo ? '' : `<span class="trama"><img src="champ://r${x.id}/" alt=""></span>`}</span><div><b>${esc(x.nombre)}</b>${r.motivos[x.id] ? `<span>${esc(r.motivos[x.id])}</span>` : ''}</div></li>`;
+  return `<section class="panel build runas"><div class="cab"><h2>Runas de ${esc(campeon(r.mio))}${r.rival ? ` contra ${esc(campeon(r.rival))}` : ''}</h2><div class="grupo">${boton('runas', '', 'Importar')}${boton('runasSolas', '', e.ajustes.runasSolas ? 'Solas al bloquear: sí' : 'Solas al bloquear: no', 'accion', `aria-pressed="${e.ajustes.runasSolas}"`)}</div></div>
+  ${e.enRunas ? `<p role="status">${esc(e.enRunas)}</p>` : ''}
+  <div class="columnas"><div><h3>${esc(r.principal.nombre)}</h3><ul class="objetos">${r.runas.slice(0, 4).map(una).join('')}</ul></div>
+  <div><h3>${esc(r.segunda.nombre)}</h3><ul class="objetos">${r.runas.slice(4, 6).map((x, i) => una(x, i + 1)).join('')}</ul></div>
+  <div><h3>Fragmentos</h3><ul class="objetos">${r.runas.slice(6).map((x, i) => una(x, i + 1)).join('')}</ul></div></div>
+  <p class="pie">${r.riot ? 'Parte de la página que recomienda Riot en el cliente' : `Parte de la página más usada de ${esc(campeon(r.mio))}`}${Object.keys(r.motivos).length ? ' y cambia lo que lleva un motivo debajo' : ', que aquí encaja tal cual'}. Tus otras páginas no se tocan.</p></section>`;
+}
 function panelBuild(b: Build | null, mio: number, support: boolean) {
   if (!mio) return '';
   if (!b) return `<section class="panel"><h2>Build</h2>${vacio(support ? 'De support no hago builds, solo del resto de roles.' : 'Abre el cliente del LoL para sacarla: los objetos y sus precios vienen de ahí.')}</section>`;
@@ -178,7 +189,7 @@ function draft() {
   const nombres = Object.entries(e.campeones).map(([k, c]) => [k, c.nombre] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
   const mio = dMio || d?.mio || 0, rival = rivalDe(d, d?.rol ?? r, dRival);
   const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
-  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${panelPicks(mio, d?.rol ?? r)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
+  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${panelPicks(mio, d?.rol ?? r)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
   <div class="dos"><section class="panel"><h2>Tus campeones de ${ROLES[r]}</h2>${pool.length ? `<table class="pool"><thead><tr><th>Campeón</th><th>Ganadas</th><th>Partidas</th><th>${rival ? 'Contra ' + esc(campeon(rival)) : ''}</th></tr></thead><tbody>${pool.map(c => {
     const x = contra.filter(p => p.campeon === c.campeon), no = d?.fuera.includes(c.campeon);
     return `<tr class="${no ? 'fuera' : ''}"><td>${boton('mio', c.campeon, `${cara(c.campeon)}<span>${esc(campeon(c.campeon))}</span>`, 'enlace', `aria-pressed="${mio === c.campeon}"`)}${no ? ' <span>fuera</span>' : ''}</td><td>${pct(c.wr)}</td><td>${c.n}</td><td>${rival ? x.length ? `${x.filter(p => p.gana).length} de ${x.length}` : 'nunca' : ''}</td></tr>`;
@@ -277,6 +288,8 @@ document.addEventListener('click', async ev => {
     case 'ir': vista = v as Vista; abierta = null; pintar(); scrollTo(0, 0); break;
     case 'rol': rol = v as MiRol; pintar(); elegir(); break;
     case 'tienda': await hacer('tienda'); break;
+    case 'runas': { const r = await hacer('runas'); if (r.ok) avisar('Runas puestas en el cliente.'); break; }
+    case 'runasSolas': await hacer('runasSolas'); break;
     case 'poolFuera': await hacer('pool', { rol: rolActual(), id: v }); break;
     case 'verMetrica': metrica = v as Metrica; pintar(); break;
     case 'cola': cola = v; pintar(); break;

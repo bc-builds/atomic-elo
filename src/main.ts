@@ -98,12 +98,12 @@ app.whenReady().then(() => {
   }
 
   protocol.handle('champ', async pet => {
-    const [, tipo, num] = /^([co])(\d+)$/.exec(new URL(pet.url).hostname) ?? [], id = Number(num);
+    const [, tipo, num] = /^([cor])(\d+)$/.exec(new URL(pet.url).hostname) ?? [], id = Number(num);
     if (!Number.isInteger(id) || id <= 0) return new Response(null, { status: 404 });
-    const carpeta = join(app.getPath('userData'), 'iconos'), f = join(carpeta, (tipo === 'o' ? 'o' : '') + id + '.png');
+    const carpeta = join(app.getPath('userData'), 'iconos'), f = join(carpeta, (tipo === 'c' ? '' : tipo) + id + '.png');
     try {
       if (!existsSync(f)) {
-        const png = await entrenador.fuente!.bin(tipo === 'o' ? entrenador.objetos[id].icono : `/lol-game-data/assets/v1/champion-icons/${id}.png`);
+        const png = await entrenador.fuente!.bin(tipo === 'o' ? entrenador.objetos[id].icono : tipo === 'r' ? entrenador.datosRunas.nombres[id].icono : `/lol-game-data/assets/v1/champion-icons/${id}.png`);
         mkdirSync(carpeta, { recursive: true });
         writeFileSync(f, png);
       }
