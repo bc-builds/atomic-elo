@@ -61,6 +61,12 @@ const MANERAS: Record<number, Manera> = {
   164: { calzar: 1, piezas: { 3078: [3057, 3044, 3051], 3074: [3077, 1053, 3133] } },                      // Camille: Brillo cuanto antes
   777: { calzar: 1, piezas: { 3153: [1043, 1053, 1037], 6673: [6670, 1037], 3031: [1038, 1037, 1018] } },  // Yone: Grebas y luego velocidad de ataque
   157: { calzar: 1, piezas: { 6673: [6670, 1037], 3031: [1038, 1037, 1018], 6333: [3133, 1037, 2019] } }, // Yasuo: Carcaj del mediodía antes que el Pico
+  67: { calzar: 1, piezas: { 3153: [1053, 1043, 1037], 3124: [1043, 1037, 1052] } },                        // Vayne: Cetro para aguantar la línea
+  145: { calzar: 1, piezas: { 6672: [6690, 1043, 3051], 3124: [1043, 1037, 1052] } },                      // Kai'Sa
+  222: { calzar: 1, piezas: { 2523: [1037, 6670, 1036], 3085: [3086, 3144], 3031: [1038, 1037, 1018] } },  // Jinx
+  81: { calzar: 1, piezas: { 3078: [3057, 3044, 3051], 3004: [3070, 3133, 1036] }, antes: [[3004, 3070]] }, // Ezreal: la Lágrima cuanto antes, que tarda en cargarse
+  804: { calzar: 1, piezas: { 3032: [1038, 3144, 1036], 3085: [3086, 3144], 3031: [1038, 1037, 1018] } },  // Yunara
+  42: { calzar: 1, piezas: { 3508: [3057, 3133, 1018], 6676: [3134, 1037, 1018], 3031: [1038, 1037, 1018] } }, // Corki: Brillo cuanto antes
   10: { calzar: 1, piezas: { 3115: [1043, 1026, 3108], 2510: [3057, 1026, 3067, 1042] } },                 // Kayle
   36: { calzar: null, piezas: { 3083: [1011, 1011, 3801], 3084: [1011, 1011, 3801], 3748: [3077, 1011, 2021] }, antes: [[3083, 1011], [3083, 1011], [3084, 1011]] }, // Mundo: tres cinturones
   82: { calzar: 1, piezas: { 4633: [3147, 3108], 3116: [1026, 1011, 1052], 6653: [3147, 2508] } },         // Mordekaiser
@@ -131,6 +137,17 @@ export function comprar(b: Build, llevo: Llevo[], oro: number, tiempo: number, O
   // va en orden, salvo que ya tengas bastante metido en otro de los que quedan
   const otro = quedan.reduce((a, p) => pagado(p) > pagado(a) ? p : a), meta = pagado(otro) - pagado(quedan[0]) >= 900 ? otro : quedan[0];
   const pasos = camino([meta, ...quedan.filter(p => p !== meta)], b, bolsaDe(mias), O, oro, meta === quedan[0]), libres = HUECOS - enBolsa.length;
+  // si lo que toca no te llega ni a trozos, se adelanta lo siguiente que sí: volver a línea con el oro encima no sirve de nada
+  for (let i = 0, queda = oro; i < pasos.length && i < 8; i++) {
+    const p = pasos[i];
+    if (p.precio > queda) {
+      if (p.fin || !p.nodo || cestas(p.nodo, queda).length > 1) break;
+      const j = pasos.findIndex((x, n) => n > i && n <= i + 4 && !x.fin && x.precio <= queda);
+      if (j < 0) break;
+      pasos.splice(i, 0, ...pasos.splice(j, 1));
+    }
+    queda -= pasos[i].precio;
+  }
   let suma = 0;
   const sumas = pasos.map(p => suma += p.precio), llega = sumas.filter(s => s <= oro).length;
   const ocupa = (l: Paso[]) => juntar(l).reduce((s, p) => s + p.huecos, 0);

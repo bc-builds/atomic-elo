@@ -50,7 +50,7 @@ export const BASES: Record<number, [Clase, number[], number?, [number, number][]
   22: ['critico', [3032, 3085, 3031]], 236: ['critico', [3508, 6675, 3031], 3158], 21: ['critico', [6676, 3031], 3009], 119: ['critico', [3072, 6676, 3031]], 18: ['critico', [3032, 3094, 3031]],
   67: ['impacto', [3153, 3124, 3302]], 96: ['impacto', [3153, 3124, 3302]], 110: ['impacto', [3153, 3124, 3302]], 429: ['impacto', [3153, 3124, 3302]], 29: ['critico', [3032, 3085, 3031]],
   15: ['critico', [3508, 6675, 3031]], 360: ['critico', [6676, 3031, 3072]], 498: ['critico', [3508, 6675, 3031]], 523: ['critico', [3032, 3031, 3085]], 895: ['critico', [3508, 3031, 3046]],
-  901: ['critico', [3508, 3094, 3031], 3158], 804: ['critico', [6672, 3085, 3031]], 221: ['critico', [3032, 3085, 3031]], 42: ['critico', [3508, 6676, 3031], 0], 166: ['critico', [6676, 3031]], 235: ['critico', [6676, 3094, 3031], 3009],
+  901: ['critico', [3508, 3094, 3031], 3158], 804: ['critico', [3032, 3085, 3031], 3008, [[6672, 2.4]]], 221: ['critico', [3032, 3085, 3031]], 42: ['critico', [3508, 6676, 3031], 3008], 166: ['critico', [6676, 3031]], 235: ['critico', [6676, 3094, 3031], 3009],
   // top
   266: ['luchador', [6610, 3071]], 24: ['luchador', [3078, 6610]], 58: ['luchador', [6692, 3071]], 86: ['luchador', [6631, 3071]], 122: ['luchador', [6631, 3742]],
   875: ['luchador', [6631, 3053]], 114: ['luchador', [3074, 3078]], 92: ['luchador', [6692, 3071], 3158], 150: ['luchador', [3078, 3071]], 80: ['luchador', [6692, 3071]],
@@ -64,8 +64,9 @@ export const BASES: Record<number, [Clase, number[], number?, [number, number][]
 };
 /** Abajo se los hacen de otra manera */
 const BASES_BOT: Record<number, number[]> = { 157: [6673, 3031, 6333] };
-/** Abajo, el que empieza con otra cosa: a Yasuo la velocidad de ataque le acorta la Q, por eso Arco de Doran y Grebas lo primero */
-const SALIDA_BOT: Record<number, [id: number, motivo: string]> = { 157: [1086, 'La velocidad de ataque te acorta la Q'] }, BOTAS_BOT: Record<number, number> = { 157: 0 };
+/** Abajo tus ADC empiezan con Arco de Doran (16.24). A Yasuo la velocidad de ataque le acorta la Q: por eso también Grebas lo primero */
+const ARCO = [1086, 'La que más se usa abajo ahora'] as [number, string];
+const SALIDA_BOT: Record<number, [id: number, motivo: string]> = { 67: ARCO, 145: ARCO, 222: ARCO, 81: ARCO, 804: ARCO, 42: ARCO, 157: [1086, 'La velocidad de ataque te acorta la Q'] }, BOTAS_BOT: Record<number, number> = { 157: 0 };
 // lo que la ficha del cliente no dice. 2 es mucho, 1 es algo
 const CURAN: Record<number, number> = { 266: 2, 16: 2, 8: 2, 517: 2, 50: 2, 36: 2, 350: 2, 37: 1, 267: 1, 19: 2, 233: 2, 9: 1, 420: 1, 114: 1, 2: 1, 360: 1, 106: 1, 154: 1, 122: 1, 141: 1, 200: 1, 234: 1, 39: 1, 887: 1, 235: 1, 895: 1, 23: 1, 77: 1, 11: 1, 58: 1, 44: 1, 147: 1, 902: 1, 75: 1 };
 const ESCUDAN: Record<number, number> = { 117: 2, 40: 2, 43: 2, 147: 2, 875: 2, 98: 1, 427: 2, 61: 1, 157: 1, 92: 1, 223: 2, 72: 1, 14: 2, 82: 2, 99: 1, 350: 1, 497: 1, 888: 1, 164: 1 };
