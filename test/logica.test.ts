@@ -9,7 +9,7 @@ import { Almacen } from '../src/almacen';
 import { armar, BASES, conjuntos, gruposDe, ordenDe, leerFicha, leerObjetos } from '../src/build';
 import { OBJETOS } from '../src/demo-objetos';
 import { botasGratis, comprar, pendientes } from '../src/compra';
-import { evaluar, ganarPerder, lpTotal, lunes, nombreTotal, porCampeon, progreso, rachaMala, sesiones } from '../src/analisis';
+import { buscarCampeon, evaluar, ganarPerder, listaCampeones, lpTotal, lunes, nombreTotal, ordenarPool, porCampeon, progreso, rachaMala, sesiones } from '../src/analisis';
 import { fuenteDemo, vivoDemo } from '../src/demo';
 import { Entrenador, leerDraft, leerTurno } from '../src/entrenador';
 import { buscarCliente } from '../src/lcu';
@@ -667,6 +667,19 @@ test('cs: manda lo que pone en la pantalla, y si se tapa sigue por el oro', () =
   assert.equal(lee(20, 28, 20), 28); assert.equal(lee(20, null, 20), 29); assert.equal(c.seguro, false); assert.equal(lee(30, 30, 14), 30);
   assert.equal(lee(30, 38), 30); assert.equal(lee(30, 30), 30); assert.equal(lee(30, 31), 31); // una lectura suelta rara no cuela
   assert.equal(c.muestras, 8);
+});
+test('mis campeones: sin repetidos, por orden y se buscan escribiendo', async () => {
+  const c = (nombre: string, alias = nombre) => ({ nombre, alias }), L = { 82: c('Mordekaiser'), 36: c('Dr. Mundo', 'DrMundo'), 145: c("Kai'Sa", 'Kaisa'), 222: c('Jinx'), 3222: c('Jinx', 'Strawberry_Jinx'), 62: c('Wukong', 'MonkeyKing'), 64: c('Lee Sin', 'LeeSin'), 104: c('Graves') };
+  assert.deepEqual(listaCampeones(L).map(x => x[0]), [36, 104, 222, 145, 64, 82, 62]);
+  assert.deepEqual(ordenarPool([82, 3222, 36, 222, 36], L), [36, 222, 82]); assert.deepEqual(ordenarPool([82, 36], {}), [82, 36]); // sin cliente no se pierde nada
+  const b = (t: string, f: number[] = []) => buscarCampeon(t, L, f).map(x => x[0]);
+  assert.deepEqual(b('mundo'), [36]); assert.deepEqual(b('KAISA'), [145]); assert.deepEqual(b('jínx'), [222]); assert.deepEqual(b('monkey'), [62]); assert.deepEqual(b('sin'), [64]);
+  assert.deepEqual(b('jinx', [222]), []); assert.deepEqual(b(' '), []); assert.deepEqual(b('zzz'), []);
+  const almacen = new Almacen(null), ent = new Entrenador({ almacen, buscar: () => null, vivo: async () => { throw Error(); }, cambia() {}, overlay() {}, compras() {}, avisar() {}, demo: true, rep: null as any, carpetas: () => [] });
+  almacen.datos.campeones = L; almacen.datos.ajustes.pool.BOTTOM = [];
+  for (const id of [82, 222, 36, 145, 62, 64, 104]) await ent.accion('pool', { rol: 'BOTTOM', id, dentro: true });
+  assert.deepEqual(almacen.datos.ajustes.pool.BOTTOM, [36, 104, 222, 145, 64, 82, 62]); // más de cuatro, sin tope
+  await ent.accion('pool', { rol: 'BOTTOM', id: 222 }); assert.ok(!almacen.datos.ajustes.pool.BOTTOM.includes(222));
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;

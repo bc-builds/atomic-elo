@@ -1,5 +1,5 @@
 import { Almacen } from './almacen';
-import { leerRango, rachaMala } from './analisis';
+import { leerRango, ordenarPool, rachaMala } from './analisis';
 import { armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { botasGratis, calzadoMagico, comprar } from './compra';
 import { lecciones, malRato, mias, miDuelo } from './aprender';
@@ -187,6 +187,8 @@ export class Entrenador {
     this.nombre = yo.gameName ? `${yo.gameName}#${yo.tagLine}` : yo.displayName ?? '';
     const lista: any[] = await f.get('/lol-game-data/assets/v1/champion-summary.json').catch(() => []);
     for (const c of lista) if (c.id > 0) this.d.campeones[c.id] = { nombre: c.name, alias: c.alias };
+    const a = this.d.ajustes;
+    a.pool = { TOP: ordenarPool(a.pool.TOP, this.d.campeones), BOTTOM: ordenarPool(a.pool.BOTTOM, this.d.campeones) };
     const rec: Record<string, any> = await f.get('/lol-perks/v1/recommended-champion-positions').catch(() => ({}));
     for (const [id, x] of Object.entries(rec)) {
       const l = (x?.recommendedPositions ?? []).map(aRol).filter((r: Rol | null): r is Rol => !!r);
@@ -450,7 +452,7 @@ export class Entrenador {
       case 'pool': {
         const r = rol(x.rol), id = Number(x.id), sin = d.ajustes.pool[r].filter(c => c !== id);
         if (!d.campeones[id]) throw Error('Campeón no válido.');
-        d.ajustes.pool = { ...d.ajustes.pool, [r]: x.dentro ? [...sin, id] : sin };
+        d.ajustes.pool = { ...d.ajustes.pool, [r]: ordenarPool(x.dentro ? [...sin, id] : sin, d.campeones) };
         if (this.draft) await this.calcular();
         break;
       }

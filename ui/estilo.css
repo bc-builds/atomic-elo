@@ -54,6 +54,8 @@ section, .dos { margin: 0 0 28px; }
 .picks td, .picks th { padding-inline: 8px; }
 .chapas { display: flex; flex-wrap: wrap; margin: 0 0 14px; padding: 0 1px 1px 0; }
 .chapas .accion { margin: 0 -1px -1px 0; box-shadow: none; }
+#hallados { margin-top: 12px; }
+.chapas .primero { background: var(--b); color: var(--n); }
 .build .columnas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; }
 .build h3:first-child { margin-top: 4px; }
 .objetos, .pide { list-style: none; margin: 8px 0 0; padding: 0; }

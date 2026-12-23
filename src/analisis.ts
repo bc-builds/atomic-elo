@@ -99,3 +99,25 @@ export function leerRango(j: any, fecha: number): Rango | null {
   if (!q || !TIER[q.tier]) return null;
   return { fecha, tier: q.tier, division: q.division, lp: q.leaguePoints, total: lpTotal(q.tier, q.division, q.leaguePoints) };
 }
+
+const llano = (t: string) => t.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+type Campeones = Record<string, { nombre: string; alias: string }>;
+/** Todos por orden alfabético y una vez cada uno: el cliente puede traer el mismo nombre con otro número, y el bueno es el más bajo */
+export function listaCampeones(l: Campeones): [number, string][] {
+  const m = new Map<string, [number, string]>();
+  for (const [k, c] of Object.entries(l)) { const n = Number(k), x = m.get(llano(c.nombre)); if (!x || n < x[0]) m.set(llano(c.nombre), [n, c.nombre]); }
+  return [...m.values()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+}
+/** Tus campeones sin repetidos y por orden alfabético */
+export function ordenarPool(pool: number[], l: Campeones): number[] {
+  const todos = listaCampeones(l), orden = new Map(todos.map(([id], i) => [id, i])), porNombre = new Map(todos.map(([id, n]) => [llano(n), id]));
+  const bueno = (c: number) => l[c] ? porNombre.get(llano(l[c].nombre))! : c;
+  return [...new Set(pool.map(bueno))].sort((a, b) => (orden.get(a) ?? Infinity) - (orden.get(b) ?? Infinity) || 0);
+}
+/** Lo que encaja con lo escrito, sin mirar tildes, espacios ni apóstrofos. Primero los que empiezan así */
+export function buscarCampeon(texto: string, l: Campeones, fuera: number[] = []): [number, string][] {
+  const t = llano(texto);
+  if (!t) return [];
+  const nota = ([id, n]: [number, string]) => llano(n) === t ? 0 : llano(n).startsWith(t) ? 1 : n.split(/[\s'.]+/).some(x => llano(x).startsWith(t)) ? 2 : llano(n).includes(t) || llano(l[id].alias).startsWith(t) ? 3 : 9;
+  return listaCampeones(l).filter(x => !fuera.includes(x[0]) && nota(x) < 9).sort((a, b) => nota(a) - nota(b));
+}

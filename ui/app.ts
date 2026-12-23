@@ -1,4 +1,4 @@
-import { errores, evaluar, ganarPerder, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, rachaMala, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
+import { buscarCampeon, errores, evaluar, ganarPerder, listaCampeones, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, rachaMala, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
 import { CLAVES, CONSEJOS, distancia, formato, METRICAS } from '../src/metricas';
 import { COLAS } from '../src/partida';
 import { ordenDe } from '../src/build';
@@ -19,7 +19,7 @@ const ANIMOS = ['', 'Fatal', 'Mal', 'Normal', 'Bien', 'Genial'];
 
 let e: Estado;
 let vista: Vista = 'inicio', rol: MiRol | null = null, cola = 'solo', metrica: Metrica = 'csMin', abierta: number | null = null;
-let dMio = 0, dRival = 0, sucio = false, pendiente = false, repasada = 0;
+let dMio = 0, dRival = 0, sucio = false, pendiente = false, repasada = 0, busca = '';
 const abiertos = new Set<string>();
 let dibujos: ((el: HTMLElement) => void)[] = [];
 
@@ -235,7 +235,7 @@ function panelPicks(mio: number, r: Rol) {
 function draft() {
   const d = e.draft, r = d?.rol === 'TOP' || d?.rol === 'BOTTOM' ? d.rol : rolActual();
   const del = e.partidas.filter(p => p.rol === r), pool = porCampeon(del).slice(0, 12);
-  const nombres = Object.entries(e.campeones).map(([k, c]) => [k, c.nombre] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
+  const nombres = listaCampeones(e.campeones).map(([k, n]) => [String(k), n] as [string, string]);
   const mio = dMio || d?.mio || 0, rival = rivalDe(d, d?.rol ?? r, dRival);
   const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
   return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${!d?.rol || d.rol === r ? panelObjetivo(r, true) : ''}${!d || d.banea ? panelBaneos(e.baneos, mio, !!d) : ''}${panelPicks(mio, d?.rol ?? r)}${panelLecciones(e.lecciones, mio, rival)}${panelPlan(e.plan)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
@@ -269,6 +269,21 @@ function semana() {
   <section class="panel"><h2>Errores que más repites</h2>${err.length ? `<p>De lo que apuntas en el diario, en tus últimas 50 partidas.</p><ul class="errores">${err.map(x => `<li><span>${esc(x.nombre)}</span><b>${x.n}</b><div class="avance" style="--p:${x.n / max * 100}%"><i></i></div></li>`).join('')}</ul>` : vacio('Abre una partida y apunta el error principal. Aquí verás cuál se repite.')}</section></div>`;
 }
 
+// lo que sale debajo al escribir un campeón. Con Intro entra el primero
+const encontrados = () => buscarCampeon(busca, e.campeones, e.ajustes.pool[rolActual()]).slice(0, 6);
+function hallados() {
+  if (!busca.trim()) return '';
+  const l = encontrados(), ya = buscarCampeon(busca, e.campeones)[0];
+  return l.length ? `<div class="chapas">${l.map(([id, n], i) => boton('poolDentro', id, esc(n), 'accion' + (i ? '' : ' primero'), `aria-label="Añadir ${esc(n)}"`)).join('')}</div>`
+    : vacio(!Object.keys(e.campeones).length ? 'Abre el cliente del LoL para cargar los campeones.' : ya ? `${esc(ya[1])} ya está.` : 'No hay ninguno con ese nombre.');
+}
+async function meter(id: number) {
+  const r = await hacer('pool', { rol: rolActual(), id, dentro: true });
+  if (r.ok) busca = '';
+  await repintar();
+  document.querySelector<HTMLElement>('[data-c=pool]')?.focus({ preventScroll: true });
+}
+
 function ajustes() {
   const r = rolActual(), a = e.ajustes;
   return titulo('Ajustes') + `<div class="dos"><section class="panel"><div class="cab"><h2>Metas de ${ROLES[r]}</h2><div class="grupo">${(['TOP', 'BOTTOM'] as MiRol[]).map(x => boton('rol', x, ROLES[x], 'accion', `aria-pressed="${x === r}"`)).join('')}</div></div>
@@ -277,7 +292,8 @@ function ajustes() {
     <div class="grupo"><button class="accion lleno">Guardar metas</button>${boton('usarMias', r, 'Usar mis medias al ganar')}</div></form>
     <h3>Mis campeones de ${ROLES[r]}</h3><p>De aquí salen las recomendaciones del draft, además de los que más juegas. Pulsa uno para quitarlo.</p>
     ${a.pool[r].length ? `<div class="chapas">${a.pool[r].map(c => boton('poolFuera', c, esc(campeon(c)), 'accion', `aria-label="Quitar ${esc(campeon(c))}"`)).join('')}</div>` : ''}
-    <label>Añadir campeón<select data-c="pool">${opciones([['0', 'Elige'], ...Object.entries(e.campeones).filter(([k]) => !a.pool[r].includes(Number(k))).map(([k, c]) => [k, c.nombre] as [string, string]).sort((x, y) => x[1].localeCompare(y[1]))], '0')}</select></label></section>
+    <label>Añadir campeón<input data-c="pool" type="text" value="${esc(busca)}" placeholder="Escribe su nombre" autocomplete="off" spellcheck="false"></label>
+    <div id="hallados" aria-live="polite">${hallados()}</div></section>
   <section class="panel"><h2>App</h2><form data-form="ajustes">
     <label class="marca"><input type="checkbox" name="overlay" ${a.overlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
     <label class="marca"><input type="checkbox" name="leerCs" ${a.leerCs ? 'checked' : ''}><span>Leer los CS de la pantalla para que salgan exactos. Pon el juego en ventana sin bordes</span></label>
@@ -311,6 +327,15 @@ function pintar() {
   if (clave) document.querySelector<HTMLElement>(clave)?.focus({ preventScroll: true });
   scrollTo(0, y);
 }
+/** Pinta ya, sin perder lo que tengas a medias en un formulario */
+async function repintar() {
+  e = await window.elo.estado();
+  const campos = () => [...document.querySelectorAll<HTMLInputElement>('form[data-form] [name]')], estaba = sucio, antes = campos().map(i => [i.name, i.value, i.checked] as const);
+  pintar();
+  if (!estaba) return;
+  campos().forEach((i, n) => { const x = antes[n]; if (x?.[0] !== i.name) return; if (i.type === 'checkbox') i.checked = x[2]; else i.value = x[1]; });
+  sucio = true;
+}
 const escribiendo = () => sucio || !!document.activeElement?.matches('main :is(input, textarea, select:open)');
 let relojAviso: ReturnType<typeof setTimeout>;
 function avisar(t: string) {
@@ -342,18 +367,19 @@ document.addEventListener('click', async ev => {
     case 'tienda': await hacer('tienda'); break;
     case 'runas': { const r = await hacer('runas'); if (r.ok) avisar(e.enRunas || 'Puestas en el cliente.'); break; }
     case 'runasSolas': await hacer('runasSolas'); break;
-    case 'poolFuera': await hacer('pool', { rol: rolActual(), id: v }); break;
+    case 'poolFuera': await hacer('pool', { rol: rolActual(), id: v }); await repintar(); break;
+    case 'poolDentro': await meter(Number(v)); break;
     case 'verMetrica': metrica = v as Metrica; pintar(); break;
     case 'cola': cola = v; pintar(); break;
     case 'abrir': vista = 'partidas'; abierta = Number(v); pintar(); scrollTo(0, 0); break;
     case 'ver': { const [id, t] = v.split(':').map(Number), r = await hacer('repeticion', { id, t }); if (r.valor) avisar(r.valor); break; }
-    case 'saltar': { const r = await hacer('saltar'); if (r.ok) avisar(e.ajustes.saltar ? 'Activado. Vale para la próxima repetición que abras.' : 'Desactivado.'); break; }
+    case 'saltar': { const r = await hacer('saltar'); await repintar(); if (r.ok) avisar(e.ajustes.saltar ? 'Activado. Vale para la próxima repetición que abras.' : 'Desactivado.'); break; }
     case 'volver': abierta = null; pintar(); break;
     case 'mio': dMio = Number(v); pintar(); elegir(); break;
     case 'rival': dRival = Number(v); pintar(); elegir(); break;
     case 'sincronizar': void hacer('sincronizar'); break;
     case 'metaFuera': await hacer('metaFuera', { id: v }); break;
-    case 'moverOverlay': await hacer('moverOverlay'); break;
+    case 'moverOverlay': await hacer('moverOverlay'); await repintar(); break;
     case 'instalarVersion': await hacer('instalarVersion'); break;
     case 'informe': { const r = await hacer('informe'); if (r.valor) avisar(r.valor); break; }
     case 'buscarVersion': { const r = await hacer('buscarVersion'); if (r.valor) avisar(r.valor); break; }
@@ -373,6 +399,16 @@ document.addEventListener('click', async ev => {
     }
   }
 });
+document.addEventListener('input', ev => {
+  const t = ev.target as HTMLInputElement;
+  if (t.dataset.c === 'pool') { busca = t.value; $('hallados').innerHTML = hallados(); }
+});
+document.addEventListener('keydown', ev => {
+  if ((ev.target as HTMLElement).dataset?.c !== 'pool' || ev.isComposing) return;
+  const x = encontrados()[0];
+  if (ev.key === 'Enter' && x) void meter(x[0]);
+  if (ev.key === 'Escape') { busca = (ev.target as HTMLInputElement).value = ''; $('hallados').innerHTML = ''; }
+});
 document.addEventListener('input', ev => { if ((ev.target as Element).closest('form')) sucio = true; });
 document.addEventListener('change', async ev => {
   const t = ev.target as HTMLInputElement, f = t.closest('form');
@@ -386,7 +422,6 @@ document.addEventListener('change', async ev => {
     case 'dMio': dMio = Number(t.value); pintar(); elegir(); break;
     case 'dRival': dRival = Number(t.value); pintar(); elegir(); break;
     case 'objetivo': await hacer('objetivo', { rol: rolActual(), clave: t.value }); t.blur(); await traer(true); break;
-    case 'pool': await hacer('pool', { rol: rolActual(), id: t.value, dentro: true }); break;
     case 'corregir': await hacer('rol', { id: t.dataset.id, rol: t.value }); await traer(true);
   }
 });
