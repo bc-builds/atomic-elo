@@ -15,7 +15,7 @@ export function sitioCs(v: Marco): Marco {
 
 interface Caja { x0: number; y0: number; x1: number; y1: number; n: number }
 /** Las manchas claras con altura de número, de izquierda a derecha */
-function manchas(t: Trozo): { m: Uint8Array; cajas: Caja[] } {
+function manchas(t: Trozo): Caja[] {
   const { ancho: A, alto: H, px } = t, m = new Uint8Array(A * H), visto = new Uint8Array(A * H), l: Caja[] = [];
   for (let i = 0; i < m.length; i++) m[i] = px[i * 4 + 2] > 150 && px[i * 4 + 1] > 130 ? 1 : 0;
   for (let i = 0; i < m.length; i++) {
@@ -39,17 +39,31 @@ function manchas(t: Trozo): { m: Uint8Array; cajas: Caja[] } {
     if (u && c.x0 <= u.x1 && Math.max(c.y0 - u.y1, u.y0 - c.y1) <= 3) Object.assign(u, { x1: Math.max(u.x1, c.x1), y0: Math.min(u.y0, c.y0), y1: Math.max(u.y1, c.y1), n: u.n + c.n });
     else juntas.push({ ...c });
   }
+  // y dos números que se tocan se parten por la columna más vacía: ninguno es tan ancho como alto
+  for (let i = 0; i < juntas.length; i++) {
+    const c = juntas[i], h = c.y1 - c.y0 + 1, w = c.x1 - c.x0 + 1;
+    if (w <= h * .95 || h < H * .25) continue;
+    const tinta = (x: number) => { let n = 0; for (let y = c.y0; y <= c.y1; y++) n += m[y * A + x]; return n; };
+    let corte = 0, menos = Infinity;
+    for (let x = c.x0 + Math.round(h * .35); x <= Math.min(c.x1 - Math.round(h * .2), c.x0 + Math.round(h * .85)); x++) if (tinta(x) < menos) { menos = tinta(x); corte = x; }
+    if (!corte || menos > h * .3) continue;
+    // cada trozo, ajustado a lo suyo
+    const trozo = (x0: number, x1: number): Caja => { const r: Caja = { x0: x1, y0: c.y1, x1: x0, y1: c.y0, n: 0 }; for (let y = c.y0; y <= c.y1; y++) for (let x = x0; x <= x1; x++) if (m[y * A + x]) { r.n++; r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x); r.y0 = Math.min(r.y0, y); r.y1 = Math.max(r.y1, y); } return r; };
+    juntas.splice(i, 1, trozo(c.x0, corte - (menos ? 0 : 1)), trozo(corte + 1, c.x1)); // el segundo se vuelve a mirar
+  }
   const alto = (c: Caja) => c.y1 - c.y0 + 1, tope = Math.max(0, ...juntas.map(alto));
-  return { m, cajas: juntas.filter(c => alto(c) >= H * .25 && alto(c) >= tope * .6 && c.n >= Math.max(4, alto(c) * .9)) };
+  return juntas.filter(c => alto(c) >= H * .25 && alto(c) >= tope * .6 && c.n >= Math.max(4, alto(c) * .9));
 }
 /** Lo que se aleja una mancha de cada uno de los diez números */
-function parecido(m: Uint8Array, A: number, c: Caja): number[] {
+function parecido(t: Trozo, c: Caja): number[] {
+  // con el brillo y no solo blanco o negro: a 1080p un número tiene 12 píxeles de alto y el borde cuenta
+  const A = t.ancho, luz = (x: number, y: number) => Math.min(1, Math.max(0, (t.px[(y * A + x) * 4 + 2] - 70) / 130));
   const s = (c.y1 - c.y0 + 1) / FILAS, cx = (c.x0 + c.x1 + 1) / 2, d = new Array(10).fill(0);
   for (let f = 0; f < FILAS; f++) for (let k = 0; k < COLUMNAS; k++) {
     let v = 0;
     for (let i = 0; i < 9; i++) {
       const x = Math.floor(cx + (k - COLUMNAS / 2 + (i % 3 + .5) / 3) * s), y = Math.floor(c.y0 + (f + (Math.floor(i / 3) + .5) / 3) * s);
-      if (x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1) v += m[y * A + x];
+      if (x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1) v += luz(x, y);
     }
     for (let n = 0; n < 10; n++) d[n] += Math.abs(v / 9 - Number(CIFRAS[n][f * COLUMNAS + k]) / 9);
   }
@@ -58,9 +72,9 @@ function parecido(m: Uint8Array, A: number, c: Caja): number[] {
 const LEJOS = .22, MARGEN = .035;
 /** El juego ya dice la decena («api»), así que solo se busca entre los números que encajan con ella. Ante la duda, null */
 export function leerCifras(t: Trozo, api: number): number | null {
-  const { m, cajas } = manchas(t);
+  const cajas = manchas(t);
   if (!cajas.length || cajas.length > 3) return null;
-  const d = cajas.map(c => parecido(m, t.ancho, c));
+  const d = cajas.map(c => parecido(t, c));
   const l = Array.from({ length: 13 }, (_, i) => api + i).filter(n => String(n).length === cajas.length)
     .map(n => { const x = [...String(n)].map((c, i) => d[i][Number(c)]); return { n, total: x.reduce((s, y) => s + y, 0), peor: Math.max(...x) }; }).sort((a, b) => a.total - b.total);
   return l[0] && l[0].peor <= LEJOS && (!l[1] || l[1].total - l[0].total >= MARGEN) ? l[0].n : null;

@@ -654,7 +654,7 @@ const pinta = (n: number, alto = 1440, x: { ruido?: number; brillo?: number; fon
 };
 test('pantalla: lee los CS de 0 a 400 a cualquier resolución', () => {
   assert.deepEqual(sitioCs({ x: 0, y: 0, ancho: 3440, alto: 1440 }), { x: 3250, y: 4, ancho: 78, alto: 30 }); assert.deepEqual(sitioCs({ x: 100, y: 50, ancho: 1920, alto: 1080 }), { x: 1878, y: 53, ancho: 59, alto: 23 });
-  for (const alto of [900, 1080, 1440, 2160]) { let bien = 0, mal = 0; for (let n = 0; n <= 400; n++) { const l = leerCifras(pinta(n, alto), Math.floor(n / 10) * 10); if (l === n) bien++; else if (l != null) mal++; } assert.equal(mal, 0, `${alto}: ${mal} mal`); assert.ok(bien >= (alto < 1080 ? 280 : 380), `${alto}: ${bien}`); }
+  for (const alto of [900, 1080, 1440, 2160]) { let bien = 0, mal = 0; for (let n = 0; n <= 400; n++) { const l = leerCifras(pinta(n, alto), Math.floor(n / 10) * 10); if (l === n) bien++; else if (l != null) mal++; } assert.equal(mal, 0, `${alto}: ${mal} mal`); assert.ok(bien >= 380, `${alto}: ${bien}`); }
 });
 test('pantalla: si no se ve, no se inventa', () => {
   const t = pinta(57); assert.equal(leerCifras(t, 50), 57); assert.equal(leerCifras(t, 80), null); assert.equal(leerCifras(pinta(61), 50), 61); // el juego avisa de la decena un pelo después
