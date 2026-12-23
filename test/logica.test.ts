@@ -17,6 +17,7 @@ import { formato, METAS } from '../src/metricas';
 import { leerPartida } from '../src/partida';
 import { duelo, recomendar, situacion, type Mesa } from '../src/picks';
 import { cruceDe, CRUZ } from '../src/cruces';
+import { aplicar, cambiar, opcionesDe, pega } from '../src/cambios';
 import { candidatos, crear, ganadas, medibles, progreso as avance, revisar } from '../src/objetivo';
 import { apuntar, limpiar } from '../src/registro';
 import { foco, repasar } from '../src/repaso';
@@ -1083,4 +1084,28 @@ test('cifras: salen de una sola tabla y cuadran entre sí', () => {
   assert.ok(cruceDe(81, 145)! > duelo(81, 145)!); assert.equal(cruceDe(1, 2), null); // Ezreal gana poco siempre: el cruce no tiene la culpa
   assert.equal(build(777, 'TOP', [AD]).salida[0].id, 1086); assert.equal(build(777, 'TOP', [], { rival: 17, rivales: [17], fichas: { 777: AD, 17: AP } }).salida[0].id, 1054); // contra uno a distancia, escudo
   assert.ok(encaje(81, 350, 0, {}, String)[0].puntos <= -4 && encaje(157, 0, 12, {}, String)[0].puntos === -4);
+});
+
+test('cambios: quitas uno, pones otro y aguanta aunque se recalcule', () => {
+  assert.deepEqual(cambiar([], 1, 2), [{ de: 1, a: 2 }]); assert.deepEqual(cambiar([{ de: 1, a: 2 }], 2, 3), [{ de: 1, a: 3 }]); assert.deepEqual(cambiar([{ de: 1, a: 2 }], 2, 1), []);
+  const b = build(222, 'BOTTOM', [AD]), copia = JSON.stringify(b), v = b.variables.find(x => x.otras.length)!, o = v.otras[0], ids = (x: any) => [...x.core, ...x.variables].map((p: any) => p.id);
+  const c = aplicar(b, [{ de: v.id, a: o.id }], objetos); assert.equal(JSON.stringify(b), copia); assert.equal(ids(c).indexOf(o.id), ids(b).indexOf(v.id)); assert.ok(c.cambiada && !ids(c).includes(v.id));
+  assert.equal(c.variables.find(x => x.id === o.id)!.otras[0].id, v.id); assert.match(c.variables.find(x => x.id === o.id)!.motivo, /Lo has puesto tú/); // y puedes volver
+  // core y botas también
+  const d = aplicar(b, [{ de: 2523, a: 3032 }, { de: 3006, a: 3047 }], objetos); assert.equal(d.core[0].id, 3032); assert.equal(d.core[0].antes!.id, 2523); assert.equal(d.botas!.id, 3047);
+  assert.equal(comprar(d, con(1086, 1001), 0, 500, objetos)!.id, 3032); assert.equal(comprar(d, con(1086, 3032), 0, 900, objetos)!.id, 3047); // la tienda va detrás
+  assert.ok(conjuntos({ itemSets: [] }, d, 'x').itemSets[0].blocks[1].items.some((i: any) => i.id === '3032'));
+  // con una pieza cara de otro objeto en la bolsa, lo que has puesto tú sigue siendo lo primero
+  const m = build(164, 'TOP', [AD]), n = aplicar(m, [{ de: 3078, a: 3161 }], objetos); assert.ok(m.variables.concat(m.core as any).some(p => p.id === 6333)); assert.equal(comprar(n, con(1055, 3133), 500, 600, objetos)!.id, 3161);
+  // si el que quitabas ya no sale, lo tuyo entra igual, una sola vez y sin pisar el core
+  const e = aplicar(b, [{ de: 9999, a: 3139 }], objetos); assert.equal(ids(e).filter((i: number) => i === 3139).length, 1); assert.equal(ids(e).length, ids(b).length); assert.deepEqual(e.core.map(p => p.id), b.core.map(p => p.id));
+  assert.equal(aplicar(b, [], objetos), b); assert.equal(aplicar(b, [{ de: v.id, a: 123456 }], objetos), b); // lo que ya no exista se ignora
+});
+test('cambios: qué cabe en cada hueco', () => {
+  const b = build(222, 'BOTTOM', [AD]), v = b.variables.find(x => x.otras.length)!;
+  assert.match(pega(b, objetos, v.id, 3047), /botas/i); assert.match(pega(b, objetos, 3006, 3031), /botas/); assert.match(pega(b, objetos, v.id, 3031), /Ya está/); assert.match(pega(b, objetos, 9999, 3139), /ya no está/); assert.equal(pega(b, objetos, 3006, 3047), '');
+  const dom = b.variables.find(x => [3036, 3033].includes(x.id))!, otro = b.variables.find(x => x !== dom)!; assert.match(pega(b, objetos, otro.id, 6694), /No cabe con/); assert.equal(pega(b, objetos, dom.id, 6694), '');
+  assert.match(pega(build(39, 'TOP', [AD]), objetos, 3153, 3085), /distancia/); assert.equal(pega(build(67, 'BOTTOM', [AD]), objetos, 3153, 3085) === '' || build(67, 'BOTTOM', [AD]).variables.some(p => p.id === 3085), true);
+  const l = opcionesDe(b, objetos, otro.id); assert.ok(l[0].sugerido && l.filter(o => o.sugerido).length >= 3 && l.length > 40); assert.equal(new Set(l.map(o => o.nombre)).size, l.length); assert.ok(l.every(o => !o.sugerido || !o.no)); assert.ok(l.some(o => o.id === 3042 || o.id === 3004));
+  const z = opcionesDe(b, objetos, 3006); assert.ok(z.length >= 5 && z.every(o => objetos[o.id].de.includes(1001)) && !z.some(o => o.id === 3006)); assert.deepEqual(opcionesDe(b, objetos, 1), []);
 });

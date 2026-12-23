@@ -141,7 +141,9 @@ export interface Despues {
 }
 export interface Ficha { dano: 'fisico' | 'magico' | 'mixto'; roles: string[]; aguante: number; cc: number; /** por tecla, P la pasiva; los segundos son los de nivel 1 */ habilidades?: Record<string, { nombre: string; segundos: number }> }
 export interface Objeto { nombre: string; precio: number; tienda: boolean; final: boolean; icono: string; /** componentes */ de: number[] }
-export interface PiezaBuild { id: number; nombre: string; precio: number; motivo: string }
+export interface PiezaBuild { id: number; nombre: string; precio: number; motivo: string; /** si lo has cambiado tú, el que iba ahí */ antes?: PiezaBuild }
+/** Un objeto que puedes poner en un hueco. «no» es por qué no cabe */
+export interface Opcion { id: number; nombre: string; precio: number; motivo: string; sugerido: boolean; no: string }
 /** «coste» es lo que falta por pagar del objeto contando los componentes que ya llevas; «falta», lo que no cubre tu oro */
 export interface Compra {
   id: number; nombre: string; precio: number; oro: number; coste: number; falta: number;
@@ -155,6 +157,7 @@ export interface Build {
   salida: PiezaBuild[]; botas: PiezaBuild | null; /** cuántos objetos van antes de las botas mejoradas */ botasEn: number; pronto: PiezaBuild | null; 
   /** los que no se tocan, en orden, y después los que dependen de la partida, con por qué cambiarlos */
   core: PiezaBuild[]; variables: (PiezaBuild & { otras: PiezaBuild[] })[];
+  /** los siguientes que mejor encajan, por si quieres cambiar alguno */ mas: PiezaBuild[]; /** has cambiado algo tú */ cambiada?: boolean;
   pide: string[]; vistas: number; conocidos: number; /** % del matchup contando tus partidas */ duelo?: number | null;
 }
 /** Cómo jugar la línea. Sin «propio» o sin «conocido» falta la mitad y se dice */

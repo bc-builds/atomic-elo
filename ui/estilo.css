@@ -63,6 +63,16 @@ section, .dos { margin: 0 0 28px; }
 .objetos b, .objetos div > span { display: block; }
 .objetos i { font-style: normal; }
 .objetos .otra { margin-left: 28px; border-style: dashed; }
+.objetos li:has(> .pieza) { display: block; padding: 0; }
+.pieza { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 0; box-shadow: none; text-align: left; font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.pieza:disabled { cursor: default; text-decoration: line-through; }
+.pieza:disabled div > span { text-decoration: none; display: inline-block; }
+.objetos .mia { border-width: 3px; }
+.pieza[aria-expanded=true] { background: var(--b); color: var(--n); }
+.cambiador { padding: 12px; }
+.cambiador label { margin: 0 0 12px; }
+.cambiador ul { list-style: none; margin: 0; padding: 0; }
+.cambiador .primero .pieza { background: var(--b); color: var(--n); }
 .objetos .otra:has(+ :not(.otra)) { margin-bottom: 12px; }
 .runas .objetos li { grid-template-columns: 34px 1fr; }
 .runas .teclas li { grid-template-columns: 34px 1fr auto; }

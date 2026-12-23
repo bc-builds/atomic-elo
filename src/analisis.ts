@@ -100,7 +100,7 @@ export function leerRango(j: any, fecha: number): Rango | null {
   return { fecha, tier: q.tier, division: q.division, lp: q.leaguePoints, total: lpTotal(q.tier, q.division, q.leaguePoints) };
 }
 
-const llano = (t: string) => t.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+export const llano = (t: string) => t.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 type Campeones = Record<string, { nombre: string; alias: string }>;
 /** Todos por orden alfabético y una vez cada uno: el cliente puede traer el mismo nombre con otro número, y el bueno es el más bajo */
 export function listaCampeones(l: Campeones): [number, string][] {

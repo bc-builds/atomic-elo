@@ -1,4 +1,4 @@
-import { buscarCampeon, errores, evaluar, ganarPerder, listaCampeones, lunes, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, rachaMala, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
+import { buscarCampeon, errores, evaluar, ganarPerder, listaCampeones, llano, lunes, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, rachaMala, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
 import { CLAVES, CONSEJOS, distancia, formato, METRICAS } from '../src/metricas';
 import { COLAS } from '../src/partida';
 import { ordenDe } from '../src/build';
@@ -12,7 +12,7 @@ import { mediaBot, repasarBot } from '../src/repasobot';
 import { chequear, resumen } from '../src/chequeo';
 import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
-import type { Baneo, Build, Despues, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
+import type { Baneo, Build, Despues, Estado, Jugada, Leccion, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 import { peores, Visor, type Momento } from './visor';
 
@@ -28,6 +28,7 @@ let e: Estado;
 let vista: Vista = 'inicio', rol: MiRol | null = null, cola = 'solo', metrica: Metrica = 'csMin', abierta: number | null = null;
 let dMio = 0, dRival = 0, dSocio = 0, dSop = 0, sucio = false, pendiente = false, repasada = 0, busca = '';
 const visor = new Visor();
+let cambiando = 0, para: Opcion[] = [], buscaObj = ''; // el objeto de la build que estás cambiando y lo que cabe en su hueco
 let atras = 0; // semanas hacia atrás en el resumen
 let suelto = ''; // vídeo abierto de una partida que no está en el historial
 const abiertos = new Set<string>();
@@ -320,14 +321,35 @@ function panelRunas(r: Runas | null, mio: number) {
   <div><h3>Fragmentos</h3><ul class="objetos">${r.runas.slice(6).map((x, i) => una(x, i + 1)).join('')}</ul></div></div>
   <p class="pie">${r.riot ? 'Parte de la página que recomienda Riot en el cliente' : `Parte de la página más usada de ${esc(campeon(r.mio))}`}${Object.keys(r.motivos).length ? ' y cambia lo que lleva un motivo debajo' : ', que aquí encaja tal cual'}. Se guardan siempre en la misma página, con el nombre de la partida. Si no te queda hueco, usa la tuya que lleve más tiempo sin cambiar.</p></section>`;
 }
+const pieza = (a: string, v: string | number, p: PiezaBuild, extra = '') => boton(a, v, objeto(p).slice(4, -5), 'pieza', extra);
+/** Un hueco de la build que se puede cambiar. Al pulsarlo se abre debajo lo que cabe en él */
+const hueco = (p: PiezaBuild) => `<li class="hueco${p.antes ? ' mia' : ''}">${pieza('cambiando', p.id, p, `aria-expanded="${cambiando === p.id}"`)}${cambiando === p.id ? cambiador(p) : ''}</li>`;
+const cambiador = (p: PiezaBuild) => `<div class="cambiador"><label>Cambiar ${esc(p.nombre)} por<input data-c="objeto" value="${esc(buscaObj)}" placeholder="Escribe un objeto" autocomplete="off" spellcheck="false"></label><div id="otros">${otrosObjetos()}</div></div>`;
+const objetosHallados = () => {
+  const q = llano(buscaObj), nota = (n: string) => llano(n).startsWith(q) ? 0 : n.split(/[\s'-]+/).some(x => llano(x).startsWith(q)) ? 1 : llano(n).includes(q) ? 2 : 9;
+  return (q ? para.filter(o => nota(o.nombre) < 9).sort((a, b) => nota(a.nombre) - nota(b.nombre)) : para.filter(o => o.sugerido)).slice(0, 6);
+};
+function otrosObjetos() {
+  const l = objetosHallados(), primero = buscaObj.trim() ? l.find(o => !o.no) : null;
+  return l.length ? `<ul>${l.map(o => `<li class="${o === primero ? 'primero' : ''}">${pieza('ponObjeto', `${cambiando}:${o.id}`, { ...o, motivo: o.no || o.motivo }, o.no ? 'disabled' : '')}</li>`).join('')}</ul>` : vacio(buscaObj.trim() ? 'No hay ninguno con ese nombre que vaya ahí.' : 'Escribe el que quieras poner.');
+}
+async function ponObjeto(v: string) {
+  const [de, a] = v.split(':').map(Number), nombre = [...e.build?.variables.flatMap(x => x.otras) ?? [], ...para].find(o => o.id === a)?.nombre, r = await hacer('cambiarObjeto', { de, a });
+  if (!r.ok) return;
+  cambiando = 0; buscaObj = '';
+  (document.activeElement as HTMLElement | null)?.blur();
+  await repintar();
+  avisar(`Cambiado${nombre ? `: ${nombre}` : ''}. Lo que te digo que compres ya cuenta con él.`);
+}
+
 function panelBuild(b: Build | null, mio: number, support: boolean) {
   if (!mio) return '';
   if (!b) return `<section class="panel"><h2>Build</h2>${vacio(support ? 'De support no hago builds, solo del resto de roles.' : 'Abre el cliente del LoL para sacarla: los objetos y sus precios vienen de ahí.')}</section>`;
-  return `<section class="panel build"><div class="cab"><h2>Build de ${esc(campeon(b.mio))}${b.rival ? ` contra ${esc(campeon(b.rival))}` : ''}</h2>${boton('tienda', '', e.ajustes.tienda ? 'En la tienda: sí' : 'Meter en la tienda', 'accion', `aria-pressed="${e.ajustes.tienda}"`)}</div>
-  <p>${b.conocidos < 5 ? `Con ${b.conocidos} de 5 rivales. Se afina según eligen.` : 'Con los 5 rivales.'}${e.enTienda ? ' ' + esc(e.enTienda) : ''}</p>
+  return `<section class="panel build"><div class="cab"><h2>Build de ${esc(campeon(b.mio))}${b.rival ? ` contra ${esc(campeon(b.rival))}` : ''}</h2><div class="grupo">${b.cambiada ? boton('recomendada', '', 'Volver a la recomendada') : ''}${boton('tienda', '', e.ajustes.tienda ? 'En la tienda: sí' : 'Meter en la tienda', 'accion', `aria-pressed="${e.ajustes.tienda}"`)}</div></div>
+  <p>${b.conocidos < 5 ? `Con ${b.conocidos} de 5 rivales. Se afina según eligen.` : 'Con los 5 rivales.'}${e.enTienda ? ' ' + esc(e.enTienda) : ''} Pulsa un objeto para cambiarlo, solo en esta partida.</p>
   <h3>Orden de compra</h3><ol class="orden">${ordenDe(b).map((p, i) => `<li>${iconoDe(p)}<span>${i + 1}. ${esc(p.nombre)}</span></li>`).join('')}</ol>
-  <div class="columnas"><div><h3>Core de esta partida</h3><ul class="objetos">${b.core.map(objeto).join('')}</ul>${b.botas || b.pronto ? `<h3>Botas y componentes</h3><ul class="objetos">${[b.botas, b.pronto].filter(x => !!x).map(objeto).join('')}</ul>` : ''}</div>
-  <div><h3>Pueden variar</h3><ul class="objetos">${b.variables.map(v => objeto(v.otras.length ? v : { ...v, motivo: `${v.motivo}. Mejor no lo cambies` }) + v.otras.map(o => objeto(o).replace('<li>', '<li class="otra">')).join('')).join('')}</ul></div>
+  <div class="columnas"><div><h3>Core de esta partida</h3><ul class="objetos">${b.core.map(hueco).join('')}</ul>${b.botas || b.pronto ? `<h3>Botas y componentes</h3><ul class="objetos">${b.botas ? hueco(b.botas) : ''}${b.pronto ? objeto(b.pronto) : ''}</ul>` : ''}</div>
+  <div><h3>Pueden variar</h3><ul class="objetos">${b.variables.map(v => hueco(v.otras.length ? v : { ...v, motivo: `${v.motivo}. Mejor no lo cambies` }) + v.otras.map(o => `<li class="otra">${pieza('ponObjeto', `${v.id}:${o.id}`, o, `aria-label="Poner ${esc(o.nombre)} en vez de ${esc(v.nombre)}"`)}</li>`).join('')).join('')}</ul></div>
   <div><h3>Lo que pide la partida</h3>${b.pide.length ? `<ul class="pide">${b.pide.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p>Aún nada claro.</p>'}
   <p class="pie">${b.vistas ? `También mira ${plural(b.vistas, 'build', 'builds')} de ${esc(campeon(b.mio))} en tus partidas guardadas.` : `No hay partidas guardadas con ${esc(campeon(b.mio))}: va con su base de siempre.`}</p></div></div></section>`;
 }
@@ -475,6 +497,7 @@ function ajustes() {
 }
 
 const PANTALLAS: Record<Vista, () => string> = { inicio, partidas, draft, semana, ajustes: () => { const u = ultimoChequeo(); return ajustes() + (u ? panelChequeo(u[0], `Chequeo de tu última partida: ${esc(campeon(u[1].vivo?.mio ?? u[1].draft?.mio ?? 0))}, ${fecha(u[1].fecha)} a las ${hora(u[1].fecha)}`) : ''); } };
+const quitarRotas = () => document.querySelectorAll<HTMLImageElement>('.cara img').forEach(i => { i.onerror = () => i.parentElement!.remove(); });
 function pintar() {
   pendiente = false; sucio = false; dibujos = [];
   const foco = document.activeElement as HTMLElement | null, clave = foco?.dataset?.a ? `[data-a="${foco.dataset.a}"][data-v="${CSS.escape(foco.dataset.v ?? '')}"]` : foco?.dataset?.c ? `[data-c="${foco.dataset.c}"]` : '';
@@ -486,7 +509,7 @@ function pintar() {
   const k = vista === 'partidas' ? suelto || String(abierta ?? '') : '', v = e.videos[k];
   visor.poner(document.getElementById('visor'), v ? { clave: k, clips: v.clips, momentos: momentos(k) } : null);
   document.querySelectorAll<HTMLElement>('.grafica').forEach((el, i) => dibujos[i](el));
-  document.querySelectorAll<HTMLImageElement>('.cara img').forEach(i => { i.onerror = () => i.parentElement!.remove(); });
+  quitarRotas();
   $('globo').hidden = true;
   if (clave) document.querySelector<HTMLElement>(clave)?.focus({ preventScroll: true });
   scrollTo(0, y);
@@ -542,6 +565,15 @@ document.addEventListener('click', async ev => {
     case 'abrirEn': { const [id, t] = v.split(':').map(Number); vista = 'partidas'; suelto = ''; abierta = id; pintar(); scrollTo(0, 0); if (visor.clave === String(id) && visor.tiene(t)) { visor.ver(t); visor.el.scrollIntoView({ block: 'center' }); } break; }
     case 'rol': rol = v as MiRol; pintar(); elegir(); break;
     case 'tienda': await hacer('tienda'); break;
+    case 'cambiando': {
+      const id = Number(v); buscaObj = '';
+      if (cambiando === id) { cambiando = 0; pintar(); break; }
+      const r = await hacer('opciones', { de: id });
+      if (r.ok) { cambiando = id; para = r.valor; pintar(); }
+      break;
+    }
+    case 'ponObjeto': await ponObjeto(v); break;
+    case 'recomendada': cambiando = 0; await hacer('recomendada'); await repintar(); break;
     case 'runas': { const r = await hacer('runas'); if (r.ok) avisar(e.enRunas || 'Puestas en el cliente.'); break; }
     case 'runasSolas': await hacer('runasSolas'); break;
     case 'poolFuera': await hacer('pool', { rol: rolActual(), id: v }); await repintar(); break;
@@ -588,6 +620,13 @@ document.addEventListener('click', async ev => {
 document.addEventListener('input', ev => {
   const t = ev.target as HTMLInputElement;
   if (t.dataset.c === 'pool') { busca = t.value; $('hallados').innerHTML = hallados(); }
+  if (t.dataset.c === 'objeto') { buscaObj = t.value; $('otros').innerHTML = otrosObjetos(); quitarRotas(); }
+});
+document.addEventListener('keydown', ev => {
+  if ((ev.target as HTMLElement).dataset?.c !== 'objeto' || ev.isComposing) return;
+  const x = buscaObj.trim() ? objetosHallados().find(o => !o.no) : null;
+  if (ev.key === 'Enter' && x) void ponObjeto(`${cambiando}:${x.id}`);
+  if (ev.key === 'Escape') { cambiando = 0; buscaObj = ''; pintar(); }
 });
 document.addEventListener('keydown', ev => {
   if ((ev.target as HTMLElement).dataset?.c !== 'pool' || ev.isComposing) return;

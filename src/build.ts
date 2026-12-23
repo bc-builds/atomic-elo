@@ -75,6 +75,9 @@ const ESCUDAN: Record<number, number> = { 117: 2, 40: 2, 43: 2, 147: 2, 875: 2, 
 const PEGAN = new Set([157, 777, 23, 11, 24, 39, 114, 200, 234, 887, 48, 10]);       // cuerpo a cuerpo que viven del básico
 const NO_PEGAN = new Set([81, 202, 21, 110, 901, 42, 104]);                          // tiradores que viven de habilidades
 const MELES_CRITICO = new Set([157, 777, 23, 895]), SOLO_A_DISTANCIA = new Set([3085, 3094]);
+/** El que va cuerpo a cuerpo no puede comprar algunos */
+export const esMele = (id: number): boolean => MELES_CRITICO.has(id) || !A_DISTANCIA.has(id) && !['critico', 'impacto', 'letal'].includes(BASES[id]?.[0] ?? '');
+export { SOLO_A_DISTANCIA };
 export const A_DISTANCIA = new Set([85, 150, 126, 17, 133, 67, 10, 8, 13, 41, 50, 6, 68, 893, 112, 222]);
 /** Cuántos objetos se hace cada uno antes de las botas mejoradas. Los demás, uno */
 const BOTAS_EN: Record<number, number> = { 777: 0, 36: 2 };
@@ -227,9 +230,10 @@ export function armar(x: Entrada): Build | null {
     const c = candidatos.find(y => cabe(y.id) && y.puntos >= 1 && !chocan(y.id).length);
     if (c) poner(c.id, 'También vale');
   }
+  const mas = candidatos.filter(c => cabe(c.id) && c.puntos >= 1).slice(0, 6).map(c => pieza(c.id, c.motivo));
   const pide = (Object.keys(MOTIVO) as Necesidad[]).filter(n => nec[n].cuanto >= .45).sort((a, b) => nec[b].cuanto - nec[a].cuanto).map(n => MOTIVO[n](quien(n)));
   return { mio, rival: x.rival, rol, salida: salida.filter((p): p is PiezaBuild => !!p), botas: O[bota]?.tienda ? pieza(bota, cuando ? `${porque}. ${cuando}` : porque) : null, botasEn, pronto,
-    core: esCore.map(c => pieza(c.id, c.motivo)), variables: huecosVar.map(h => ({ ...pieza(h.id, h.motivo), otras: h.otras })), pide: pide.slice(0, 5), vistas: v.n, conocidos: x.rivales.length };
+    core: esCore.map(c => pieza(c.id, c.motivo)), variables: huecosVar.map(h => ({ ...pieza(h.id, h.motivo), otras: h.otras })), mas, pide: pide.slice(0, 5), vistas: v.n, conocidos: x.rivales.length };
 }
 
 /** Todo lo que se compra, en orden: el corte de curas va tras el primer objeto y las botas mejoradas, cuando le tocan en esa partida */

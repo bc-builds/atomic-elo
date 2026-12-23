@@ -12,6 +12,7 @@ import { recomendarBaneos } from './baneos';
 import { planDeLinea, RIVALES_TOP, tipoRival } from './linea';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
+import { aplicar, cambiar, opcionesDe, pega, type Cambio } from './cambios';
 import { cruceDe } from './cruces';
 import { candidatos, recomendar, situacion } from './picks';
 import { crear, esFallo, FALLOS, progreso, revisar, veces, type Fallo } from './objetivo';
@@ -121,6 +122,9 @@ export class Entrenador {
   private repasada = 0; private viendo = ''; private abriendo = false;
   private invocador = 0;
   private enTienda = '';      // lo que se le dice al usuario
+  private receta: Build | null = null;    // la build como sale, sin tus cambios
+  private recetaPartida: Build | null = null;
+  private cambios: Record<string, Cambio[]> = {}; // por campeón y rol, solo para esta partida
   private dePartida: Build | null = null; // la de la partida en curso, aunque mires otras en la app
   private enEsta = false;     // la build de esta partida ya está hecha
   private metida = '';        // la última build metida, para no repetirla
@@ -144,8 +148,8 @@ export class Entrenador {
       this.fase = fase;
       if (fase !== antes) apuntar(`fase ${fase}`);
       const draft = fase === 'ChampSelect' ? leerDraft(await this.fuente.get('/lol-champ-select/v1/session').catch(() => ({})), contar(this.d.partidas), this.d.rolesRiot) : null;
-      if (!EN_JUEGO.includes(fase)) { this.enEsta = false; this.dePartida = null; }
-      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; this.conHechizos = null; this.hechizosAMano = false; this.delDraft = {}; }
+      if (!EN_JUEGO.includes(fase)) { this.enEsta = false; this.dePartida = this.recetaPartida = null; if (EN_JUEGO.includes(antes)) { this.cambios = {}; this.conCambios(); } }
+      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; this.conHechizos = null; this.hechizosAMano = false; this.delDraft = {}; this.cambios = {}; }
       // durante la partida se queda lo último del draft, para poder mirar la build
       if (!EN_JUEGO.includes(fase) && (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft))) {
         if (draft?.mio !== this.draft?.mio) this.elegido.mio = 0;
@@ -174,7 +178,7 @@ export class Entrenador {
       const estaba = this.fuente;
       if (estaba) apuntar(`se pierde el cliente: ${(e as Error).message}`);
       this.quitarTarjeta();
-      this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.runas = null; this.plan = null; this.despues = null; this.picks = []; this.enEsta = false;
+      this.fuente = null; this.fase = ''; this.draft = null; this.build = this.receta = null; this.runas = null; this.plan = null; this.despues = null; this.picks = []; this.enEsta = false;
       if (estaba) this.o.cambia();
     }
   }
@@ -223,7 +227,7 @@ export class Entrenador {
         this.elegido.mio = 0;
         this.draft = x;
         await this.calcular();
-        this.dePartida = this.build;
+        this.recetaPartida = this.receta; this.dePartida = this.build;
         this.tarjeta(); // ya con los diez de verdad
         this.o.cambia();
       }
@@ -343,12 +347,13 @@ export class Entrenador {
     const d = this.draft, e = this.elegido, rol = d?.rol ?? e.rol ?? this.habitual(), mio = e.mio || d?.mio || 0, rival = rivalDe(d, rol, e.rival);
     this.baneos = !d || d.banea ? recomendarBaneos({ rol, mio, pool: rol === 'TOP' || rol === 'BOTTOM' ? this.d.ajustes.pool[rol] : [], rivales: rol === 'BOTTOM' ? RIVALES_BOT : RIVALES_TOP, fuera: [...(d?.fuera ?? []), ...(d?.aliados ?? [])], partidas: this.d.partidas, puuid: this.d.puuid,
       nombre: c => this.d.campeones[c]?.nombre ?? `Campeón ${c}` }) : [];
-    if (!mio) { this.build = null; this.runas = null; this.plan = null; this.despues = null; this.lecciones = []; this.ojo = ''; return; }
+    if (!mio) { this.build = this.receta = null; this.runas = null; this.plan = null; this.despues = null; this.lecciones = []; this.ojo = ''; return; }
     const { socio, sop } = this.supports(rol), rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : []), ...(sop ? [sop] : [])])], aliados = [...new Set([...(d?.aliados ?? []), ...(socio ? [socio] : [])])];
     await this.traerFichas([mio, ...rivales, ...aliados]);
     const x = { mio, rol, rival, socio, sop, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas, puuid: this.d.puuid, nombre: (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}` };
-    this.build = armar(x);
-    if (this.build) this.build.duelo = miDuelo(cruceDe(mio, rival), x);
+    this.receta = armar(x);
+    if (this.receta) this.receta.duelo = miDuelo(cruceDe(mio, rival), x);
+    this.build = this.conLoTuyo(this.receta);
     this.lecciones = [...rol === 'BOTTOM' ? leccionesBot(x) : [], ...lecciones({ ...x, tipo: c => tipoRival(c, this.fichas[c]) })].slice(0, 6);
     const rato = rival ? malRato(mias(x).filter(p => p.rival === rival)) : null;
     this.ojo = rato ? `Ojo del ${rato.de} al ${rato.a} contra ${x.nombre(rival)}` : '';
@@ -356,6 +361,8 @@ export class Entrenador {
     this.despues = planDespues({ ...x, duelo: this.build?.duelo ?? miDuelo(cruceDe(mio, rival), x), metas: this.d.ajustes.metas[rol as MiRol] });
     this.runas = await recomendarRunas(x, this.datosRunas, () => this.runasDeRiot(mio, rol), this.datosHechizos);
   }
+  private conLoTuyo(b: Build | null) { return b && aplicar(b, this.cambios[`${b.mio}|${b.rol}`] ?? [], this.objetos); }
+  private conCambios() { this.build = this.conLoTuyo(this.receta); if (this.recetaPartida) this.dePartida = this.conLoTuyo(this.recetaPartida); }
   private async runasDeRiot(mio: number, rol: Rol): Promise<any[]> {
     for (const r of [rol, rol.toLowerCase()]) {
       const l = await this.fuente?.get(`/lol-perks/v1/recommended-pages/champion/${mio}/position/${r}/map/11`).catch(() => null);
@@ -414,7 +421,7 @@ export class Entrenador {
     const b = this.build, f = this.fuente;
     if (!this.d.ajustes.tienda || !b || !f || !this.invocador) return;
     const sinBotas = calzadoMagico(await f.get('/lol-perks/v1/currentpage').catch(() => null));
-    const { pide, ...lo } = b, clave = JSON.stringify(lo) + sinBotas;
+    const { pide, mas, ...lo } = b, clave = JSON.stringify(lo) + sinBotas;
     if (clave === this.metida) return;
     this.metida = clave;
     const n = (c: number) => this.d.campeones[c]?.nombre ?? '';
@@ -568,6 +575,25 @@ export class Entrenador {
       case 'elegir':
         this.elegido = { mio: Number(x.mio) || 0, rival: Number(x.rival) || 0, rol: rol(x.rol), socio: Number(x.socio) || 0, sop: Number(x.sop) || 0 };
         await this.calcular();
+        this.o.cambia();
+        return;
+      case 'opciones': return this.build ? opcionesDe(this.build, this.objetos, Number(x.de)) : [];
+      case 'cambiarObjeto': {
+        const b = this.build, de = Number(x.de), a = Number(x.a);
+        if (!b) throw Error('Aún no hay build.');
+        const no = pega(b, this.objetos, de, a), k = `${b.mio}|${b.rol}`;
+        if (no) throw Error(no);
+        this.cambios[k] = cambiar(this.cambios[k] ?? [], de, a);
+        apuntar(`cambias ${de} por ${a}`);
+        this.conCambios();
+        if (this.fase === 'ChampSelect') await this.meterEnTienda();
+        this.o.cambia();
+        return;
+      }
+      case 'recomendada':
+        if (this.build) delete this.cambios[`${this.build.mio}|${this.build.rol}`];
+        this.conCambios();
+        if (this.fase === 'ChampSelect') await this.meterEnTienda();
         this.o.cambia();
         return;
       case 'pool': {

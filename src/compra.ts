@@ -134,8 +134,8 @@ export function comprar(b: Build, llevo: Llevo[], oro: number, tiempo: number, O
   const quedan = pendientes(b, llevo, O).filter(p => !(sinBotas && p === b.botas));
   if (!quedan.length) return null;
   const nodo = (p: PiezaBuild) => arbol(O, p.id, bolsaDe(mias)), pagado = (p: PiezaBuild) => p.precio - nodo(p).coste;
-  // va en orden, salvo que ya tengas bastante metido en otro de los que quedan
-  const otro = quedan.reduce((a, p) => pagado(p) > pagado(a) ? p : a), meta = pagado(otro) - pagado(quedan[0]) >= 900 ? otro : quedan[0];
+  // va en orden, salvo que ya tengas bastante metido en otro de los que quedan. Si el primero lo has puesto tú, manda ese
+  const otro = quedan.reduce((a, p) => pagado(p) > pagado(a) ? p : a), meta = !quedan[0].antes && pagado(otro) - pagado(quedan[0]) >= 900 ? otro : quedan[0];
   const pasos = camino([meta, ...quedan.filter(p => p !== meta)], b, bolsaDe(mias), O, oro, meta === quedan[0]), libres = HUECOS - enBolsa.length;
   // si lo que toca no te llega ni a trozos, se adelanta lo siguiente que sí: volver a línea con el oro encima no sirve de nada
   for (let i = 0, queda = oro; i < pasos.length && i < 8; i++) {
