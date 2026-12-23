@@ -14,19 +14,20 @@ export function pintar(c: Compra, mover: boolean): string {
   const pagado = c.precio - c.coste, gasto = ya.reduce((s, x) => s + x.precio, 0);
   const grande = (x: Pieza, lleno: number, texto: string, n = 1) => `<div class="uno">${icono(x, lleno, n)}<div><b>${esc(x.nombre)}</b><span>${texto}</span></div></div>`;
   const medio = ya.length === 1 ? grande(ya[0], 1, `${num(ya[0].precio)} de oro`, ya[0].n)
-    : ya.length ? `<ul class="fila ${ya.length > 4 ? 'justa' : ''}">${ya.map(x => `<li>${icono(x, 1, x.n)}<span>${num(x.precio)}</span></li>`).join('')}</ul>`
+    : ya.length ? `<ul class="fila">${ya.slice(0, 8).map(x => `<li>${icono(x, 1, x.n)}<b>${num(x.precio)}</b><span>${esc(x.nombre)}</span></li>`).join('')}</ul>`
     : c.lleno ? '<p class="uno">Inventario lleno: vende algo.</p>'
     : sig ? grande(sig, 1 - sig.falta / Math.max(1, sig.precio), `Te faltan ${num(Math.ceil(sig.falta))}`) : `<p class="uno">Te faltan ${num(Math.ceil(c.falta))}.</p>`;
-  const luego = ya.length || c.lleno ? c.pasos : c.pasos.slice(1);
+  const luego = ya.length > 4 ? [] : ya.length || c.lleno ? c.pasos : c.pasos.slice(1); // con dos filas de compras no cabe más
   return `<div class="meta">${icono(c, (pagado + Math.min(c.coste, c.oro)) / Math.max(1, c.precio))}<div><b>${esc(c.nombre)}</b>
     <div class="barra"><i style="width:${pct(pagado)}"></i><i class="oro" style="width:${pct(Math.min(c.coste, c.oro))}"></i></div><span>${c.falta ? `Faltan ${num(Math.ceil(c.falta))}` : 'Te llega entero'}</span></div></div>
     <h2><span class="${ya.length ? 'inv' : ''}">${ya.length ? `Compra ya${ya.length > 1 ? `: ${num(gasto)}` : ''}` : c.lleno ? 'Sin hueco' : 'Aún no'}</span><span>Oro <b>${num(c.oro)}</b></span></h2>${medio}
     ${mover ? '<h2>Arrástrame. Ctrl+Shift+M para fijar</h2>' : luego.length ? '<h2>Después te falta</h2>' : ''}
-    ${luego.length ? `<ul class="fila luego">${luego.slice(0, 4).map(x => `<li>${icono(x, 1 - x.falta / Math.max(1, x.precio))}<span>${num(Math.ceil(x.falta))}</span></li>`).join('')}</ul>` : ''}`;
+    ${luego.length ? `<ul class="fila luego">${luego.slice(0, 4).map(x => `<li>${icono(x, 1 - x.falta / Math.max(1, x.precio))}<b>${num(Math.ceil(x.falta))}</b><span>${esc(x.nombre)}</span></li>`).join('')}</ul>` : ''}`;
 }
 
 let antes = '';
-elo.alVivo((c: Compra, mover: boolean) => {
+elo.alVivo((c: Compra, mover: boolean, sinFiltro: boolean) => {
+  document.body.classList.toggle('sinfiltro', sinFiltro);
   capa.classList.toggle('mover', mover);
   const html = pintar(c, mover);
   if (html === antes) return;

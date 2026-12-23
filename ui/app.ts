@@ -352,6 +352,7 @@ function ajustes() {
   <section class="panel"><h2>App</h2><form data-form="ajustes">
     <label class="marca"><input type="checkbox" name="overlay" ${a.overlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
     <label class="marca"><input type="checkbox" name="leerCs" ${a.leerCs ? 'checked' : ''}><span>Leer los CS de la pantalla para que salgan exactos. Pon el juego en ventana sin bordes</span></label>
+    <label class="marca"><input type="checkbox" name="sinFiltro" ${a.sinFiltro ? 'checked' : ''}><span>Imágenes a color, sin la trama de puntos</span></label>
     <label class="marca"><input type="checkbox" name="compras" ${a.compras ? 'checked' : ''}><span>Mostrar el overlay de objetos</span></label>
     <label class="marca"><input type="checkbox" name="grabar" ${a.grabar ? 'checked' : ''}><span>Grabar mis partidas para verlas en la app</span></label>
     <label>Espacio máximo para los vídeos (GB)<input name="gigas" type="number" min="2" max="2000" required value="${a.gigas}"></label>
@@ -376,6 +377,7 @@ function pintar() {
   pendiente = false; sucio = false; dibujos = [];
   const foco = document.activeElement as HTMLElement | null, clave = foco?.dataset?.a ? `[data-a="${foco.dataset.a}"][data-v="${CSS.escape(foco.dataset.v ?? '')}"]` : foco?.dataset?.c ? `[data-c="${foco.dataset.c}"]` : '';
   const y = scrollY;
+  document.body.classList.toggle('sinfiltro', e.ajustes.sinFiltro);
   $('nav').innerHTML = (Object.keys(VISTAS) as Vista[]).map(v => boton('ir', v, VISTAS[v], 'accion', v === vista ? 'aria-current="page"' : '')).join('');
   $('conexion').innerHTML = `<span class="banda">${e.demo ? 'Demo con datos inventados' : e.conectado ? esc(e.nombre) : 'Cliente del LoL cerrado'}${e.grabando ? '. Grabando' : ''}</span>${e.conectado ? boton('sincronizar', '', e.sincronizando ? 'Leyendo…' : 'Actualizar', 'accion', e.sincronizando ? 'disabled' : '') : ''}`;
   $('vista').innerHTML = (e.novedad ? `<div class="novedad"><p>Versión ${esc(e.novedad)} lista. Se instala al cerrar la app.</p>${boton('instalarVersion', '', 'Reiniciar ahora')}</div>` : '') + PANTALLAS[vista]() + (e.aviso ? `<p class="racha">${esc(e.aviso)}</p>` : '');

@@ -38,6 +38,8 @@ export interface Ajustes {
   tienda: boolean;
   /** meter las runas solas al bloquear campeón */
   runasSolas: boolean;
+  /** las imágenes a color, sin la trama de puntos */
+  sinFiltro: boolean;
   /** en qué tecla va el Destello; vacío, donde ya lo tengas */
   flash: '' | 'D' | 'F';
   overlayPos: { x: number; y: number } | null;

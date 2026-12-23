@@ -531,7 +531,7 @@ export class Entrenador {
       case 'ajustes':
         Object.assign(d.ajustes, { avisoOro: num(x.avisoOro, 100, 10000), derrotas: Math.round(num(x.derrotas, 1, 10)),
           opacidad: Math.round(num(x.opacidad, 15, 100)), opacidadTab: Math.round(num(x.opacidadTab, 15, 100)),
-          flash: x.flash === 'D' || x.flash === 'F' ? x.flash : '', carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, leerCs: !!x.leerCs, grabar: !!x.grabar, gigas: num(x.gigas, 2, 2000), compras: !!x.compras });
+          flash: x.flash === 'D' || x.flash === 'F' ? x.flash : '', carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, leerCs: !!x.leerCs, sinFiltro: !!x.sinFiltro, grabar: !!x.grabar, gigas: num(x.gigas, 2, 2000), compras: !!x.compras });
         if (this.fase === 'ChampSelect') await this.runasSolas();
         if (!d.ajustes.overlay) this.o.overlay(null);
         if (!d.ajustes.compras) this.o.compras(null);

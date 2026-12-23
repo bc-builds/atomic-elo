@@ -89,7 +89,7 @@ app.whenReady().then(() => {
   const actualizador = new Actualizador(() => ventana?.webContents.send('cambia'));
 
   const general: Capa = { alto: 236, win: null, dato: null, pagina: 'overlay', pos: 'overlayPos', derecha: false, muestra: () => new Seguidor().leer(vivoDemo(), aj()) };
-  const objetos: Capa = { alto: 264, win: null, dato: null, pagina: 'objetos', pos: 'comprasPos', derecha: true, muestra: () => COMPRA_DEMO };
+  const objetos: Capa = { alto: 314, win: null, dato: null, pagina: 'objetos', pos: 'comprasPos', derecha: true, muestra: () => COMPRA_DEMO };
   const capas = [general, objetos];
   function poner(c: Capa, v: Capa['dato']) {
     if (v && !c.dato && moviendo) mover(); // al empezar la partida se fijan solos: si no, se comerían los clics
@@ -99,7 +99,9 @@ app.whenReady().then(() => {
   function crearCapa(c: Capa) {
     const zona = screen.getPrimaryDisplay().workArea, p = aj()[c.pos];
     const visible = p && screen.getAllDisplays().some(({ bounds: b }) => p.x >= b.x - 40 && p.y >= b.y && p.x < b.x + b.width - 40 && p.y < b.y + b.height - 40);
-    const w = c.win = new BrowserWindow({ width: ANCHO, height: c.alto, x: visible ? p.x : c.derecha ? zona.x + zona.width - ANCHO - 24 : zona.x + 24, y: visible ? p.y : zona.y + Math.round(zona.height * .3),
+    // si ha crecido desde que lo colocaste, que no se salga por abajo
+    const tope = p ? screen.getDisplayNearestPoint(p).bounds : zona, py = p ? Math.max(tope.y, Math.min(p.y, tope.y + tope.height - c.alto)) : 0;
+    const w = c.win = new BrowserWindow({ width: ANCHO, height: c.alto, x: visible ? p.x : c.derecha ? zona.x + zona.width - ANCHO - 24 : zona.x + 24, y: visible ? py : zona.y + Math.round(zona.height * .3),
       frame: false, resizable: false, skipTaskbar: true, focusable: false, show: false, backgroundColor: '#000000', webPreferences: web });
     cerrar(w);
     w.setAlwaysOnTop(true, 'screen-saver');
@@ -111,7 +113,7 @@ app.whenReady().then(() => {
     const v = c.dato ?? (moviendo ? c.muestra() : null);
     if (!v || (oculto && !moviendo)) { c.win?.hide(); return; }
     if (!c.win) { crearCapa(c); return; }
-    c.win.webContents.send('vivo', v, moviendo);
+    c.win.webContents.send('vivo', v, moviendo, aj().sinFiltro);
     if (!c.win.isVisible()) c.win.showInactive();
     c.win.moveTop(); // el juego se pone delante al cargar
     // se repite tras cada showInactive: Windows puede perder el estilo al enseñar la ventana

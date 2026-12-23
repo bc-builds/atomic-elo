@@ -223,3 +223,7 @@ details table { margin-top: 8px; }
   .filaPartida { grid-template-columns: 34px 90px minmax(150px, 1fr) 64px 70px 96px 56px; }
   .filaPartida > :last-child { display: none; }
 }
+
+/* imágenes a color, si lo eliges en Ajustes */
+.sinfiltro .trama, .sinfiltro .trama img { filter: none; }
+.sinfiltro .trama::after { display: none; }
