@@ -58,10 +58,11 @@ function crear(i: number, fecha: number) {
   for (const [m, f] of frames.entries()) for (const [id, x] of Object.entries(f.participantFrames) as [string, any][]) {
     x.level = Math.min(18, 1 + Math.floor(m * (Number(id) === mio ? .6 + ventaja / 1500 : .6))); x.currentGold = (m % 6) * 390;
   }
-  for (const f of frames) for (const e of f.events) { const d = va(-2500, 3500); e.position = { x: Math.round(7450 + d), y: Math.round(7450 + d) }; }
+  for (const f of frames) for (const e of f.events) { const d = va(-2500, 3500); e.position = { x: Math.round(7450 + d), y: Math.round(7450 + d) };
+    if (adc && e.timestamp < 840000) { e.position = { x: 11800, y: 2600 }; if (e.assistingParticipantIds.length && e.timestamp % 3) e.assistingParticipantIds = [10]; } }
   for (let n = 0; n < yo.stats.kills; n++) {
     const t = Math.round(va(3, min - 1) * 60000), solo = q() < .4;
-    suceso(t, { type: 'CHAMPION_KILL', victimId: solo ? mio + 5 : Math.ceil(va(5.01, 10)), killerId: mio, assistingParticipantIds: solo ? [] : [2], position: { x: 7000, y: 7000 } });
+    suceso(t, { type: 'CHAMPION_KILL', victimId: solo ? mio + 5 : Math.ceil(va(5.01, 10)), killerId: mio, assistingParticipantIds: solo ? [] : [adc && t < 840000 ? 5 : 2], position: adc && t < 840000 ? { x: 11800, y: 2600 } : { x: 7000, y: 7000 } });
     if (q() < .5) suceso(t + 35000, { type: 'BUILDING_KILL', teamId: 200, killerId: mio, buildingType: 'TOWER_BUILDING' });
   }
   for (let m = 6; m < min; m += 5) { const nuestro = q() < (gana ? .65 : .35); suceso(m * 60000 + 9000, { type: 'ELITE_MONSTER_KILL', monsterType: m > 25 ? 'BARON_NASHOR' : 'DRAGON', killerId: nuestro ? 2 : 7 }); }

@@ -17,7 +17,12 @@ export interface Partida {
   builds?: [number, Rol, boolean, number[]][];
   repaso?: Repaso;
   minutos?: Minutos;
+  /** solo de ADC */ bot?: LineaBot;
 }
+/** Una muerte de los cuatro de abajo antes del 14. «por»: solo ellos dos, con jungla, con otro o la torre */
+export interface Golpe { t: number; v: number; de: number[]; nuestro: boolean; yo: boolean; nivel: number; por: 'dos' | 'jungla' | 'otro' | 'torre' }
+/** «niveles» son los minutos en que llegas al 3 y al 6; «oro», el de tu pareja menos el de la suya, por minuto */
+export interface LineaBot { socio: number; sop: number; niveles: [number, number]; oro: number[]; golpes: Golpe[] }
 /** Minions que llevas (y tu rival) al empezar cada minuto, y en qué segundos compras */
 export interface Minutos { yo: number[]; rival: number[] | null; bases: number[] }
 /** Un momento de la partida: cuándo, qué pasó y qué hacer. «peso» es lo que influye */

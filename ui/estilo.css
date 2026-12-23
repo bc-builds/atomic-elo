@@ -80,6 +80,7 @@ section, .dos { margin: 0 0 28px; }
 .chequeo li.mal > b { background: var(--b); color: var(--n); justify-self: start; align-self: start; padding: 0 6px; }
 .chequeo .pie { margin-bottom: 14px; }
 .tramos .cuidado { border-style: dashed; }
+.mitades { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
 .plan .columnas p { margin: 6px 0 16px; font-size: 13px; }
 .orden { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); margin: 8px 0 22px; padding: 0 1px 1px 0; }
 .orden li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--b); margin: 0 -1px -1px 0; padding: 9px 10px; font-size: 13px; }
@@ -222,7 +223,7 @@ details table { margin-top: 8px; }
 
 @media (max-width: 1080px) {
   :root { --margen: 28px; }
-  .dos, .tramos, .build .columnas, .picks .columnas { grid-template-columns: 1fr; }
+  .dos, .mitades, .tramos, .build .columnas, .picks .columnas { grid-template-columns: 1fr; }
   .dos > .panel + .panel { margin: -1px 0 0; }
   .casillas { grid-template-columns: repeat(3, 1fr); }
   .filaPartida { grid-template-columns: 34px 90px minmax(150px, 1fr) 64px 70px 96px 56px; }

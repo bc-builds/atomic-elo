@@ -1,5 +1,6 @@
 import { leerMinutos } from './fases';
 import { repasar } from './repaso';
+import { leerBot } from './repasobot';
 import type { Partida, Pista, Rol } from './tipos';
 
 export const COLAS: Record<number, string> = { 420: 'SoloQ', 440: 'Flex', 400: 'Normal', 430: 'Normal', 490: 'Rápida' };
@@ -61,11 +62,12 @@ export function leerPartida(j: any, tl: any, puuid: string, pista?: Pista, extra
 
   const papeles = new Map(mapa);
   if (rol) papeles.set(pid, rol);
-  const repaso = repasar({ cuadros, dur: j.gameDuration, yo: pid, rival: rival?.participantId ?? null, rol, roles: papeles, equipo: new Map(j.participants.map((p: any) => [p.participantId, p.teamId])),
-    campeon: new Map(j.participants.map((p: any) => [p.participantId, p.championId])), nombre: extra.nombre ?? String, csMin: extra.csMin?.(rol) ?? 7 });
+  const base = { cuadros, dur: j.gameDuration, yo: pid, rival: rival?.participantId ?? null, rol, roles: papeles, equipo: new Map<number, number>(j.participants.map((p: any) => [p.participantId, p.teamId])),
+    campeon: new Map<number, number>(j.participants.map((p: any) => [p.participantId, p.championId])) }, bot = leerBot(base);
+  const repaso = repasar({ ...base, nombre: extra.nombre ?? String, csMin: extra.csMin?.(rol) ?? 7 });
 
   return {
-    repaso,
+    repaso, ...(bot ? { bot } : {}),
     id: j.gameId, puuid, fecha: j.gameCreation, dur: j.gameDuration, cola: j.queueId,
     campeon: yo.championId, rival: rival?.championId ?? null, rol,
     gana: !!s.win, k: s.kills, d: s.deaths, a: s.assists, cs: csDe(yo),

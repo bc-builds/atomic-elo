@@ -32,6 +32,7 @@ import { cerrarMp4 } from '../src/mp4';
 import { cambio, otroLunes, resumir } from '../src/semana';
 import { leerMinutos, mediaFases, repartir as porFases } from '../src/fases';
 import { avisar } from '../src/aviso';
+import { leerBot, mediaBot, repasarBot } from '../src/repasobot';
 import { chequear, enTexto, GUARDA, resumen as cuentaChequeo } from '../src/chequeo';
 import { CHEQUEO_DEMO } from '../src/demo';
 import { CON_DESPUES, muertesPorTramo, planDespues } from '../src/despues';
@@ -370,7 +371,7 @@ test('repaso: lo bueno, el equipo rojo, lo que se repite y sin línea de tiempo'
   const r = cinta([mata(500, 1, 6), torre(530, 200, 1), mata(1300, 1, 8, [2]), torre(1340, 200)]);
   assert.match(r.bien.find(j => j.clave === 'duelo')!.texto, /Matas a C6 1 contra 1 y luego cae una torre/); assert.ok(claves(r.bien).includes('convertir')); assert.ok(claves(r.bien).includes('seguro')); assert.ok(claves(r.bien).includes('farmeo'));
   const rojo = cinta([mata(1200, 1, 6, [2], 5000)], undefined, { yo: 6, rival: 1 }).mal[0]; assert.match(rojo.texto, /en su lado/); // para el rojo, abajo a la izquierda es del rival
-  assert.deepEqual(cinta([], undefined, { cuadros: [] }), { v: 3, hay: false, mal: [], bien: [] });
+  assert.deepEqual(cinta([], undefined, { cuadros: [] }), { v: 4, hay: false, mal: [], bien: [] });
   const dos = cinta([mata(400, 7, 1, [6]), mata(900, 6, 1)]), f = foco(dos, Array.from({ length: 10 }, () => cinta([mata(400, 7, 1, [6])])))!;
   assert.equal(f.clave, 'gank'); assert.equal(f.antes, 10); assert.equal(f.de, 10); assert.equal(foco(cinta([]), []), null);
   const muchas = cinta(Array.from({ length: 9 }, (_, i) => mata(300 + i * 160, 6, 1))); assert.equal(muchas.mal.length, 5); assert.ok(muchas.mal.every((j, i, l) => !i || l[i - 1].t <= j.t));
@@ -964,3 +965,35 @@ test('chequeo: en otros mapas nada, y solo se guardan los últimos', async () =>
   const con = async (mapId: number) => { const x = montar({ ...f, get: async r => r.endsWith('gameflow-phase') ? 'InProgress' : r.endsWith('gameflow/v1/session') ? { gameData: { gameId: 9, queue: { id: 450, mapId } } } : r.includes('/matches') ? { games: { games: [] } } : f.get(r) }); x.almacen.datos.chequeos = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [String(1000 + i), { ...CHEQUEO_DEMO, fecha: i }])); await x.ent.paso(); return x.almacen.datos.chequeos; };
   assert.equal((await con(12))[9], undefined); const c = await con(11); assert.equal(Object.keys(c).length, GUARDA); assert.ok(c[9].tarde && c[1059] && !c[1000]);
 });
+
+// yo soy el 4 (Jinx) con el 5 (Thresh) contra el 9 (Caitlyn) y el 10 (Nautilus)
+const QUIEN: Record<number, number> = { 1: 266, 2: 64, 3: 103, 4: 222, 5: 412, 6: 122, 7: 254, 8: 134, 9: 51, 10: 111 };
+const bajo = (eventos: any[], oro = 0) => {
+  const ids = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], R = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as const;
+  const cuadros = Array.from({ length: 31 }, (_, m) => ({ timestamp: m * 60000, participantFrames: Object.fromEntries(ids.map(i => [i, { totalGold: 500 + m * 300 + (i === 4 ? m * oro : 0), level: m < 3 ? 1 + Math.min(1, m) : m < 8 ? 3 : 6 }])), events: eventos.filter(e => Math.ceil(e.timestamp / 60000) === m) }));
+  return { cuadros, dur: 1800, yo: 4, rival: 9, rol: 'BOTTOM' as const, equipo: new Map(ids.map(i => [i, i < 6 ? 100 : 200])), roles: new Map(ids.map(i => [i, R[(i - 1) % 5]])), campeon: new Map(ids.map(i => [i, QUIEN[i]])) };
+};
+const cae = (t: number, killerId: number, victimId: number, ayudan: number[] = [], x = 12000, y = 2500) => ({ type: 'CHAMPION_KILL', timestamp: t * 1000, killerId, victimId, assistingParticipantIds: ayudan, position: { x, y } });
+const deBot = (eventos: any[], oro = 0, extra: any = {}) => p({ campeon: 222, rival: 51, rol: 'BOTTOM', bot: leerBot(bajo(eventos, oro)), ...extra });
+const nom = (c: number) => 'C' + c;
+test('repaso de bot: separa el 2 contra 2 del jungla y de fuera', () => {
+  const b = leerBot(bajo([cae(100, 9, 4, [10]), cae(300, 7, 4, [9]), cae(400, 8, 4), cae(500, 0, 4), cae(520, 4, 9, [5]), cae(560, 8, 5, [], 7000, 7000), cae(600, 9, 5, [10]), cae(900, 9, 4, [10])]))!;
+  assert.deepEqual([b.socio, b.sop, b.niveles], [412, 111, [3, 8]]); assert.deepEqual(b.golpes.map(g => g.por), ['dos', 'jungla', 'otro', 'torre', 'dos', 'dos']); // ni la de medio ni la de después del 14
+  assert.deepEqual([b.golpes[0].nivel, b.golpes[4].nuestro, b.golpes[4].yo], [2, true, true]); assert.equal(b.oro.length, 15);
+  assert.equal(leerBot({ ...bajo([]), rol: 'TOP' }), undefined); assert.equal(leerBot({ ...bajo([]), cuadros: [] }), undefined); assert.equal(leerBot({ ...bajo([]), rival: null })!.oro.length, 0);
+});
+test('repaso de bot: compara con lo que tocaba', () => {
+  const toca = planDeBot({ mio: 222, rival: 51, rol: 'BOTTOM', socio: 412, sop: 111, fichas: {}, nombre: nom })!.tramos.map(t => t.que); assert.equal(toca[0], 'cuidado');
+  const mal = repasarBot(deBot([cae(100, 9, 4, [10])]), nom)!; assert.equal(mal.tramos[0].va, 'mal'); assert.match(mal.tramos[0].texto, /Tocaba jugar seguro y peleaste. Mueres 1 vez en el 2 contra 2/);
+  assert.match(mal.muertes[0].texto, /^Nivel 2: te matan C51 y C111 en el 2 contra 2, y tocaba jugar seguro/); assert.match(mal.muertes[0].consejo, /ancla/);
+  const bien = repasarBot(deBot([]), nom)!; assert.equal(bien.tramos[0].va, 'bien'); assert.match(bien.resumen, /No mueres/); assert.equal(repasarBot(deBot([], -300), nom)!.tramos[0].va, 'mal');
+  const gank = repasarBot(deBot([cae(100, 7, 4, [9]), cae(130, 7, 4)]), nom)!; assert.notEqual(gank.tramos[0].va, 'mal'); assert.match(gank.consejo, /jungla/);
+  assert.equal(repasarBot(p({}), nom), null); assert.equal(repasarBot(deBot([], 0, { rival: null, campeon: 9999 }), nom)!.tramos.length, 3); // sin plan, solo lo que pasó
+  assert.deepEqual(repasarBot(deBot([], 0, { dur: 420 }), nom)!.tramos.map(t => [t.de, t.a]), [[0, 3], [3, 7]]);
+});
+test('repaso de bot: la suma de varias partidas', () => {
+  assert.equal(mediaBot([deBot([]), deBot([])], nom), null);
+  const x = mediaBot([1, 2, 3].map(() => deBot([cae(100, 9, 4, [10]), cae(620, 7, 4)])), nom)!;
+  assert.deepEqual([x.n, x.muertes, x.por.dos, x.por.jungla], [3, 6, 3, 3]); assert.deepEqual(x.tramo, { cuando: 'Niveles 1 y 2', n: 3 }); assert.deepEqual(x.sops, [{ sop: 111, n: 3, muertes: 3, ganadas: 3 }]); assert.ok(x.seguro.de >= 3 && x.seguro.cumple < x.seguro.de);
+});
+test('repaso de bot: sale al leer la partida, y solo de ADC', async () => { assert.ok((await leer(5003))!.bot!.golpes.length >= 0); assert.equal((await leer(5000))!.bot, undefined); });

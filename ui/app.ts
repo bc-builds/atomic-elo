@@ -7,6 +7,7 @@ import { foco } from '../src/repaso';
 import { FASES, mediaFases, repartir, type Fase } from '../src/fases';
 import { csEsperados } from '../src/vivo';
 import { socioDe, sopDe } from '../src/bot';
+import { mediaBot, repasarBot } from '../src/repasobot';
 import { chequear, resumen } from '../src/chequeo';
 import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
@@ -95,6 +96,7 @@ function inicio() {
   ${panelObjetivo(r_) || `<section class="panel foco">${foco.dist < 0 ? `<div><h2>Tu foco: ${METRICAS[foco.metrica].nombre}</h2><p>${CONSEJOS[r_][foco.metrica]}</p></div>
     <p class="actual"><span class="pct">${formato(foco.metrica, foco.valor)}</span>Meta: ${formato(foco.metrica, foco.meta)}</p>` : '<div><h2>Cumples todas tus metas</h2><p>Súbelas un poco en Ajustes para seguir apretando.</p></div>'}</section>`}
   <section><h2 class="banda">Tus medias, de peor a mejor</h2><ul class="casillas">${notas.map(n => casilla(n, true)).join('')}</ul></section>
+  ${r_ === 'BOTTOM' ? panelBotMedia(todas.slice(0, 40)) : ''}
   ${panelMinions(todas.slice(0, 40), r_)}
   <section class="panel"><div class="cab"><h2>Partida a partida</h2><select data-c="metrica" aria-label="Métrica">${opciones(CLAVES.map(m => [m, METRICAS[m].nombre]), metrica)}</select></div>
     ${serie.length ? `<p class="leyenda"><i></i>Victoria <i class="hueco"></i>Derrota</p>` + grafica(`${M.nombre}, partida a partida`, el => linea(el, { bolas: true, cero: M.signo, fmt: n => formato(metrica, n), ref: { y: metas[metrica], nombre: `Meta ${formato(metrica, metas[metrica])}` },
@@ -161,6 +163,28 @@ function panelFases(p: Partida, r: MiRol) {
   <section class="panel"><h2>Dónde se te van</h2>${x.tramos.length ? `<ul class="jugadas">${x.tramos.map(t => `<li>${botonVer(p, t.de * 60)}<div><b>${FASES[t.fase].tramo}, del ${t.de} al ${t.a}: coges ${t.yo} y tocaban unos ${Math.round(t.toca)}</b>${t.rival != null ? `<span>${esc(campeon(p.rival))} coge ${t.rival} en ese rato.</span>` : ''}</div></li>`).join('')}</ul>` : vacio(x.total.pierde >= 8 ? 'Ningún rato destaca: se te van poco a poco, de uno en uno.' : 'Ningún rato malo de verdad. Buen farmeo.')}</section></div>
   <section class="panel"><h2>Minions contra tu meta</h2>${grafica('Minions por encima o por debajo de tu meta', el => linea(el, { cero: true, fmt: n => (n > 0 ? '+' : '') + n, puntos: y.yo.map((c, i) => ({ y: Math.round(c - toca(i)), eje: `min ${i}`, globo: `Minuto ${i}: llevas ${c} y tocan ${Math.round(toca(i))}${y.rival ? `. Tu rival, ${y.rival[i]}` : ''}` })) }),
     y.yo.map((c, i) => [String(i), `${c} (${seVan(toca(i) - c)})`]), ['Minuto', 'Minions'])}</section>`;
+}
+const TOCABA = { pelea: 'Tocaba buscar pelea', igual: 'Iba igualado', cuidado: 'Tocaba jugar seguro' };
+/** La línea de abajo contra el plan: qué tocaba en cada tramo y qué pasó */
+function panelBot(p: Partida) {
+  const x = repasarBot(p, campeon), b = p.bot;
+  if (!x || !b) return '';
+  const contra = [p.rival, b.sop].filter(Boolean).map(c => esc(campeon(c!))).join(' y ');
+  return `<section class="panel build plan"><h2>Tu línea: ${esc(campeon(p.campeon))}${b.socio ? ` y ${esc(campeon(b.socio))}` : ''}${contra ? ` contra ${contra}` : ''}</h2><p>${esc(x.resumen)}${x.consejo ? ` <b>${esc(x.consejo)}</b>` : ''}</p>
+  <ul class="tramos">${x.tramos.map(t => `<li class="${t.va === 'mal' ? 'pelea' : t.va ? 'igual' : 'cuidado'}"><span>${t.cuando}, del ${t.de} al ${t.a}${t.va ? `. ${t.va === 'mal' ? 'Mal' : 'Bien'}` : ''}</span><b>${t.toca ? TOCABA[t.toca] : 'Sin plan para este cruce'}</b><span class="tuyo">${esc(t.texto)}</span></li>`).join('')}</ul>
+  <div class="mitades"><div><h3>Muertes en línea</h3>${jugadas(p, x.muertes.map(m => ({ ...m, clave: 'duelo', peso: 0 }))) || '<p>Ninguna de los dos.</p>'}</div><div><h3>Lo que ganáis en el 2 contra 2</h3>${jugadas(p, x.bien.map(m => ({ ...m, clave: 'duelo', peso: 0 }))) || '<p>Ninguna kill sin ayuda de fuera.</p>'}</div></div>
+  <p class="pie">Lo que tocaba es el plan del draft, sobre el papel y sin contar tus partidas. Los niveles van por minutos enteros, así que son aproximados.</p></section>`;
+}
+/** Lo mismo, sumado en tus últimas partidas de ADC */
+function panelBotMedia(l: Partida[]) {
+  const x = mediaBot(l, campeon);
+  if (!x) return `<section class="panel"><h2>Tu línea de bot</h2>${vacio('Hacen falta 3 partidas de ADC con sus minutos. Las que ya tenías se vuelven a leer solas al abrir el cliente del LoL.')}</section>`;
+  const POR = { dos: 'En el 2 contra 2', jungla: 'Con su jungla', otro: 'Con ayuda de otra línea', torre: 'Torre o minions' }, van = (y: { cumple: number; de: number }) => y.de ? `${y.cumple} de ${y.de}` : '–';
+  return `<div class="dos"><section class="panel"><h2>Cómo mueres en línea</h2><p>${plural(x.muertes, 'muerte', 'muertes')} antes del 14 en ${x.n} partidas de ADC.</p>
+  <ul class="errores">${(Object.keys(POR) as (keyof typeof POR)[]).filter(k => x.por[k]).sort((a, b) => x.por[b] - x.por[a]).map(k => `<li><span>${POR[k]}</span><b>${x.por[k]}</b><div class="avance" style="--p:${x.por[k] / x.muertes * 100}%"><i></i></div></li>`).join('')}</ul>
+  <p class="consejo"><b>${x.consejo}</b></p></section>
+  <section class="panel"><h2>El plan y lo que haces</h2><table><tbody><tr><td>Tocaba jugar seguro y cumples</td><td><b>${van(x.seguro)}</b></td></tr><tr><td>Mandabais y lo aprovecháis</td><td><b>${van(x.manda)}</b></td></tr>${x.tramo ? `<tr><td>Donde más caes en el 2 contra 2</td><td><b>${x.tramo.cuando}</b></td></tr>` : ''}</tbody></table>
+  ${x.sops.length ? `<h3>Supports que más te matan</h3><table><thead><tr><th>Su support</th><th>Partidas</th><th>Ganadas</th><th>Muertes 2c2</th></tr></thead><tbody>${x.sops.slice(0, 5).map(s => `<tr><td>${esc(campeon(s.sop))}</td><td>${s.n}</td><td>${s.ganadas}</td><td><b>${s.muertes}</b></td></tr>`).join('')}</tbody></table>` : ''}</section></div>`;
 }
 /** Lo mismo, de media en tus últimas partidas */
 function panelMinions(l: Partida[], r: MiRol) {
@@ -234,6 +258,7 @@ function detalle(p: Partida) {
   ${panelFoco(p)}
   ${botonExpres(p) && `<p class="expres">${botonExpres(p)}</p>`}
   ${panelVideo(String(p.id))}${panelNotas(String(p.id))}
+  ${panelBot(p)}
   ${mio || hay ? `<div class="dos"><section class="panel"><h2>Qué mejorar</h2>${hay ? jugadas(p, p.repaso!.mal) : ''}${mal.length ? mal.map(n => `<h3>${METRICAS[n.metrica].nombre}: ${formato(n.metrica, n.valor)}</h3><p>${CONSEJOS[mio!][n.metrica]}</p>`).join('') : ''}${!mal.length && !(hay && p.repaso!.mal.length) ? vacio('Ningún fallo gordo ni metas sin cumplir. Partidaza.') : ''}</section>
   <section class="panel"><h2>Qué has hecho bien</h2>${hay ? jugadas(p, p.repaso!.bien) : ''}${bien.length ? `<table><tbody>${bien.map(n => `<tr><td>${METRICAS[n.metrica].nombre}</td><td>${formato(n.metrica, n.valor)}</td></tr>`).join('')}</tbody></table>` : ''}${!bien.length && !(hay && p.repaso!.bien.length) ? vacio('Poco que destacar esta vez. Quédate con una sola cosa para la siguiente.') : ''}</section></div>` : ''}
   ${mio ? `<section><h2 class="banda">Todas las métricas</h2><ul class="casillas">${notas.map(n => casilla(n)).join('')}</ul></section>` : `<section class="panel"><p>Las metas son de Top y ADC, así que esta partida${p.rol ? ` de ${ROLES[p.rol]}` : ''} no se puntúa.</p></section>`}
