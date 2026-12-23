@@ -67,6 +67,8 @@ export interface Datos {
   paginaRunas: { id: number; nombre: string } | null;
   objetivos: Partial<Record<MiRol, Objetivo>>;
   logros: Logro[];
+  /** cuentas de las que ya se ha mirado el historial entero */
+  hondo: string[];
   ajustes: Ajustes;
 }
 /** «seguro» va de 0 a 100; «real» es que lo ha dicho el cliente, no la predicción */
@@ -93,11 +95,13 @@ export interface Build {
   salida: PiezaBuild[]; botas: PiezaBuild | null; /** cuántos objetos van antes de las botas mejoradas */ botasEn: number; pronto: PiezaBuild | null; 
   /** los que no se tocan, en orden, y después los que dependen de la partida, con por qué cambiarlos */
   core: PiezaBuild[]; variables: (PiezaBuild & { otras: PiezaBuild[] })[];
-  pide: string[]; vistas: number; conocidos: number;
+  pide: string[]; vistas: number; conocidos: number; /** % del matchup contando tus partidas */ duelo?: number | null;
 }
 /** Cómo jugar la línea. Sin «propio» o sin «conocido» falta la mitad y se dice */
+/** Lo que sale de tus partidas en ese cruce o en los más parecidos */
+export interface Leccion { que: 'bien' | 'mal' | ''; texto: string; consejo: string }
 export interface Plan {
-  mio: number; rival: number; tramos: { cuando: string; que: 'pelea' | 'igual' | 'cuidado' }[];
+  mio: number; rival: number; tramos: { cuando: string; que: 'pelea' | 'igual' | 'cuidado'; /** lo que te ha pasado a ti en ese rato */ tuyo?: string; /** lo que diría sin tus partidas, si cambia */ papel?: 'pelea' | 'igual' | 'cuidado' }[];
   espera: { tecla: string; nombre: string; segundos: number; texto: string } | null;
   golpes: string; combo: string; cruce: string; ola: string; momento: string; conocido: boolean; propio: boolean;
 }
@@ -111,7 +115,7 @@ export interface Runas {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; runas: Runas | null; enRunas: string; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; lecciones: Leccion[]; runas: Runas | null; enRunas: string; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; moviendo?: boolean; version?: string; novedad?: string;
 }

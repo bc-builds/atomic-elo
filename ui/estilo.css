@@ -70,6 +70,10 @@ section, .dos { margin: 0 0 28px; }
 .tramos li { border: 1px solid var(--b); margin-right: -1px; padding: 10px 12px; font-size: 13px; }
 .tramos span, .tramos b { display: block; }
 .tramos .pelea { background: var(--b); color: var(--n); }
+.tramos .tuyo { margin-top: 8px; font-size: 12px; }
+.lecciones ul { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; }
+.lecciones li { display: grid; grid-template-columns: 24px 1fr; padding: 8px 0; border-top: 1px solid var(--b); }
+.lecciones li span { display: block; margin-top: 4px; }
 .tramos .cuidado { border-style: dashed; }
 .plan .columnas p { margin: 6px 0 16px; font-size: 13px; }
 .orden { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); margin: 8px 0 22px; padding: 0 1px 1px 0; }

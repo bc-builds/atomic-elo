@@ -1,3 +1,5 @@
+import { conPeso, miTipo } from './aprender';
+import { tipoRival } from './linea';
 import { claseDe, necesidades, type Clase } from './build';
 import type { Draft, Ficha, Partida, ParteNota, Pick, Rol } from './tipos';
 
@@ -79,7 +81,7 @@ export function recomendar(m: Mesa): Pick[] {
 
     // lo bien que lo llevas: con pocas partidas se acerca a cero
     if (n < 3) pon('tu', -3, n ? `Solo lo has jugado ${n} ${n === 1 ? 'vez' : 'veces'}` : 'No lo has jugado en tus partidas guardadas');
-    else pon('tu', acotar(((ganadas + 5) / (n + 10) - .5) * 40, 8), `Ganas ${ganadas} de ${n}`);
+    else { const w = conPeso(mias, p => p.gana ? 1 : 0); pon('tu', acotar(((w.media * w.total + 5) / (w.total + 10) - .5) * 40, 8), `Ganas ${ganadas} de ${n}`); }
     const oros = mias.map(p => p.metricas.oro15).filter((x): x is number => x != null), oro = oros.reduce((s, x) => s + x, 0) / (oros.length || 1);
     if (oros.length >= 3) pon('linea', acotar(oro * oros.length / (oros.length + 4) / 120, 5), `Sacas ${oro > 0 ? '+' : ''}${Math.round(oro)} de oro de media al 15`);
 
@@ -95,6 +97,9 @@ export function recomendar(m: Mesa): Pick[] {
       if (t >= 2) pon('rival', acotar((g - t / 2) / (t + 6) * 24, 4) * visto, `Contra ${R}, ${g} de ${t} en tus partidas guardadas`);
       const mu = mias.filter(p => p.rival === m.rival && p.metricas.oro15 != null), om = mu.reduce((s, p) => s + p.metricas.oro15!, 0) / (mu.length || 1);
       if (mu.length >= 2) pon('rival', acotar(om / 250 * mu.length / (mu.length + 2), 3) * visto, `Contra ${R} sacas ${om > 0 ? '+' : ''}${Math.round(om)} de oro al 15`);
+      // si casi no conoces el cruce, lo que más se parece: cómo te va contra ese tipo de campeón
+      const parecido = mu.length < 2 && miTipo(mias, m.rival, y => tipoRival(y, F[y]));
+      if (parecido) pon('rival', acotar(parecido.dif * 10, 3) * visto, parecido.texto);
     }
     if (d.turno?.despues || !d.turno) pon('ciego', r.ciego * (1 - visto), r.ciego > 0 ? 'Seguro sin saber el rival' : 'Arriesgado sin saber el rival: tiene counters duros');
 

@@ -1,5 +1,6 @@
 import { A_DISTANCIA, necesidades, type Entrada } from './build';
 import { duelo } from './picks';
+import { miDuelo } from './aprender';
 import { elegirHechizos, HECHIZOS, type DatosHechizos } from './hechizos';
 import type { Fuente, Runas } from './tipos';
 
@@ -59,13 +60,13 @@ export async function recomendarRunas(x: Entrada, D: DatosRunas, deRiot: () => P
     ids[i] = por; motivos[por] = motivo;
   };
   const enLinea = x.rol === 'TOP' || x.rol === 'MIDDLE', lejos = enLinea && !!x.rival && (A_DISTANCIA.has(x.rival) || ['marksman', 'mage'].includes(R0?.roles[0] ?? ''));
-  const w = x.rival ? duelo(x.mio, x.rival) : null, dura = lejos || w != null && w < 46, control = nec.cc.cuanto >= .5;
+  const papel = x.rival ? duelo(x.mio, x.rival) : null, w = miDuelo(papel, { ...x, puuid: x.puuid ?? '' }), porTi = (papel ?? 50) >= 46 && w != null && w < 46 ? ', según tus partidas' : '', dura = lejos || w != null && w < 46, control = nec.cc.cuanto >= .5;
 
   // con una línea difícil, la segunda rama pasa a Valor para aguantarla
   if (!riot && dura && principal !== VALOR && segunda !== VALOR && D.estilos[VALOR]) {
     segunda = VALOR;
     ids = [...base[1], lejos ? R.segundo : R.huesos, control ? R.inquebrantable : R.crecer];
-    motivos[ids[4]] = lejos ? `${n(x.rival)} te pega de lejos` : `Línea difícil contra ${n(x.rival)}`;
+    motivos[ids[4]] = lejos ? `${n(x.rival)} te pega de lejos` : `Línea difícil contra ${n(x.rival)}${porTi}`;
     if (control) motivos[R.inquebrantable] = `Mucho control: ${nec.cc.quien.slice(0, 2).map(n).join(', ')}`;
   } else {
     const linea = [8429, R.segundo, R.huesos], final = [R.crecer, 8453, R.inquebrantable];
@@ -82,7 +83,7 @@ export async function recomendarRunas(x: Entrada, D: DatosRunas, deRiot: () => P
   const suyos = x.rol === 'TOP' ? HECHIZOS[x.mio] : undefined;
   if (!suyos && !deEllos) deEllos = (await deRiot())[0]?.summonerSpellIds;
   const hechizos = elegirHechizos({ base: suyos ?? deEllos, propio: !!suyos, jungla: x.rol === 'JUNGLE', D: H, tanque: x.rival && R0?.roles[0] === 'tank' ? n(x.rival) : '',
-    motivoLinea: !dura ? '' : lejos ? `${n(x.rival)} te pega de lejos` : `Línea difícil contra ${n(x.rival)}` });
+    motivoLinea: !dura ? '' : lejos ? `${n(x.rival)} te pega de lejos` : `Línea difícil contra ${n(x.rival)}${porTi}` });
   const pieza = (id: number) => ({ id, nombre: D.nombres[id]?.nombre ?? String(id) });
   return { mio: x.mio, rival: x.rival, riot, hechizos, pagina: nombrePagina(n(x.mio), x.rival ? n(x.rival) : ''), principal: { id: principal, nombre: D.estilos[principal].nombre }, segunda: { id: segunda, nombre: D.estilos[segunda].nombre }, runas: orden.map(pieza),
     motivos: Object.fromEntries(Object.entries(motivos).filter(([id]) => orden.includes(Number(id)))) };

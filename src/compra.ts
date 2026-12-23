@@ -65,7 +65,7 @@ const MANERAS: Record<number, Manera> = {
   82: { calzar: 1, piezas: { 4633: [3147, 3108], 3116: [1026, 1011, 1052], 6653: [3147, 2508] } },         // Mordekaiser
 };
 const manera = (b: Build): Manera => {
-  const m = MANERAS[b.mio] ?? { calzar: 1, piezas: {} }, malo = (duelo(b.mio, b.rival) ?? 50) < 47;
+  const m = MANERAS[b.mio] ?? { calzar: 1, piezas: {} }, malo = (b.duelo ?? duelo(b.mio, b.rival) ?? 50) < 47;
   return b.mio === 777 && malo ? { ...m, antes: [[3153, 1053]] } : m; // en línea difícil, el Cetro antes que las Grebas
 };
 

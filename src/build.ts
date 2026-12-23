@@ -80,7 +80,7 @@ export const claseDe = (id: number, f?: Ficha): Clase => BASES[id]?.[0] ?? (!f ?
 
 export interface Entrada {
   mio: number; rol: Rol; rival: number; rivales: number[]; aliados: number[];
-  fichas: Record<number, Ficha>; objetos: Record<number, Objeto>; partidas: Partida[]; nombre: (id: number) => string;
+  fichas: Record<number, Ficha>; objetos: Record<number, Objeto>; partidas: Partida[]; puuid?: string; nombre: (id: number) => string;
 }
 interface Aprieta { cuanto: number; quien: number[] }
 

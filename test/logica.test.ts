@@ -25,6 +25,7 @@ import { colocar, elegirHechizos, leerHechizos } from '../src/hechizos';
 import { importar, leerRunas, nombrePagina, ordenar, recomendarRunas } from '../src/runas';
 import { contar, repartir } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
+import { lecciones, malRato, miDuelo, misTramos } from '../src/aprender';
 import { ContadorCs, minions } from '../src/cs';
 import { csEsperados, objetivos, pistaDe, Seguidor } from '../src/vivo';
 
@@ -565,6 +566,53 @@ test('cs: entre decena y decena cuenta por el oro', () => {
 });
 test('cs: los que deberías llevar', () => {
   const m = { csMin: 7, cs10: 80 }; assert.equal(csEsperados(50, m), 0); assert.equal(csEsperados(600, m), 80); assert.ok(Math.abs(csEsperados(599.99, m) - 80) < .01); assert.equal(csEsperados(1200, m), 140);
+});
+// partidas de Irelia contra Darius: oro minuto a minuto y minutos en que mueres
+const linea = (oro: (m: number) => number, muere: number[], x: any = {}): Partida => p({ campeon: 39, rival: 122, oro: Array.from({ length: 20 }, (_, m) => oro(m)), muertes: muere.map(m => ({ t: m * 60 + 5, solo: true })), ...x,
+  metricas: { ...p({}).metricas, oro15: oro(15), muertesLinea: muere.filter(m => m < 14).length } });
+const yoI = (partidas: Partida[], x: any = {}) => ({ mio: 39, rival: 122, rol: 'TOP' as const, puuid: 'a', partidas, ...x });
+const mala = (x: any = {}) => linea(m => m > 3 ? -90 * (m - 3) : 0, [4], { gana: false, ...x }), buena = (x: any = {}) => linea(m => 80 * m, [], { gana: true, ...x });
+test('aprender: el matchup se corrige con tus partidas, poco a poco', () => {
+  assert.equal(miDuelo(52, yoI([])), 52); assert.equal(miDuelo(null, yoI([])), null); assert.equal(miDuelo(52, yoI([mala()])), 52); // una no dice nada
+  const con = (n: number, q = mala) => miDuelo(52, yoI(Array.from({ length: n }, () => q())))!; assert.ok(con(2) < 52 && con(4) < con(2) && con(10) < con(4) && con(10) > 35); assert.ok(con(4, buena) > 52);
+  // las de hace un año pesan menos, y las de otros o de otro rol no cuentan
+  const viejas = [...Array.from({ length: 4 }, () => mala({ fecha: 0 })), buena({ fecha: 365 * 86_400_000 }), buena({ fecha: 365 * 86_400_000 })]; assert.ok(miDuelo(50, yoI(viejas))! > 50);
+  assert.equal(miDuelo(52, yoI([mala({ puuid: 'b' }), mala({ rol: 'MIDDLE' }), mala({ campeon: 1 }), mala()])), 52);
+});
+test('aprender: el plan de línea cambia en el tramo que se te atraganta, y dice por qué', () => {
+  const con = (partidas: Partida[]) => plan(39, 122, { partidas, puuid: 'a' })!, sin = plan(39, 122)!;
+  assert.ok(sin.tramos.every(t => !t.tuyo)); assert.deepEqual(con([mala()]).tramos, sin.tramos);
+  const t = con(Array.from({ length: 5 }, () => mala())).tramos; assert.match(t[1].tuyo!, /-270 de oro de media y 5 muertes en 5 partidas/); assert.equal(t[0].que, sin.tramos[0].que);
+  const orden = ['cuidado', 'igual', 'pelea']; assert.ok(orden.indexOf(t[1].que) < orden.indexOf(sin.tramos[1].que)); assert.equal(t[1].papel, sin.tramos[1].que);
+  const b = con(Array.from({ length: 5 }, () => buena())).tramos; assert.ok(b.every((y, i) => orden.indexOf(y.que) >= orden.indexOf(sin.tramos[i].que)));
+  assert.equal(misTramos(yoI([mala({ oro: [] }), mala({ oro: [] })])), null); // sin línea de tiempo no se inventa
+});
+test('aprender: lo que te dice de cada cruce', () => {
+  const dice = (l: Partida[], x: any = {}) => lecciones({ ...yoI(l, x), nombre: c => ({ 39: 'Irelia', 122: 'Darius', 164: 'Camille' })[c] ?? String(c), tipo: c => c === 122 || c === 86 ? 'largo' : c === 5 ? null : 'lejos' }).map(y => y.texto).join(' ');
+  assert.equal(dice([]), ''); assert.equal(dice([mala()], { rival: 0 }), '');
+  const m = dice([mala(), mala(), mala()]); assert.match(m, /ganas 0 de 3, con -1080 de oro de media al 15/); assert.match(m, /En 3 de 3 mueres entre el 2 y el 5/);
+  assert.match(dice([buena(), buena()]), /No has muerto en línea en ninguna de las 2/);
+  assert.match(dice([buena({ campeon: 164 }), buena({ campeon: 164 }), mala({ campeon: 1 })]), /otros campeones ganas 2 de 3. Con el que mejor te va es Camille: 2 de 2/);
+  assert.match(dice([...Array.from({ length: 4 }, () => mala({ rival: 86 })), ...Array.from({ length: 4 }, () => buena({ rival: 51 }))]), /Con Irelia: contra luchadores.*ganas 0 de 4. Contra el resto, 4 de 4.*si no mueres en línea ganas 4 de 4. Si mueres, 0 de 4/);
+  assert.doesNotMatch(dice(Array.from({ length: 8 }, (_, i) => mala({ rival: i < 4 ? 86 : 5 }))), /el resto/); // sin saber el tipo, fuera
+  assert.equal(malRato([linea(() => 0, [2]), linea(() => 0, [9])]), null); assert.deepEqual(malRato([linea(() => 0, [4]), linea(() => 0, [6]), linea(() => 0, [])]), { de: 4, a: 7, n: 2 });
+});
+test('aprender: llega a las runas, al draft y al aviso del principio', async () => {
+  const cuatro = Array.from({ length: 5 }, () => mala({ rival: 266 })), r = await runasDe(39, [{ id: 266, f: AD }], { partidas: cuatro, puuid: 'a' }); assert.ok(r.hechizos!.some(h => /según tus partidas/.test(h.motivo)));
+  const tipo = [...Array.from({ length: 5 }, () => mala({ rival: 875 })), ...Array.from({ length: 5 }, () => buena({ rival: 74 }))];
+  const q = recomendar(mesa({ rivales: [riv(122)] }, { rival: 122, partidas: tipo })).find(y => y.campeon === 39)!; assert.ok(q.partes.some(y => /Contra el resto/.test(y.texto) && y.puntos < 0));
+  const { ent, almacen, capas } = montar({ ...f, get: async r => r.endsWith('gameflow-phase') ? 'InProgress' : r.includes('/matches') ? { games: { games: [] } } : f.get(r) }, { vivo: async () => vivoDemo(20) });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando);
+  almacen.datos.partidas = Array.from({ length: 3 }, (_, i) => mala({ id: i, campeon: 266, puuid: almacen.datos.puuid })); await ent.pasoVivo(); await ent.pasoVivo();
+  assert.equal(capas.at(-1)!.recuerda, 'Ojo del 2 al 5 contra Darius'); assert.equal(ent.estado().lecciones[0].que, 'mal');
+});
+test('historial: la primera vez va hasta el fondo aunque ya tengas las últimas, y luego no', async () => {
+  const todas = (await f.get('/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=47')).games.games, pide: number[] = []; let corta = false;
+  const { ent, almacen } = montar({ ...f, get: async r => { const m = r.match(/begIndex=(\d+)/); if (!m) return f.get(r); pide.push(+m[1]); if (corta && +m[1] >= 80) throw Error('no');
+    return { games: { games: todas.slice(0, 20).map((g: any) => ({ ...g, queueId: +m[1] < 80 ? g.queueId : 450 })) } }; } });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); assert.equal(pide.length, 10); assert.equal(almacen.datos.hondo.length, 1);
+  pide.length = 0; await ent.sincronizar(); assert.deepEqual(pide, [0, 20, 40]);
+  almacen.datos.hondo = []; corta = true; pide.length = 0; await ent.sincronizar(); assert.deepEqual(pide, [0, 20, 40, 60, 80]); assert.equal(ent.estado().aviso, '');
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;

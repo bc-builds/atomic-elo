@@ -1,6 +1,7 @@
 import { A_DISTANCIA } from './build';
+import { misTramos } from './aprender';
 import { duelo } from './picks';
-import type { Ficha, Plan, Rol } from './tipos';
+import type { Ficha, Partida, Plan, Rol } from './tipos';
 
 // Plan de línea de top. Las habilidades y los enfriamientos los da el cliente; quién manda en cada tramo y cómo jugarlo es criterio propio, no estadística
 
@@ -108,14 +109,22 @@ const CRUCES: Record<string, string> = {
 const TRAMOS = ['Niveles 1 y 2', 'Niveles 3 a 5', 'Del 6 en adelante'];
 const tipoDe = (c: number, f?: Ficha): Tipo => A_DISTANCIA.has(c) || ['marksman', 'mage'].includes(f?.roles[0] ?? '') ? 'lejos' : f?.roles[0] === 'tank' ? 'tanque' : f?.roles[0] === 'assassin' ? 'corto' : 'largo';
 
-export function planDeLinea(x: { mio: number; rival: number; rol: Rol; fichas: Record<number, Ficha>; nombre: (c: number) => string }): Plan | null {
+/** null si no se sabe: mejor eso que meterlo en el saco que no es */
+export const tipoRival = (c: number, f?: Ficha): Tipo | null => RIVALES[c]?.[0] ?? (f || A_DISTANCIA.has(c) ? tipoDe(c, f) : null);
+
+export function planDeLinea(x: { mio: number; rival: number; rol: Rol; partidas?: Partida[]; puuid?: string; fichas: Record<number, Ficha>; nombre: (c: number) => string }): Plan | null {
   if (x.rol !== 'TOP' || !x.mio || !x.rival || x.mio === x.rival) return null;
   const yo = MIOS[x.mio], el = RIVALES[x.rival], ficha = x.fichas[x.rival];
   if (!yo && !el) return null;
   const tipo = el?.[0] ?? tipoDe(x.rival, ficha), w = duelo(x.mio, x.rival);
   const sesgo = w == null ? 0 : Math.max(-1, Math.min(1, (w - 50) / 6));
   const dif = yo && el ? yo.fuerza.map((f, i) => f - el[1][i] + sesgo) : [];
-  const tramos = dif.map((d, i) => ({ cuando: TRAMOS[i], que: d >= 1 ? 'pelea' as const : d <= -1.5 ? 'cuidado' as const : 'igual' as const }));
+  const tuyos = misTramos({ mio: x.mio, rival: x.rival, rol: x.rol, partidas: x.partidas ?? [], puuid: x.puuid ?? '' });
+  const segun = (d: number) => d >= 1 ? 'pelea' as const : d <= -1.5 ? 'cuidado' as const : 'igual' as const;
+  const tramos: Plan['tramos'] = (dif.length || tuyos ? TRAMOS : []).map((cuando, i) => {
+    const d = dif[i] ?? 0, t = tuyos?.[i], que = segun(d + (t?.cambio ?? 0)), papel = segun(d);
+    return { cuando, que, ...(t?.texto ? { tuyo: t.texto, ...(dif.length && papel !== que ? { papel } : {}) } : {}) };
+  });
   let espera: Plan['espera'] = null;
   if (el) {
     const s = ficha?.habilidades?.[el[2]];
