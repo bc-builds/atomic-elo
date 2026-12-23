@@ -3,17 +3,40 @@ import { esc } from './graficas';
 
 const num = (n: number) => Math.floor(n).toLocaleString('es-ES', { useGrouping: 'always' } as any);
 const elo = (window as any).elo, capa = document.getElementById('capa')!;
+type Pieza = { id: number; nombre: string };
+/** El icono se llena de color de abajo arriba según el oro que llevas para él: en color entero, te lo puedes llevar */
+const icono = (x: Pieza, lleno: number, veces = 1) => `<i class="objeto ${lleno >= 1 ? 'listo' : ''}" style="--p:${Math.round(Math.min(1, Math.max(0, lleno)) * 100)}%">${esc(x.nombre.slice(0, 2))}<img src="champ://o${x.id}/" alt="${esc(x.nombre)}"><img class="color" src="champ://o${x.id}/" alt="">${veces > 1 ? `<b>x${veces}</b>` : ''}</i>`;
+
+export function pintar(c: Compra, mover: boolean): string {
+  const juntos = new Map<number, Pieza & { precio: number; n: number }>();
+  for (const x of c.comprar) { const y = juntos.get(x.id); if (y) { y.n++; y.precio += x.precio; } else juntos.set(x.id, { ...x, n: 1 }); }
+  const ya = [...juntos.values()], pct = (n: number) => `${Math.max(0, Math.min(100, n / Math.max(1, c.precio) * 100))}%`, sig = c.pasos[0];
+  const pagado = c.precio - c.coste, gasto = ya.reduce((s, x) => s + x.precio, 0);
+  const grande = (x: Pieza, lleno: number, texto: string, n = 1) => `<div class="uno">${icono(x, lleno, n)}<div><b>${esc(x.nombre)}</b><span>${texto}</span></div></div>`;
+  const medio = ya.length === 1 ? grande(ya[0], 1, `${num(ya[0].precio)} de oro`, ya[0].n)
+    : ya.length ? `<ul class="fila ${ya.length > 4 ? 'justa' : ''}">${ya.map(x => `<li>${icono(x, 1, x.n)}<span>${num(x.precio)}</span></li>`).join('')}</ul>`
+    : c.lleno ? '<p class="uno">Inventario lleno: vende algo.</p>'
+    : sig ? grande(sig, 1 - sig.falta / Math.max(1, sig.precio), `Te faltan ${num(Math.ceil(sig.falta))}`) : `<p class="uno">Te faltan ${num(Math.ceil(c.falta))}.</p>`;
+  const luego = ya.length || c.lleno ? c.pasos : c.pasos.slice(1);
+  return `<div class="meta">${icono(c, (pagado + Math.min(c.coste, c.oro)) / Math.max(1, c.precio))}<div><b>${esc(c.nombre)}</b>
+    <div class="barra"><i style="width:${pct(pagado)}"></i><i class="oro" style="width:${pct(Math.min(c.coste, c.oro))}"></i></div><span>${c.falta ? `Faltan ${num(Math.ceil(c.falta))}` : 'Te llega entero'}</span></div></div>
+    <h2><span class="${ya.length ? 'inv' : ''}">${ya.length ? `Compra ya${ya.length > 1 ? `: ${num(gasto)}` : ''}` : c.lleno ? 'Sin hueco' : 'Aún no'}</span><span>Oro <b>${num(c.oro)}</b></span></h2>${medio}
+    ${mover ? '<h2>Arrástrame. Ctrl+Shift+M para fijar</h2>' : luego.length ? '<h2>Después te falta</h2>' : ''}
+    ${luego.length ? `<ul class="fila luego">${luego.slice(0, 4).map(x => `<li>${icono(x, 1 - x.falta / Math.max(1, x.precio))}<span>${num(Math.ceil(x.falta))}</span></li>`).join('')}</ul>` : ''}`;
+}
+
 let antes = '';
 elo.alVivo((c: Compra, mover: boolean) => {
   capa.classList.toggle('mover', mover);
-  const icono = (id: number) => `<i>${esc((id === c.id ? c.nombre : '').slice(0, 2))}<img src="champ://o${id}/" alt=""></i>`;
-  const html = `<div class="meta">${icono(c.id)}<div><span>Vas a por</span><b>${esc(c.nombre)}</b></div></div>
-    <h2>${c.comprar.length ? 'Te da para' : c.lleno ? 'Inventario lleno: vende algo' : 'Aún no te da para nada'}</h2>
-    ${c.comprar.length ? `<div class="ya"><b class="inv">${c.comprar.map(x => esc(x.nombre)).join(' + ')}</b></div>` : ''}
-    ${c.pasos.length ? `<h2>Te faltan</h2><ul>${c.pasos.slice(0, c.comprar.length > 1 ? 3 : 4).map((x, i) => `<li><b>${num(Math.ceil(x.falta))}</b><span>${i || c.comprar.length ? '+ ' : ''}${esc(x.nombre)}</span></li>`).join('')}</ul>` : ''}
-    <p>${mover ? 'Arrástrame. Ctrl+Shift+M para fijar' : `Tienes ${num(c.oro)} de oro`}</p>`;
-  if (html === antes) return; // sin parpadeo de iconos
-  capa.innerHTML = antes = html;
-  capa.querySelectorAll('img').forEach(i => { i.onerror = () => i.remove(); });
+  const html = pintar(c, mover);
+  if (html === antes) return;
+  antes = html;
+  // los iconos que ya estaban se reaprovechan, para que no parpadeen al subir el oro
+  const viejos = [...capa.querySelectorAll<HTMLImageElement>('img')];
+  capa.innerHTML = html;
+  capa.querySelectorAll<HTMLImageElement>('img').forEach(i => {
+    const k = viejos.findIndex(v => v.getAttribute('src') === i.getAttribute('src') && v.className === i.className);
+    if (k >= 0) { const [v] = viejos.splice(k, 1); v.alt = i.alt; i.replaceWith(v); } else i.onerror = () => i.remove();
+  });
 });
 elo.alTab((tab: boolean) => capa.classList.toggle('tab', tab));

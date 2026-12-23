@@ -17,8 +17,8 @@ import { Seguidor } from './vivo';
 
 const demo = process.argv.includes('--demo');
 const apretada = lectorTeclas();
-const ANCHO = 272, ALTO = 236;
-interface Capa { win: BrowserWindow | null; dato: Vivo | Compra | null; pagina: string; pos: 'overlayPos' | 'comprasPos'; derecha: boolean; muestra: () => Vivo | Compra | null }
+const ANCHO = 272;
+interface Capa { alto: number; win: BrowserWindow | null; dato: Vivo | Compra | null; pagina: string; pos: 'overlayPos' | 'comprasPos'; derecha: boolean; muestra: () => Vivo | Compra | null }
 let ventana: BrowserWindow | null = null;
 let moviendo = false, oculto = false, conTab = false;
 let clicAntes = false, agarre: { capa: Capa; x: number; y: number } | null = null; // overlay que se arrastra y por qué punto
@@ -88,8 +88,8 @@ app.whenReady().then(() => {
 
   const actualizador = new Actualizador(() => ventana?.webContents.send('cambia'));
 
-  const general: Capa = { win: null, dato: null, pagina: 'overlay', pos: 'overlayPos', derecha: false, muestra: () => new Seguidor().leer(vivoDemo(), aj()) };
-  const objetos: Capa = { win: null, dato: null, pagina: 'objetos', pos: 'comprasPos', derecha: true, muestra: () => COMPRA_DEMO };
+  const general: Capa = { alto: 236, win: null, dato: null, pagina: 'overlay', pos: 'overlayPos', derecha: false, muestra: () => new Seguidor().leer(vivoDemo(), aj()) };
+  const objetos: Capa = { alto: 264, win: null, dato: null, pagina: 'objetos', pos: 'comprasPos', derecha: true, muestra: () => COMPRA_DEMO };
   const capas = [general, objetos];
   function poner(c: Capa, v: Capa['dato']) {
     if (v && !c.dato && moviendo) mover(); // al empezar la partida se fijan solos: si no, se comerían los clics
@@ -99,7 +99,7 @@ app.whenReady().then(() => {
   function crearCapa(c: Capa) {
     const zona = screen.getPrimaryDisplay().workArea, p = aj()[c.pos];
     const visible = p && screen.getAllDisplays().some(({ bounds: b }) => p.x >= b.x - 40 && p.y >= b.y && p.x < b.x + b.width - 40 && p.y < b.y + b.height - 40);
-    const w = c.win = new BrowserWindow({ width: ANCHO, height: ALTO, x: visible ? p.x : c.derecha ? zona.x + zona.width - ANCHO - 24 : zona.x + 24, y: visible ? p.y : zona.y + Math.round(zona.height * .3),
+    const w = c.win = new BrowserWindow({ width: ANCHO, height: c.alto, x: visible ? p.x : c.derecha ? zona.x + zona.width - ANCHO - 24 : zona.x + 24, y: visible ? p.y : zona.y + Math.round(zona.height * .3),
       frame: false, resizable: false, skipTaskbar: true, focusable: false, show: false, backgroundColor: '#000000', webPreferences: web });
     cerrar(w);
     w.setAlwaysOnTop(true, 'screen-saver');
@@ -211,7 +211,7 @@ app.whenReady().then(() => {
         const b = capa.win!.getBounds();
         if (p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) agarre = { capa, x: p.x - b.x, y: p.y - b.y };
       }
-      agarre?.capa.win?.setBounds({ x: p.x - agarre.x, y: p.y - agarre.y, width: ANCHO, height: ALTO });
+      agarre?.capa.win?.setBounds({ x: p.x - agarre.x, y: p.y - agarre.y, width: ANCHO, height: agarre.capa.alto });
     } else if (agarre) { if (agarre.capa.win) guardarPos(agarre.capa); agarre = null; }
     clicAntes = clic;
   }, 16);
