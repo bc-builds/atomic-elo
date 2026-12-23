@@ -15,7 +15,12 @@ export interface Partida {
   roles?: [number, Rol][];
   /** con qué acabó cada uno de los diez: campeón, rol, si ganó y objetos */
   builds?: [number, Rol, boolean, number[]][];
+  repaso?: Repaso;
 }
+/** Un momento de la partida: cuándo, qué pasó y qué hacer. «peso» es lo que influye */
+export interface Jugada { clave: 'torre' | 'pelea' | 'seguidas' | 'gank' | 'duelo' | 'pillado' | 'oro' | 'farmeo' | 'parado' | 'convertir' | 'seguro'; t: number; peso: number; texto: string; consejo?: string }
+/** «hay» es false si el cliente no dio la línea de tiempo */
+export interface Repaso { v: number; hay: boolean; mal: Jugada[]; bien: Jugada[] }
 export interface Diario { animo: number; error: string; nota: string }
 export interface Meta { id: string; rol: MiRol; metrica: Metrica; valor: number; veces: number }
 export interface Rango { fecha: number; tier: string; division: string; lp: number; total: number }
@@ -35,6 +40,8 @@ export interface Ajustes {
   opacidadTab: number;
   /** tus campeones, para recomendarte pick */
   pool: Record<MiRol, number[]>;
+  /** dejar que la app lleve la repetición al minuto: toca una línea de game.cfg */
+  saltar: boolean;
   avisoOro: number;
   derrotas: number;
 }
@@ -76,11 +83,13 @@ export interface Build {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; enTienda: string; moviendo?: boolean; version?: string; novedad?: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; enTienda: string;
+  /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
+  repasada: number; viendo: string; moviendo?: boolean; version?: string; novedad?: string;
 }
 export interface Vivo {
   tiempo: number; cs: number; csMin: number; metaCs: number; difCs: number;
   oro: number; oroAlto: boolean; vision: number; visionParada: number | null;
   objetivos: { nombre: string; en: number }[];
 }
-export interface Fuente { get(ruta: string): Promise<any>; bin(ruta: string): Promise<Buffer>; put(ruta: string, cuerpo: unknown): Promise<void> }
+export interface Fuente { get(ruta: string): Promise<any>; bin(ruta: string): Promise<Buffer>; put(ruta: string, cuerpo: unknown): Promise<void>; post(ruta: string, cuerpo: unknown): Promise<void> }

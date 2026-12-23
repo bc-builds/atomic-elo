@@ -2,12 +2,13 @@ import { errores, evaluar, ganarPerder, media, MINIMO, nombreTotal, porCampeon, 
 import { CLAVES, CONSEJOS, distancia, formato, METRICAS } from '../src/metricas';
 import { COLAS } from '../src/partida';
 import { ordenDe } from '../src/build';
+import { foco } from '../src/repaso';
 import { rivalDe } from '../src/roles';
-import type { Build, Estado, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Rol } from '../src/tipos';
+import type { Build, Estado, Jugada, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Rol } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 
 declare const window: Window & { elo: {
-  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: () => void): void } };
+  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: () => void): void; alAbrir(f: (id: number) => void): void } };
 
 type Vista = 'inicio' | 'partidas' | 'draft' | 'semana' | 'ajustes';
 const VISTAS: Record<Vista, string> = { inicio: 'Inicio', partidas: 'Partidas', draft: 'Draft', semana: 'Semana', ajustes: 'Ajustes' };
@@ -17,7 +18,7 @@ const ANIMOS = ['', 'Fatal', 'Mal', 'Normal', 'Bien', 'Genial'];
 
 let e: Estado;
 let vista: Vista = 'inicio', rol: MiRol | null = null, cola = 'solo', metrica: Metrica = 'csMin', abierta: number | null = null;
-let dMio = 0, dRival = 0, sucio = false, pendiente = false;
+let dMio = 0, dRival = 0, sucio = false, pendiente = false, repasada = 0;
 const abiertos = new Set<string>();
 let dibujos: ((el: HTMLElement) => void)[] = [];
 
@@ -104,18 +105,32 @@ function partidas() {
     `${cara(p.campeon)}<span class="res ${p.gana ? 'inv' : ''}">${p.gana ? 'Victoria' : 'Derrota'}</span><span><b>${esc(campeon(p.campeon))}</b> contra ${esc(campeon(p.rival))}</span><span>${p.rol ? ROLES[p.rol] : '–'}</span><span>${p.k}/${p.d}/${p.a}</span><span>${formato('csMin', p.metricas.csMin)} CS/min</span><span>${fecha(p.fecha)}</span><span>${e.diario[p.id] ? 'Anotada' : ''}</span>`, 'filaPartida')}</li>`).join('')}</ul>` : sinPartidas());
 }
 
+const botonVer = (p: Partida, t: number, mas = '') => boton('ver', `${p.id}:${t}`, reloj(t) + mas, 'accion hora', `aria-label="Ver el ${reloj(t)} en la repetición" ${e.viendo ? 'disabled' : ''}`);
+const jugadas = (p: Partida, l: Jugada[]) => l.length ? `<ul class="jugadas">${l.map(j => `<li>${botonVer(p, j.t)}<div><b>${esc(j.texto)}</b>${j.consejo ? `<span>${esc(j.consejo)}</span>` : ''}</div></li>`).join('')}</ul>` : '';
+const FOCOS: Record<Jugada['clave'], string> = { torre: 'No regalar muertes a torres', pelea: 'Elegir y entrar mejor en las peleas', seguidas: 'No morir dos veces seguidas', gank: 'Que no te pille su jungla', duelo: 'Elegir mejor el 1 contra 1', pillado: 'Que no te pillen solo',
+  oro: 'No perder oro sin pelear', farmeo: 'No dejar de coger minions', parado: 'Gastar el oro antes', convertir: '', seguro: '' };
+function panelFoco(p: Partida) {
+  if (!p.repaso) return `<section class="panel"><p>${e.conectado ? 'Esta partida es demasiado antigua para repasarla.' : 'Abre el cliente del LoL y la repaso jugada a jugada.'}</p></section>`;
+  if (!p.repaso.hay) return `<section class="panel"><p>El cliente no ha dado los detalles de esta partida, así que no puedo repasarla jugada a jugada.</p></section>`;
+  const x = foco(p.repaso, recientes(e.partidas.filter(q => q.rol === p.rol && q.fecha < p.fecha)).map(q => q.repaso));
+  return `<section class="panel foco repaso"><div><h2>Para la siguiente</h2>${x ? `<p><span class="inv">${FOCOS[x.clave]}</span></p><p>Minuto ${reloj(x.jugada.t)}: ${esc(x.jugada.texto)} <b>${esc(x.jugada.consejo)}</b></p>
+  <p class="pie">${x.antes ? `También te pasó en ${x.antes} de tus ${x.de} anteriores${p.rol ? ` de ${ROLES[p.rol]}` : ''}.` : x.de ? `No te había pasado en tus ${x.de} anteriores.` : ''}</p>` : '<p>Ningún fallo gordo. Repite lo que has hecho.</p>'}</div>
+  <p class="pie" role="status">${esc(e.viendo) || 'Pulsa un minuto y se abre la repetición. El repaso sale de los datos de la partida, no del vídeo.'}</p></section>`;
+}
+
 function detalle(p: Partida) {
   const mio = p.rol === 'TOP' || p.rol === 'BOTTOM' ? p.rol : null, d = e.diario[p.id] ?? { animo: 0, error: '', nota: '' };
   const notas = mio ? evaluar([p], e.ajustes.metas[mio]) : [], mal = notas.filter(n => n.dist < 0).slice(0, 3), bien = notas.filter(n => n.dist >= 0).slice(-3).reverse();
-  const solas = p.muertes.filter(m => m.solo).length;
+  const hay = !!p.repaso?.hay, solas = p.muertes.filter(m => m.solo).length;
   return `${boton('volver', '', '← Partidas')}${titulo(p.gana ? 'Victoria' : 'Derrota')}
   <p class="sub"><span class="banda">${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}. ${p.k}/${p.d}/${p.a}, ${p.cs} CS, ${reloj(p.dur)}. ${COLAS[p.cola]}, ${fecha(p.fecha)} a las ${hora(p.fecha)}</span></p>
-  ${mio ? `<div class="dos"><section class="panel"><h2>Qué mejorar</h2>${mal.length ? mal.map(n => `<h3>${METRICAS[n.metrica].nombre}: ${formato(n.metrica, n.valor)}</h3><p>${CONSEJOS[mio][n.metrica]}</p>`).join('') : vacio('Nada por debajo de tus metas. Partidaza.')}</section>
-  <section class="panel"><h2>Qué has hecho bien</h2>${bien.length ? `<table><tbody>${bien.map(n => `<tr><td>${METRICAS[n.metrica].nombre}</td><td>${formato(n.metrica, n.valor)}</td></tr>`).join('')}</tbody></table>` : vacio('Ninguna meta cumplida esta vez. Quédate con una sola cosa para la siguiente.')}</section></div>
-  <section><h2 class="banda">Todas las métricas</h2><ul class="casillas">${notas.map(n => casilla(n)).join('')}</ul></section>` : `<section class="panel"><p>Las metas son de Top y ADC, así que esta partida${p.rol ? ` de ${ROLES[p.rol]}` : ''} no se puntúa.</p></section>`}
+  ${panelFoco(p)}
+  ${mio || hay ? `<div class="dos"><section class="panel"><h2>Qué mejorar</h2>${hay ? jugadas(p, p.repaso!.mal) : ''}${mal.length ? mal.map(n => `<h3>${METRICAS[n.metrica].nombre}: ${formato(n.metrica, n.valor)}</h3><p>${CONSEJOS[mio!][n.metrica]}</p>`).join('') : ''}${!mal.length && !(hay && p.repaso!.mal.length) ? vacio('Ningún fallo gordo ni metas sin cumplir. Partidaza.') : ''}</section>
+  <section class="panel"><h2>Qué has hecho bien</h2>${hay ? jugadas(p, p.repaso!.bien) : ''}${bien.length ? `<table><tbody>${bien.map(n => `<tr><td>${METRICAS[n.metrica].nombre}</td><td>${formato(n.metrica, n.valor)}</td></tr>`).join('')}</tbody></table>` : ''}${!bien.length && !(hay && p.repaso!.bien.length) ? vacio('Poco que destacar esta vez. Quédate con una sola cosa para la siguiente.') : ''}</section></div>` : ''}
+  ${mio ? `<section><h2 class="banda">Todas las métricas</h2><ul class="casillas">${notas.map(n => casilla(n)).join('')}</ul></section>` : `<section class="panel"><p>Las metas son de Top y ADC, así que esta partida${p.rol ? ` de ${ROLES[p.rol]}` : ''} no se puntúa.</p></section>`}
   ${p.oro.length > 1 ? `<section class="panel"><h2>Oro contra ${esc(campeon(p.rival))}</h2>${grafica('Diferencia de oro por minuto', el => linea(el, { cero: true, fmt: n => formato('oro15', n), puntos: p.oro.map((y, m) => ({ y, eje: `min ${m}`, globo: `Minuto ${m}: ${formato('oro15', y)} de oro` })) }),
     p.oro.map((y, m) => [String(m), formato('oro15', y)]), ['Minuto', 'Diferencia'])}</section>` : ''}
-  <div class="dos"><section class="panel"><h2>Tus muertes</h2>${p.muertes.length ? `<p>${solas ? `${plural(solas, 'fue', 'fueron')} en 1 contra 1. ` : ''}Búscalas en la repetición por el minuto.</p><ul class="muertes">${p.muertes.map(m => `<li class="${m.solo ? 'inv' : ''}">${reloj(m.t)}${m.solo ? ' 1c1' : ''}</li>`).join('')}</ul>` : vacio(p.d ? 'El cliente no ha dado los minutos.' : 'Ninguna. Así sí.')}</section>
+  <div class="dos"><section class="panel"><h2>Tus muertes</h2>${p.muertes.length ? `<p>${solas ? `${plural(solas, 'fue', 'fueron')} en 1 contra 1. ` : ''}Pulsa una para verla en la repetición.</p><ul class="muertes">${p.muertes.map(m => `<li>${botonVer(p, m.t, m.solo ? ' 1c1' : '')}</li>`).join('')}</ul>` : vacio(p.d ? 'El cliente no ha dado los minutos.' : 'Ninguna. Así sí.')}</section>
   <section class="panel"><h2>Diario</h2><form data-auto="diario" data-id="${p.id}">
     <label>¿Cómo estabas?<select name="animo">${opciones(ANIMOS.map((a, i) => [String(i), a || 'Sin apuntar']), String(d.animo))}</select></label>
     <label>Error principal<select name="error">${opciones([['', 'Sin apuntar'], ...ERRORES.map(x => [x, x] as [string, string])], d.error)}</select></label>
@@ -213,6 +228,8 @@ function ajustes() {
     <label>Carpeta de League of Legends<span class="junto"><input name="carpeta" type="text" value="${esc(a.carpeta)}" placeholder="Se busca sola">${boton('elegirCarpeta', '', 'Elegir')}</span></label>
     <button class="accion">Guardar ajustes</button></form>
     <h3>Overlays</h3><p>Pon el juego en «Sin bordes»: en pantalla completa no se puede ver nada encima. Salen solos al entrar en partida y no se pueden pinchar. Para mover uno, mantén Tab y arrástralo. Ctrl+Shift+L los oculta. El de objetos dice cuánto oro te falta para el siguiente de tu build y qué puedes comprar ya.</p>${boton('moverOverlay', '', e.moviendo ? 'Fijar aquí' : 'Ver y mover los overlays')}
+    <h3>Repeticiones</h3><p>Al pulsar un minuto del repaso se abre la repetición. Para que además salte sola a ese minuto hay que permitirlo en el juego: añade la línea «EnableReplayApi=1» a su game.cfg y la quita si lo desactivas.</p>
+    ${boton('saltar', '', a.saltar ? 'Saltar al minuto: sí' : 'Saltar al minuto: no', 'accion', `aria-pressed="${a.saltar}"`)}
     <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}</section></div>
     <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
 }
@@ -248,6 +265,7 @@ async function traer(forzar = false) {
   e = await window.elo.estado();
   if (e.fase === 'ChampSelect' && antes !== 'ChampSelect') { dMio = dRival = 0; if (!e.demo && !escribiendo()) vista = 'draft'; }
   if (e.draft && e.draft.mio !== marcado) dMio = 0; // has marcado otro en el cliente: manda ese
+  if (e.repasada && e.repasada !== repasada) { repasada = e.repasada; if (e.fase !== 'ChampSelect' && !escribiendo()) { vista = 'partidas'; abierta = repasada; scrollTo(0, 0); } }
   if (!forzar && escribiendo()) pendiente = true; else pintar();
 }
 
@@ -263,6 +281,8 @@ document.addEventListener('click', async ev => {
     case 'verMetrica': metrica = v as Metrica; pintar(); break;
     case 'cola': cola = v; pintar(); break;
     case 'abrir': abierta = Number(v); pintar(); scrollTo(0, 0); break;
+    case 'ver': { const [id, t] = v.split(':').map(Number), r = await hacer('repeticion', { id, t }); if (r.valor) avisar(r.valor); break; }
+    case 'saltar': { const r = await hacer('saltar'); if (r.ok) avisar(e.ajustes.saltar ? 'Activado. Vale para la próxima repetición que abras.' : 'Desactivado.'); break; }
     case 'volver': abierta = null; pintar(); break;
     case 'mio': dMio = Number(v); pintar(); elegir(); break;
     case 'rival': dRival = Number(v); pintar(); elegir(); break;
@@ -323,5 +343,6 @@ document.addEventListener('mousemove', ev => {
 });
 let relojTam: ReturnType<typeof setTimeout>;
 addEventListener('resize', () => { clearTimeout(relojTam); relojTam = setTimeout(() => { if (escribiendo()) pendiente = true; else pintar(); }, 150); });
+window.elo.alAbrir(id => { if (!escribiendo()) { vista = 'partidas'; abierta = id; pintar(); scrollTo(0, 0); } });
 window.elo.alCambiar(() => void traer());
 void traer();

@@ -6,9 +6,9 @@ import type { Fuente } from './tipos';
 // El cliente y la partida usan un certificado propio de Riot. Solo se salta la comprobación aquí, y solo contra este mismo PC
 const agente = new Agent({ keepAlive: true, rejectUnauthorized: false });
 
-export function pedir(puerto: number, ruta: string, clave?: string, espera = 8000, cuerpo?: string): Promise<Buffer> {
+export function pedir(puerto: number, ruta: string, clave?: string, espera = 8000, cuerpo?: string, metodo = 'PUT'): Promise<Buffer> {
   return new Promise((ok, mal) => {
-    const r = request({ host: '127.0.0.1', port: puerto, path: ruta, agent: agente, timeout: espera, method: cuerpo == null ? 'GET' : 'PUT',
+    const r = request({ host: '127.0.0.1', port: puerto, path: ruta, agent: agente, timeout: espera, method: cuerpo == null ? 'GET' : metodo,
       headers: { Accept: 'application/json', ...(cuerpo == null ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(cuerpo) }), ...(clave ? { Authorization: 'Basic ' + Buffer.from('riot:' + clave).toString('base64') } : {}) } }, res => {
       const trozos: Buffer[] = [];
       res.on('data', t => trozos.push(t)).on('error', mal).on('end', () => {
@@ -36,9 +36,15 @@ export function buscarCliente(elegida: string): Fuente | null {
     if (puerto && clave) return {
       get: async ruta => JSON.parse((await pedir(Number(puerto), ruta, clave)).toString('utf8')),
       put: async (ruta, cuerpo) => { await pedir(Number(puerto), ruta, clave, 8000, JSON.stringify(cuerpo)); },
+      post: async (ruta, cuerpo) => { await pedir(Number(puerto), ruta, clave, 8000, JSON.stringify(cuerpo), 'POST'); },
       bin: ruta => pedir(Number(puerto), ruta, clave),
     };
   }
   return null;
 }
 export const enPartida = async () => JSON.parse((await pedir(2999, '/liveclientdata/allgamedata', undefined, 1500)).toString('utf8'));
+/** El Replay API contesta en el mismo puerto que la partida, solo si está permitido y hay una repetición abierta */
+export const reproductor = {
+  leer: async () => JSON.parse((await pedir(2999, '/replay/playback', undefined, 1500)).toString('utf8')),
+  poner: (x: unknown) => pedir(2999, '/replay/playback', undefined, 5000, JSON.stringify(x), 'POST'),
+};

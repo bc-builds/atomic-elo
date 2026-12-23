@@ -5,8 +5,10 @@ import { comprar } from './compra';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
 import { candidatos, recomendar, situacion } from './picks';
+import { foco, VERSION } from './repaso';
+import { permitir, verEn, type Reproductor } from './repeticion';
 import { aRol, contar, repartir, rivalDe } from './roles';
-import type { Build, Compra, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Pick, Rol, Turno, Vivo } from './tipos';
+import type { Build, Compra, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Partida, Pick, Rol, Turno, Vivo } from './tipos';
 import { draftDe, pistaDe, Seguidor, yoEnVivo } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
@@ -41,7 +43,9 @@ interface Opciones {
   cambia: () => void;
   overlay: (v: Vivo | null) => void;
   compras: (c: Compra | null) => void;
-  avisar: (titulo: string, texto: string) => void;
+  avisar: (titulo: string, texto: string, partida?: number) => void;
+  rep: Reproductor;
+  carpetas: () => string[];
 }
 
 export class Entrenador {
@@ -63,6 +67,7 @@ export class Entrenador {
   private build: Build | null = null;
   private elegido: { mio: number; rival: number; rol: Rol | null } = { mio: 0, rival: 0, rol: null };
   private picks: Pick[] = [];
+  private repasada = 0; private viendo = ''; private abriendo = false;
   private invocador = 0;
   private enTienda = '';      // lo que se le dice al usuario
   private dePartida: Build | null = null; // la de la partida en curso, aunque mires otras en la app
@@ -75,7 +80,7 @@ export class Entrenador {
     const { pistas, rolesRiot, ...d } = this.d;
     return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
       fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, picks: this.picks,
-      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda };
+      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, repasada: this.repasada, viendo: this.viendo };
   }
 
   /** Un paso del bucle. No lanza nunca: sin cliente, simplemente se queda desconectado */
@@ -219,12 +224,13 @@ export class Entrenador {
       const rangos = this.d.rangos[puuid] ??= [];
       if (rango && rango.total !== rangos.at(-1)?.total) rangos.push(rango);
 
-      const tengo = new Set(this.d.partidas.filter(p => p.puuid === puuid && p.builds).map(p => p.id));
+      const tengo = new Set(this.d.partidas.filter(p => p.puuid === puuid && p.builds && p.repaso?.v === VERSION && (p.repaso.hay || Date.now() - p.fecha > 86_400_000)).map(p => p.id));
       const tope = this.esperando ? PAGINA : HISTORIAL; // recién acabada una, basta con mirar lo último
       for (let i = 0; i < tope; i += PAGINA) {
         const r = await f.get(`/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=${i}&endIndex=${i + PAGINA - 1}`);
         const juegos: any[] = r?.games?.games ?? [];
-        if (juegos.some(g => g.gameId === this.esperando)) this.esperando = 0;
+        const acabada = juegos.find(g => g.gameId === this.esperando)?.gameId ?? 0;
+        if (acabada) this.esperando = 0;
         const nuevas = juegos.filter(g => !tengo.has(g.gameId) && COLAS[g.queueId] && g.gameDuration >= 300);
         for (const g of nuevas) {
           try {
@@ -234,6 +240,9 @@ export class Entrenador {
             const i = this.d.partidas.findIndex(q => q.id === p.id && q.puuid === puuid);
             if (i < 0) this.d.partidas.push(p); else this.d.partidas[i] = p;
             tengo.add(p.id);
+            if (p.id === acabada) {
+              if (p.repaso!.hay) this.contar(p); else if (this.intentos > 0) this.esperando = acabada; // la línea de tiempo tarda un poco más
+            }
           } catch { fallos++; }
         }
         this.o.almacen.guardar();
@@ -255,7 +264,30 @@ export class Entrenador {
   private async bajar(f: Fuente, id: number, puuid: string) {
     const j = await f.get(`/lol-match-history/v1/games/${id}`);
     const tl = await f.get(`/lol-match-history/v1/game-timelines/${id}`).catch(() => null);
-    return leerPartida(j, tl, puuid, this.d.pistas[id]);
+    return leerPartida(j, tl, puuid, this.d.pistas[id], { nombre: c => this.d.campeones[c]?.nombre ?? 'un rival', csMin: r => this.d.ajustes.metas[r === 'BOTTOM' ? 'BOTTOM' : 'TOP'].csMin });
+  }
+
+  /** Recién acabada: se abre sola en la app y avisa con lo primero que conviene arreglar */
+  private contar(p: Partida) {
+    this.repasada = p.id;
+    const x = foco(p.repaso!, this.d.partidas.filter(q => q.puuid === p.puuid && q.rol === p.rol && q.fecha < p.fecha).sort((a, b) => b.fecha - a.fecha).map(q => q.repaso));
+    this.o.avisar('Partida repasada', x?.jugada.consejo ?? 'Ningún fallo gordo. Mira lo que te ha salido bien.', p.id);
+  }
+  private async verRepeticion(id: number, t: number) {
+    const p = this.d.partidas.find(q => q.id === id && q.puuid === this.d.puuid);
+    if (!p || !(t >= 0 && t <= p.dur)) throw Error('Esa partida no está guardada.');
+    if (this.o.demo) throw Error('En la demo no hay repeticiones.');
+    if (!this.fuente) throw Error('Abre el cliente del LoL para ver la repetición.');
+    if (EN_JUEGO.includes(this.fase)) throw Error('Estás en partida.');
+    if (this.abriendo) throw Error('Ya se está abriendo una repetición.');
+    this.abriendo = true;
+    const di = (t: string) => { this.viendo = t; this.o.cambia(); };
+    try {
+      if (this.d.ajustes.saltar) permitir(this.o.carpetas(), true); // un parche puede haberlo quitado
+      return await verEn({ fuente: this.fuente, rep: this.o.rep, id, dur: p.dur, t: Math.round(t), saltar: this.d.ajustes.saltar, di });
+    } catch (e) {
+      throw (e as any).estado ? Error('El cliente no ha dejado abrir la repetición. Prueba desde su historial.') : e;
+    } finally { this.abriendo = false; di(''); }
   }
 
   private mirarRacha() {
@@ -278,6 +310,12 @@ export class Entrenador {
     const metrica = (v: any) => { if (!CLAVES.includes(v)) throw Error('Métrica no válida.'); return v as Metrica; };
     switch (que) {
       case 'sincronizar': await this.sincronizar(); return;
+      case 'repeticion': return this.verRepeticion(Number(x.id), Number(x.t));
+      case 'saltar':
+        if (EN_JUEGO.includes(this.fase)) throw Error('Espera a acabar la partida.');
+        if (!permitir(this.o.carpetas(), !d.ajustes.saltar) && !d.ajustes.saltar) throw Error('No encuentro la carpeta del LoL. Elígela aquí arriba y guarda.');
+        d.ajustes.saltar = !d.ajustes.saltar;
+        break;
       case 'elegir':
         this.elegido = { mio: Number(x.mio) || 0, rival: Number(x.rival) || 0, rol: rol(x.rol) };
         await this.calcular();

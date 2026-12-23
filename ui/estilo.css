@@ -125,7 +125,15 @@ table { font-size: 13px; }
 .filaPartida:focus-visible { outline-offset: -4px; }
 .res { padding: 0 8px; width: fit-content; }
 .muertes { display: flex; flex-wrap: wrap; gap: 6px; }
-.muertes li { border: 1px solid var(--b); padding: 3px 10px; font-size: 13px; }
+.jugadas li { display: grid; grid-template-columns: 70px 1fr; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--b); font-size: 13px; }
+.jugadas b, .jugadas span { display: block; }
+.jugadas span { margin-top: 4px; }
+.jugadas + table { margin-top: 12px; }
+.jugadas .hora { align-self: start; }
+.hora { min-height: 34px; padding: 0 10px; }
+.repaso > div { flex: 1; }
+.repaso h2 + p { font-size: 22px; }
+.repaso > .pie { flex: 0 0 300px; }
 .metas { margin-bottom: 28px; }
 .metas li + li { margin-top: -1px; }
 .errores li { display: grid; grid-template-columns: 1fr auto; gap: 4px; margin-top: 14px; font-size: 14px; }

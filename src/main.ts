@@ -6,7 +6,7 @@ import { Actualizador } from './actualizar';
 import { Almacen } from './almacen';
 import { COMPRA_DEMO, fuenteDemo, rangosDemo, vivoDemo } from './demo';
 import { Entrenador } from './entrenador';
-import { buscarCliente, enPartida } from './lcu';
+import { buscarCliente, carpetas, enPartida, reproductor } from './lcu';
 import { CLIC, lectorTeclas, TAB } from './tecla';
 import type { Compra, Vivo } from './tipos';
 import { Seguidor } from './vivo';
@@ -44,7 +44,13 @@ app.whenReady().then(() => {
     cambia: () => ventana?.webContents.send('cambia'),
     overlay: v => poner(general, v),
     compras: c => poner(objetos, c),
-    avisar: (title, body) => { if (!demo && Notification.isSupported()) new Notification({ title, body }).show(); },
+    rep: reproductor, carpetas: () => carpetas(aj().carpeta),
+    avisar: (title, body, partida) => {
+      if (demo || !Notification.isSupported()) return;
+      const n = new Notification({ title, body });
+      n.on('click', () => { ventana?.restore(); ventana?.focus(); if (partida) ventana?.webContents.send('abrir', partida); });
+      n.show();
+    },
   });
 
   const actualizador = new Actualizador(() => ventana?.webContents.send('cambia'));
@@ -119,8 +125,7 @@ app.whenReady().then(() => {
         const r = await dialog.showOpenDialog(ventana!, { properties: ['openDirectory'], title: 'Carpeta de League of Legends' });
         return { ok: true, valor: r.filePaths[0] ?? null };
       }
-      await entrenador.accion(que, x);
-      return { ok: true };
+      return { ok: true, valor: await entrenador.accion(que, x) };
     } catch (e) { return { ok: false, error: (e as Error).message }; }
   });
 

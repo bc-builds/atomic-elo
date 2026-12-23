@@ -50,6 +50,18 @@ function crear(i: number, fecha: number) {
     const t = Math.round(entre(4, min) * 60000);
     frames[Math.min(min, Math.ceil(t / 60000))].events.push({ type: 'CHAMPION_KILL', timestamp: t, victimId: mio, killerId: mio + 5, assistingParticipantIds: r() < .3 ? [] : [7] });
   }
+  // con otro azar, para no cambiar el resto de la demo: nivel, oro encima, posiciones, compras, kills y objetivos
+  const q = azar(i * 31 + 7), va = (a: number, b: number) => a + q() * (b - a), suceso = (t: number, e: any) => frames[Math.min(min, Math.ceil(t / 60000))].events.push({ timestamp: t, ...e });
+  for (const [m, f] of frames.entries()) for (const [id, x] of Object.entries(f.participantFrames) as [string, any][]) {
+    x.level = Math.min(18, 1 + Math.floor(m * (Number(id) === mio ? .6 + ventaja / 1500 : .6))); x.currentGold = (m % 6) * 390;
+  }
+  for (const f of frames) for (const e of f.events) { const d = va(-2500, 3500); e.position = { x: Math.round(7450 + d), y: Math.round(7450 + d) }; }
+  for (let n = 0; n < yo.stats.kills; n++) {
+    const t = Math.round(va(3, min - 1) * 60000), solo = q() < .4;
+    suceso(t, { type: 'CHAMPION_KILL', victimId: solo ? mio + 5 : Math.ceil(va(5.01, 10)), killerId: mio, assistingParticipantIds: solo ? [] : [2], position: { x: 7000, y: 7000 } });
+    if (q() < .5) suceso(t + 35000, { type: 'BUILDING_KILL', teamId: 200, killerId: mio, buildingType: 'TOWER_BUILDING' });
+  }
+  for (let m = 6; m < min; m += 5) { const nuestro = q() < (gana ? .65 : .35); suceso(m * 60000 + 9000, { type: 'ELITE_MONSTER_KILL', monsterType: m > 25 ? 'BARON_NASHOR' : 'DRAGON', killerId: nuestro ? 2 : 7 }); }
   return { juego: { gameId: 5000 + i, gameCreation: fecha, gameDuration: dur, queueId: 420, mapId: 11, gameMode: 'CLASSIC', participants,
     participantIdentities: participants.map(p => ({ participantId: p.participantId, player: { puuid: p.participantId === mio ? YO : 'otro' + p.participantId } })) }, tl: { frames } };
 }
@@ -63,6 +75,7 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
   let tienda: any = { accountId: 1, timestamp: 0, itemSets: [{ uid: 'mio', title: 'El mío', blocks: [] }] };
   return {
     async put(_ruta, cuerpo) { tienda = cuerpo; },
+    async post() {},
     async bin() { throw Error('la demo no lleva iconos'); },
     async get(ruta) {
       const id = Number(ruta.split('/').at(-1)), una = todas.find(t => t.juego.gameId === id);

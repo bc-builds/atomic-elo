@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +16,8 @@ import { buscarCliente } from '../src/lcu';
 import { formato, METAS } from '../src/metricas';
 import { leerPartida } from '../src/partida';
 import { duelo, recomendar, situacion, type Mesa } from '../src/picks';
+import { foco, repasar } from '../src/repaso';
+import { permitir, ponerLinea, verEn } from '../src/repeticion';
 import { contar, repartir } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
 import { objetivos, pistaDe, Seguidor } from '../src/vivo';
@@ -26,7 +28,7 @@ const p = (x: Partial<Partida>): Partida => ({ id: 1, puuid: 'a', fecha: 0, dur:
   metricas: { csMin: 7, cs10: 70, oro15: 0, muertes: 5, muertesLinea: 1, muertesSolo: 1, kp: 50, dano: 22, vision: .7 }, ...x });
 const montar = (fuente: Fuente, extra: any = {}) => {
   const almacen = new Almacen(null), capas: (Vivo | null)[] = [], avisos: string[] = [];
-  return { almacen, capas, avisos, ent: new Entrenador({ almacen, demo: false, buscar: () => fuente, vivo: async () => vivoDemo(), cambia() {}, overlay: v => capas.push(v), compras() {}, avisar: t => avisos.push(t), ...extra }) };
+  return { almacen, capas, avisos, ent: new Entrenador({ almacen, demo: false, buscar: () => fuente, vivo: async () => vivoDemo(), cambia() {}, overlay: v => capas.push(v), compras() {}, rep: { leer: async () => { throw Error('nada'); }, poner: async () => {} }, carpetas: () => [], avisar: t => avisos.push(t), ...extra }) };
 };
 const esperar = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise(r => setTimeout(r, 5)); assert.ok(ok()); };
 
@@ -274,6 +276,83 @@ test('picks en el draft: salen sin marcar nada y se van al bloquear; el pool se 
   await ent.accion('pool', { rol: 'TOP', id: '36', dentro: true }); assert.ok(ent.estado().picks.some(x => x.campeon === 36)); await assert.rejects(ent.accion('pool', { rol: 'TOP', id: 'x' }));
   hecho = true; await ent.paso(); assert.deepEqual(ent.estado().picks, []); assert.equal(ent.estado().build!.mio, 266);
 });
+// yo soy el 1 (top azul), rival el 6; el 7 es su jungla. Minuto a minuto vamos iguales salvo lo que cambie «x»
+const cinta = (eventos: any[], x: (m: number, id: number) => any = () => ({}), extra: any = {}) => {
+  const ids = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], R = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as const, dur = 1800;
+  const cuadros = Array.from({ length: 31 }, (_, m) => ({ timestamp: m * 60000 + 15, participantFrames: Object.fromEntries(ids.map(id => [id, { totalGold: 500 + m * 400, currentGold: 300, level: 1 + Math.floor(m / 2), minionsKilled: m * 7, jungleMinionsKilled: 0, ...x(m, id) }])), events: [] as any[] }));
+  for (const e of eventos) cuadros[Math.min(30, Math.ceil(e.timestamp / 60000))].events.push(e);
+  return repasar({ cuadros, dur, yo: 1, rival: 6, rol: 'TOP', roles: new Map(ids.map(i => [i, R[(i - 1) % 5]])), equipo: new Map(ids.map(i => [i, i < 6 ? 100 : 200])), campeon: new Map(ids.map(i => [i, i])), nombre: c => 'C' + c, csMin: 7, ...extra });
+};
+const mata = (t: number, killerId: number, victimId: number, ayudan: number[] = [], pos = 5000) => ({ type: 'CHAMPION_KILL', timestamp: t * 1000, killerId, victimId, assistingParticipantIds: ayudan, position: { x: pos, y: pos } });
+const torre = (t: number, teamId: number, killerId = 0) => ({ type: 'BUILDING_KILL', timestamp: t * 1000, teamId, killerId, buildingType: 'TOWER_BUILDING' });
+const claves = (l: any[]) => l.map(j => j.clave);
+test('repaso: distingue gank, 1 contra 1, pillada, revancha y torre', () => {
+  const g = cinta([mata(400, 7, 1, [6], 9000)]).mal[0]; assert.equal(g.clave, 'gank'); assert.match(g.texto, /gank de C7 con C6, y estabas en su lado/); assert.equal(g.t, 400);
+  assert.doesNotMatch(cinta([mata(400, 7, 1, [6], 4000)]).mal[0].texto, /su lado/);
+  assert.doesNotMatch(cinta([mata(400, 2, 6, [], 0), { ...mata(400, 7, 1, [6]), position: undefined }]).mal[0].texto, /su lado/); // sin posición no se inventa
+  const d = cinta([mata(400, 6, 1), torre(430, 100, 6)], (m, id) => id === 6 ? { level: 6, totalGold: 500 + m * 400 + 700 } : {}).mal[0];
+  assert.equal(d.clave, 'duelo'); assert.match(d.texto, /2 niveles menos y 700 de oro menos.*se llevan una torre/);
+  assert.match(cinta([mata(400, 6, 1)]).mal[0].consejo!, /ejecución/);
+  assert.deepEqual(claves(cinta([mata(1200, 8, 1, [9, 7]), mata(1290, 8, 1)]).mal), ['pillado', 'seguidas']);
+  assert.equal(cinta([mata(400, 0, 1)]).mal[0].clave, 'torre');
+});
+test('repaso: las peleas ganadas no son fallo, y las perdidas dicen si caes el primero', () => {
+  const gana = cinta([mata(1200, 6, 1), mata(1205, 2, 6), mata(1206, 3, 7, [1]), mata(1208, 3, 8), { type: 'ELITE_MONSTER_KILL', timestamp: 1240000, monsterType: 'BARON_NASHOR', killerId: 2 }]);
+  assert.deepEqual(gana.mal, []); assert.match(gana.bien.find(j => j.clave === 'pelea')!.texto, /3 a 1 y participas en 1 kill. Luego cae el barón/);
+  const pierde = cinta([mata(1200, 6, 1, [7]), mata(1205, 7, 2), mata(1206, 8, 3), mata(1210, 4, 9)]).mal[0];
+  assert.equal(pierde.clave, 'pelea'); assert.match(pierde.texto, /primero.*1 a 3/);
+});
+test('repaso: oro, minions y oro sin gastar', () => {
+  const r = cinta([], (m, id) => id === 1 ? { totalGold: 500 + m * 400 - Math.min(3, Math.max(0, m - 5)) * 250, minionsKilled: m * 7 - Math.min(3, Math.max(0, m - 5)) * 4 } : {});
+  const o = r.mal.find(j => j.clave === 'oro')!; assert.match(o.texto, /Del 5 al 8, C6 te saca 750 de oro sin matarte: coge 21 minions y tú 9/); assert.equal(o.t, 300);
+  const seco = (e: any[]) => cinta(e, (m, id) => id === 1 ? { minionsKilled: m < 18 ? m * 7 : m < 22 ? 119 : 119 + (m - 22) * 7 } : {}).mal.find(j => j.clave === 'farmeo');
+  assert.match(seco([])!.texto, /solo coges \d minions/); assert.equal(seco([torre(1200, 200, 2)]), undefined); // si sacáis algo, está bien
+  assert.match(cinta([], (m, id) => id === 1 && m >= 20 ? { currentGold: 2500 } : {}).mal.find(j => j.clave === 'parado')!.texto, /Del 20 al 23/);
+  assert.match(cinta([mata(1210, 6, 1)], (m, id) => id === 1 && m === 20 ? { currentGold: 1600 } : {}).mal[0].texto, /1.600 de oro encima/);
+  assert.doesNotMatch(cinta([mata(1210, 6, 1), { type: 'ITEM_PURCHASED', timestamp: 1205000, participantId: 1, itemId: 1 }], (m, id) => id === 1 && m === 20 ? { currentGold: 1600 } : {}).mal[0].texto, /encima/);
+});
+test('repaso: lo bueno, el equipo rojo, lo que se repite y sin línea de tiempo', () => {
+  const r = cinta([mata(500, 1, 6), torre(530, 200, 1), mata(1300, 1, 8, [2]), torre(1340, 200)]);
+  assert.match(r.bien.find(j => j.clave === 'duelo')!.texto, /Matas a C6 1 contra 1 y luego cae una torre/); assert.ok(claves(r.bien).includes('convertir')); assert.ok(claves(r.bien).includes('seguro')); assert.ok(claves(r.bien).includes('farmeo'));
+  const rojo = cinta([mata(1200, 1, 6, [2], 5000)], undefined, { yo: 6, rival: 1 }).mal[0]; assert.match(rojo.texto, /en su lado/); // para el rojo, abajo a la izquierda es del rival
+  assert.deepEqual(cinta([], undefined, { cuadros: [] }), { v: 1, hay: false, mal: [], bien: [] });
+  const dos = cinta([mata(400, 7, 1, [6]), mata(900, 6, 1)]), f = foco(dos, Array.from({ length: 10 }, () => cinta([mata(400, 7, 1, [6])])))!;
+  assert.equal(f.clave, 'gank'); assert.equal(f.antes, 10); assert.equal(f.de, 10); assert.equal(foco(cinta([]), []), null);
+  const muchas = cinta(Array.from({ length: 9 }, (_, i) => mata(300 + i * 160, 6, 1))); assert.equal(muchas.mal.length, 5); assert.ok(muchas.mal.every((j, i, l) => !i || l[i - 1].t <= j.t));
+});
+test('repaso: sale solo al acabar, avisa una vez y espera si la línea de tiempo tarda', async () => {
+  let fase = 'InProgress', tarda = 2, hecha = false; const avisos: any[] = [];
+  const { ent } = montar({ ...f, get: async r => {
+    if (r.endsWith('gameflow-phase')) return fase;
+    if (r.endsWith('gameflow/v1/session')) return { gameData: { gameId: 5047 } };
+    if (r.includes('/matches?') && !hecha) { const x = await f.get(r); return { games: { games: x.games.games.filter((g: any) => g.gameId !== 5047) } }; }
+    if (r.endsWith('game-timelines/5047') && tarda-- > 0) throw Error('aún no');
+    return f.get(r); } }, { avisar: (...a: any[]) => avisos.push(a) });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); assert.equal(ent.estado().repasada, 0);
+  fase = 'EndOfGame'; hecha = true;
+  for (let i = 0; i < 6; i++) { await ent.paso(); await esperar(() => !ent.estado().sincronizando); }
+  assert.equal(ent.estado().repasada, 5047); assert.equal(ent.estado().partidas.filter(x => x.id === 5047).length, 1); assert.ok(ent.estado().partidas.find(x => x.id === 5047)!.repaso!.hay);
+  assert.deepEqual(avisos.filter(a => a[0] === 'Partida repasada').map(a => a[2]), [5047]);
+});
+test('repetición: baja, abre y salta; y dice por qué si no puede', async () => {
+  const prueba = async (estados: (string | undefined)[], x: any = {}) => {
+    const posts: string[] = [], saltos: any[] = []; let vistas = 0;
+    const fuente = { ...f, get: async (r: string) => { if (!r.includes('lol-replays')) return f.get(r); const s = estados.length > 1 ? estados.shift() : estados[0]; if (!s) throw Error('404'); return { state: s }; }, post: async (r: string) => { posts.push(r.split('/').slice(-1)[0]); } };
+    const rep = { leer: async () => { if (x.ya) return x.ya; if (!posts.includes('watch') || ++vistas < 3) throw Error('cerrado'); return { time: 1, length: 1803 }; }, poner: async (p: any) => { saltos.push(p); } };
+    const dice = await verEn({ fuente, rep, id: 5000, dur: 1800, t: 754, saltar: true, di() {}, espera: 0, ...x }); return { dice, posts, saltos };
+  };
+  const a = await prueba([undefined, 'checking', 'download', 'download', 'downloading', 'watch']); assert.deepEqual(a.posts, ['create', 'download', 'watch']); assert.deepEqual(a.saltos, [{ time: 734, paused: false }]); assert.match(a.dice, /12:34/);
+  const b = await prueba(['watch'], { saltar: false }); assert.deepEqual(b.saltos, []); assert.match(b.dice, /Ajustes/);
+  const c = await prueba(['watch'], { ya: { time: 5, length: 1801 }, t: 5 }); assert.deepEqual(c.posts, []); assert.equal(c.saltos[0].time, 0); // ya abierta: solo salta
+  await assert.rejects(prueba(['watch'], { ya: { time: 5, length: 900 } }), /otra partida/); await assert.rejects(prueba(['incompatible']), /parche/); await assert.rejects(prueba(['downloading']), /no ha podido/);
+});
+test('game.cfg: solo toca su línea, y se puede deshacer', () => {
+  const t = '[General]\r\nWidth=1920\r\nUserSetTitle=\xf1\r\n\r\n[HUD]\r\nX=1\r\n', si = ponerLinea(t, true);
+  assert.equal(si, t.replace('[General]\r\n', '[General]\r\nEnableReplayApi=1\r\n')); assert.equal(ponerLinea(si, true), si); assert.equal(ponerLinea(si, false), t);
+  assert.equal(ponerLinea('[General]\nEnableReplayApi=0\nA=1\n', true), '[General]\nEnableReplayApi=1\nA=1\n'); assert.equal(ponerLinea('[HUD]\nX=1\n', true), '[General]\nEnableReplayApi=1\n[HUD]\nX=1\n');
+  const c = mkdtempSync(join(tmpdir(), 'elo-')); assert.equal(permitir([c], true), false);
+  mkdirSync(join(c, 'Config')); writeFileSync(join(c, 'Config/game.cfg'), t, 'latin1'); assert.equal(permitir([c, c], true), true); assert.equal(readFileSync(join(c, 'Config/game.cfg'), 'latin1'), si); assert.deepEqual(readdirSync(join(c, 'Config')), ['game.cfg']);
+});
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;
   const fuente: Fuente = { ...f, get: async r => {
@@ -336,7 +415,7 @@ test('cliente: lee el lockfile y se identifica por HTTPS', async () => {
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(c, 'k'), '-out', join(c, 'c'), '-days', '1', '-subj', '/CN=rclient'], { stdio: 'ignore' });
   let recibido = '';
   const srv = createServer({ key: readFileSync(join(c, 'k')), cert: readFileSync(join(c, 'c')) }, (q, r) => {
-    if (q.method === 'PUT') { let t = ''; q.on('data', d => t += d).on('end', () => { recibido = t; r.writeHead(204); r.end(); }); return; }
+    if (q.method !== 'GET') { let t = q.method === 'POST' ? 'POST' : ''; q.on('data', d => t += d).on('end', () => { recibido = t; r.writeHead(204); r.end(); }); return; }
     const ok = q.headers.authorization === 'Basic ' + Buffer.from('riot:secreta').toString('base64');
     r.writeHead(ok ? 200 : 401); r.end(JSON.stringify({ ruta: q.url }));
   });
@@ -344,5 +423,6 @@ test('cliente: lee el lockfile y se identifica por HTTPS', async () => {
   writeFileSync(join(c, 'lockfile'), `LeagueClient:1:${(srv.address() as any).port}:secreta:https`);
   assert.deepEqual(await buscarCliente(c)!.get('/hola'), { ruta: '/hola' });
   await buscarCliente(c)!.put('/x', { a: 'ñ' }); assert.equal(recibido, '{"a":"ñ"}');
+  await buscarCliente(c)!.post('/x', { b: 1 }); assert.equal(recibido, 'POST{"b":1}');
   srv.closeAllConnections(); srv.close();
 });

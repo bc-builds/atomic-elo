@@ -5,7 +5,7 @@ import type { Datos } from './tipos';
 
 export const vacio = (): Datos => ({
   puuid: '', partidas: [], diario: {}, notas: {}, semana: [], rangos: {}, pistas: {}, campeones: {}, rolesRiot: {},
-  ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, tienda: false, overlayPos: null, compras: true, comprasPos: null, opacidad: 85, opacidadTab: 100, pool: { TOP: [39, 164, 777, 10, 36, 82], BOTTOM: [] }, avisoOro: 1300, derrotas: 2 },
+  ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, tienda: false, overlayPos: null, compras: true, comprasPos: null, opacidad: 85, opacidadTab: 100, pool: { TOP: [39, 164, 777, 10, 36, 82], BOTTOM: [] }, saltar: false, avisoOro: 1300, derrotas: 2 },
 });
 
 export class Almacen {
