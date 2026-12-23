@@ -5,20 +5,21 @@ import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { Actualizador } from './actualizar';
 import { Almacen } from './almacen';
-import { COMPRA_DEMO, fuenteDemo, rangosDemo, vivoDemo } from './demo';
+import { AVISO_DEMO, COMPRA_DEMO, fuenteDemo, rangosDemo, vivoDemo } from './demo';
 import { Entrenador } from './entrenador';
 import { Grabador, rango } from './grabar';
 import { buscarCliente, carpetas, enPartida, reproductor } from './lcu';
 import { lectorCs, ventanaJuego } from './pantalla';
 import { CLIC, lectorTeclas, TAB } from './tecla';
-import type { Compra, Vivo } from './tipos';
+import type { Aviso, Compra, Vivo } from './tipos';
 import { apuntar } from './registro';
 import { Seguidor } from './vivo';
 
 const demo = process.argv.includes('--demo');
 const apretada = lectorTeclas();
 const ANCHO = 272;
-interface Capa { alto: number; win: BrowserWindow | null; dato: Vivo | Compra | null; pagina: string; pos: 'overlayPos' | 'comprasPos'; derecha: boolean; muestra: () => Vivo | Compra | null }
+type Dato = Vivo | Compra | Aviso;
+interface Capa { ancho: number; alto: number; win: BrowserWindow | null; dato: Dato | null; pagina: string; pos: 'overlayPos' | 'comprasPos' | 'avisoPos'; donde: 'izquierda' | 'derecha' | 'centro'; muestra: () => Dato | null }
 let ventana: BrowserWindow | null = null;
 let moviendo = false, oculto = false, conTab = false;
 let clicAntes = false, agarre: { capa: Capa; x: number; y: number } | null = null; // overlay que se arrastra y por qué punto
@@ -50,6 +51,7 @@ app.whenReady().then(() => {
     grabar: demo ? undefined : (clave, t) => { if (clave) grabador.paso(clave, t); else grabador.parar(); },
     overlay: v => poner(general, v),
     compras: c => poner(objetos, c),
+    carga: a => poner(carga, a),
     rep: reproductor, carpetas: () => carpetas(aj().carpeta),
     avisar: (title, body, partida) => {
       if (demo || !Notification.isSupported()) return;
@@ -88,9 +90,10 @@ app.whenReady().then(() => {
 
   const actualizador = new Actualizador(() => ventana?.webContents.send('cambia'));
 
-  const general: Capa = { alto: 236, win: null, dato: null, pagina: 'overlay', pos: 'overlayPos', derecha: false, muestra: () => new Seguidor().leer(vivoDemo(), aj()) };
-  const objetos: Capa = { alto: 314, win: null, dato: null, pagina: 'objetos', pos: 'comprasPos', derecha: true, muestra: () => COMPRA_DEMO };
-  const capas = [general, objetos];
+  const general: Capa = { ancho: ANCHO, alto: 236, win: null, dato: null, pagina: 'overlay', pos: 'overlayPos', donde: 'izquierda', muestra: () => new Seguidor().leer(vivoDemo(), aj()) };
+  const objetos: Capa = { ancho: ANCHO, alto: 314, win: null, dato: null, pagina: 'objetos', pos: 'comprasPos', donde: 'derecha', muestra: () => COMPRA_DEMO };
+  const carga: Capa = { ancho: 440, alto: 392, win: null, dato: null, pagina: 'aviso', pos: 'avisoPos', donde: 'centro', muestra: () => AVISO_DEMO };
+  const capas = [general, objetos, carga];
   function poner(c: Capa, v: Capa['dato']) {
     if (v && !c.dato && moviendo) mover(); // al empezar la partida se fijan solos: si no, se comerían los clics
     c.dato = v;
@@ -101,7 +104,7 @@ app.whenReady().then(() => {
     const visible = p && screen.getAllDisplays().some(({ bounds: b }) => p.x >= b.x - 40 && p.y >= b.y && p.x < b.x + b.width - 40 && p.y < b.y + b.height - 40);
     // si ha crecido desde que lo colocaste, que no se salga por abajo
     const tope = p ? screen.getDisplayNearestPoint(p).bounds : zona, py = p ? Math.max(tope.y, Math.min(p.y, tope.y + tope.height - c.alto)) : 0;
-    const w = c.win = new BrowserWindow({ width: ANCHO, height: c.alto, x: visible ? p.x : c.derecha ? zona.x + zona.width - ANCHO - 24 : zona.x + 24, y: visible ? py : zona.y + Math.round(zona.height * .3),
+    const w = c.win = new BrowserWindow({ width: c.ancho, height: c.alto, x: visible ? p.x : c.donde === 'derecha' ? zona.x + zona.width - c.ancho - 24 : c.donde === 'centro' ? zona.x + Math.round((zona.width - c.ancho) / 2) : zona.x + 24, y: visible ? py : zona.y + Math.round(zona.height * .3),
       frame: false, resizable: false, skipTaskbar: true, focusable: false, show: false, backgroundColor: '#000000', webPreferences: web });
     cerrar(w);
     w.setAlwaysOnTop(true, 'screen-saver');
@@ -213,7 +216,7 @@ app.whenReady().then(() => {
         const b = capa.win!.getBounds();
         if (p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) agarre = { capa, x: p.x - b.x, y: p.y - b.y };
       }
-      agarre?.capa.win?.setBounds({ x: p.x - agarre.x, y: p.y - agarre.y, width: ANCHO, height: agarre.capa.alto });
+      agarre?.capa.win?.setBounds({ x: p.x - agarre.x, y: p.y - agarre.y, width: agarre.capa.ancho, height: agarre.capa.alto });
     } else if (agarre) { if (agarre.capa.win) guardarPos(agarre.capa); agarre = null; }
     clicAntes = clic;
   }, 16);

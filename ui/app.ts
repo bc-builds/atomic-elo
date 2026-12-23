@@ -10,7 +10,7 @@ import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
 import type { Baneo, Build, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
-import { Visor, type Momento } from './visor';
+import { peores, Visor, type Momento } from './visor';
 
 declare const window: Window & { elo: {
   estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: () => void): void; alAbrir(f: (id: number) => void): void } };
@@ -86,7 +86,10 @@ function inicio() {
 
   const pasada = resumir(e, r_, otroLunes(lunes(Date.now()), -1));
   const listo = pasada.n >= BASTANTES && e.semanaVista < lunes(Date.now()) ? `<section class="panel"><div class="cab"><div><h2>Tu semana, resumida</h2><p>${plural(pasada.n, 'partida', 'partidas')} de ${ROLES[r_]}, ${pasada.ganadas} ganadas. Mira en qué has mejorado y qué toca ahora.</p></div>${boton('verSemana', '', 'Ver resumen')}</div></section>` : '';
-  return cab + listo + `
+  // recién jugada y con vídeo: lo primero, verla
+  const ult_ = recientes(e.partidas)[0], deHoy = ult_ && Date.now() - ult_.fecha < 43_200_000 && botonExpres(ult_);
+  const expres = deHoy ? `<section class="panel"><div class="cab"><div><h2>Tu última partida</h2><p>${esc(campeon(ult_.campeon))} contra ${esc(campeon(ult_.rival))}, ${ult_.gana ? 'victoria' : 'derrota'}. Un minuto y a por la siguiente.</p></div>${deHoy}</div></section>` : '';
+  return cab + expres + listo + `
   ${panelObjetivo(r_) || `<section class="panel foco">${foco.dist < 0 ? `<div><h2>Tu foco: ${METRICAS[foco.metrica].nombre}</h2><p>${CONSEJOS[r_][foco.metrica]}</p></div>
     <p class="actual"><span class="pct">${formato(foco.metrica, foco.valor)}</span>Meta: ${formato(foco.metrica, foco.meta)}</p>` : '<div><h2>Cumples todas tus metas</h2><p>Súbelas un poco en Ajustes para seguir apretando.</p></div>'}</section>`}
   <section><h2 class="banda">Tus medias, de peor a mejor</h2><ul class="casillas">${notas.map(n => casilla(n, true)).join('')}</ul></section>
@@ -185,6 +188,8 @@ function objetivoEn(p: Partida) {
   if (l && l.fecha === p.fecha) return { clave: l.clave as Fallo, logrado: true };
   return o && p.fecha > o.desde && medibles([p], r).length ? { clave: o.clave as Fallo, logrado: false } : null;
 }
+const cuantosPeores = (p: Partida) => peores(momentos(String(p.id)), t => !!e.videos[p.id]?.clips.some(c => t >= c.de && t <= c.de + c.dur)).length;
+const botonExpres = (p: Partida) => { const n = cuantosPeores(p); return n ? boton('expres', p.id, `Repaso exprés: ${n > 1 ? `tus ${n} peores momentos` : 'tu peor momento'}`, 'accion lleno') : ''; };
 function panelFoco(p: Partida) {
   if (!p.repaso) return `<section class="panel"><p>${e.conectado ? 'Esta partida es demasiado antigua para repasarla.' : 'Abre el cliente del LoL y la repaso jugada a jugada.'}</p></section>`;
   if (!p.repaso.hay) return `<section class="panel"><p>El cliente no ha dado los detalles de esta partida, así que no puedo repasarla jugada a jugada.</p></section>`;
@@ -208,6 +213,7 @@ function detalle(p: Partida) {
   return `${boton('volver', '', '← Partidas')}${titulo(p.gana ? 'Victoria' : 'Derrota')}
   <p class="sub"><span class="banda">${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}. ${p.k}/${p.d}/${p.a}, ${p.cs} CS, ${reloj(p.dur)}. ${COLAS[p.cola]}, ${fecha(p.fecha)} a las ${hora(p.fecha)}</span></p>
   ${panelFoco(p)}
+  ${botonExpres(p) && `<p class="expres">${botonExpres(p)}</p>`}
   ${panelVideo(String(p.id))}${panelNotas(String(p.id))}
   ${mio || hay ? `<div class="dos"><section class="panel"><h2>Qué mejorar</h2>${hay ? jugadas(p, p.repaso!.mal) : ''}${mal.length ? mal.map(n => `<h3>${METRICAS[n.metrica].nombre}: ${formato(n.metrica, n.valor)}</h3><p>${CONSEJOS[mio!][n.metrica]}</p>`).join('') : ''}${!mal.length && !(hay && p.repaso!.mal.length) ? vacio('Ningún fallo gordo ni metas sin cumplir. Partidaza.') : ''}</section>
   <section class="panel"><h2>Qué has hecho bien</h2>${hay ? jugadas(p, p.repaso!.bien) : ''}${bien.length ? `<table><tbody>${bien.map(n => `<tr><td>${METRICAS[n.metrica].nombre}</td><td>${formato(n.metrica, n.valor)}</td></tr>`).join('')}</tbody></table>` : ''}${!bien.length && !(hay && p.repaso!.bien.length) ? vacio('Poco que destacar esta vez. Quédate con una sola cosa para la siguiente.') : ''}</section></div>` : ''}
@@ -381,6 +387,7 @@ function ajustes() {
     <label class="marca"><input type="checkbox" name="leerCs" ${a.leerCs ? 'checked' : ''}><span>Leer los CS de la pantalla para que salgan exactos. Pon el juego en ventana sin bordes</span></label>
     <label class="marca"><input type="checkbox" name="sinFiltro" ${a.sinFiltro ? 'checked' : ''}><span>Imágenes a color, sin la trama de puntos</span></label>
     <label class="marca"><input type="checkbox" name="compras" ${a.compras ? 'checked' : ''}><span>Mostrar el overlay de objetos</span></label>
+    <label class="marca"><input type="checkbox" name="carga" ${a.carga ? 'checked' : ''}><span>Mostrar la tarjeta en la pantalla de carga: tu objetivo, el peligro del cruce y tus notas</span></label>
     <label class="marca"><input type="checkbox" name="grabar" ${a.grabar ? 'checked' : ''}><span>Grabar mis partidas para verlas en la app</span></label>
     <label>Espacio máximo para los vídeos (GB)<input name="gigas" type="number" min="2" max="2000" required value="${a.gigas}"></label>
     <label>Opacidad de los overlays (%)<input name="opacidad" type="number" min="15" max="100" required value="${a.opacidad}"></label>
@@ -452,6 +459,7 @@ document.addEventListener('click', async ev => {
   const v = b.dataset.v!;
   switch (b.dataset.a) {
     case 'ir': vista = v as Vista; atras = 0; abierta = null; suelto = ''; pintar(); scrollTo(0, 0); break;
+    case 'expres': vista = 'partidas'; suelto = ''; abierta = Number(v); pintar(); visor.expres(); visor.el.scrollIntoView({ block: 'center' }); break;
     case 'atras': atras = Math.max(0, Number(v)); pintar(); break;
     case 'verSemana': vista = 'semana'; atras = 1; pintar(); scrollTo(0, 0); void hacer('semanaVista'); break;
     case 'ponObjetivo': await hacer('objetivo', { rol: rolActual(), clave: v }); await repintar(); break;

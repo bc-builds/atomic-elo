@@ -1,0 +1,21 @@
+import { FALLOS, type Fallo } from './objetivo';
+import type { Aviso, Diario, Leccion, Marca, Objetivo, Partida, Plan } from './tipos';
+
+// La tarjeta de la pantalla de carga: tres cosas y a jugar
+
+const corta = (t: string, max: number) => { const x = t.replace(/\s+/g, ' ').trim(); return x.length <= max ? x : x.slice(0, max - 1).replace(/\s+\S*$/, '') + '…'; };
+export interface Mesa {
+  mio: number; rival: number; partidas: Partida[]; objetivo?: Objetivo; plan: Plan | null; lecciones: Leccion[]; ojo: string;
+  notas: Record<string, string>; diario: Record<string, Diario>; marcas: Record<string, Marca[]>; nombre: (c: number) => string;
+}
+/** «partidas» son las tuyas de ese rol */
+export function avisar(x: Mesa): Aviso {
+  const o = x.objetivo && FALLOS[x.objetivo.clave as Fallo], plan = x.plan?.mio === x.mio && x.plan.rival === x.rival ? x.plan : null, s = plan?.espera, mala = x.lecciones.find(l => l.que === 'mal'), cuidado = plan?.tramos.find(t => t.que === 'cuidado');
+  // manda lo que te ha pasado a ti; si no hay nada, lo que hace el rival
+  const peligro = !x.rival ? '' : mala ? [mala.texto, mala.consejo].filter(Boolean).join(' ') : x.ojo ? `${x.ojo}.` : s ? `${s.tecla === 'P' ? 'Vigila su pasiva' : `Espera a su ${s.tecla}`}${s.nombre ? ` (${s.nombre})` : ''}. ${s.texto}` : cuidado ? `${cuidado.cuando}: juega seguro.` : '';
+  const contra = x.rival ? x.partidas.filter(p => p.rival === x.rival).sort((a, b) => b.fecha - a.fecha) : [], ult = contra[0];
+  const suyo = (p: Partida) => [x.diario[p.id]?.nota ?? '', ...(x.marcas[p.id] ?? []).map(m => m.texto || m.tema)].map(t => t.trim()).filter(Boolean).join('. ');
+  const nota = x.notas[`${x.mio}:${x.rival}`]?.trim() || contra.map(suyo).find(Boolean) || '';
+  return { titulo: x.rival ? `${x.nombre(x.mio)} contra ${x.nombre(x.rival)}` : x.nombre(x.mio), objetivo: o ? { nombre: o.nombre, regla: o.regla } : null, peligro: corta(peligro, 180), nota: corta(nota, 160),
+    ultima: ult ? `La última vez ${ult.gana ? 'ganaste' : 'perdiste'}${ult.campeon === x.mio ? '' : ` con ${x.nombre(ult.campeon)}`}: ${ult.k}/${ult.d}/${ult.a}` : '' };
+}

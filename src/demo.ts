@@ -1,7 +1,7 @@
 import { BASES } from './build';
 import { OBJETOS } from './demo-objetos';
 import { FRAGMENTOS, RUNAS } from './demo-runas';
-import type { Compra, Fuente } from './tipos';
+import type { Aviso, Compra, Fuente } from './tipos';
 
 // Datos inventados con la misma forma que los del cliente: así la demo pasa por el mismo código que lo real
 const CAMPEONES: [number, string, string][] = [
@@ -144,3 +144,4 @@ export const vivoDemo = (t = 754) => ({
 /** Lo que se ve al colocar el overlay de objetos fuera de partida */
 export const COMPRA_DEMO: Compra = { id: 3078, nombre: 'Fuerza de trinidad', precio: 3333, oro: 1000, coste: 3333, falta: 2333, lleno: false, comprar: [{ id: 3057, nombre: 'Brillo', precio: 900 }],
   pasos: [{ id: 1001, nombre: 'Botas', precio: 300, falta: 200 }, { id: 3044, nombre: 'Fago', precio: 1100, falta: 1300 }, { id: 3051, nombre: 'Hacha del hogar', precio: 1200, falta: 2500 }, { id: 3078, nombre: 'Fuerza de trinidad', precio: 133, falta: 2633 }] };
+export const AVISO_DEMO: Aviso = { titulo: 'Camille contra Darius', objetivo: { nombre: 'Que no te pille su jungla', regla: 'No empujes sin saber dónde está.' }, peligro: 'En 3 de 4 mueres entre el 3 y el 6. En esos minutos juega más atrás de lo que te pida el cuerpo.', nota: 'No cambiar golpes si ya tiene el sangrado a cuatro.', ultima: 'La última vez perdiste: 3/6/4' };

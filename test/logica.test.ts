@@ -31,7 +31,8 @@ import { Grabador, medidas, rango, type Camara } from '../src/grabar';
 import { cerrarMp4 } from '../src/mp4';
 import { cambio, otroLunes, resumir } from '../src/semana';
 import { leerMinutos, mediaFases, repartir as porFases } from '../src/fases';
-import { ratos } from '../ui/visor';
+import { avisar } from '../src/aviso';
+import { peores, ratos } from '../ui/visor';
 import { CIFRAS } from '../src/cifras';
 import { leerCifras, sitioCs, type Trozo } from '../src/pantalla';
 import { ContadorCs, minions } from '../src/cs';
@@ -751,6 +752,29 @@ test('resumen de la semana: compara, junta notas y deja una sola cosa', () => {
   const n = (t: number, tema = 'Mal recall') => [{ id: 'x' + t, t, texto: 'a', tema }], mias = resumir({ ...base, marcas: { 5: n(90), 6: n(20), 7: n(30), 8: n(40), 1: n(5) }, diario: {} }, 'TOP', L);
   assert.equal(mias.notas.length, 4); assert.equal(resumir({ ...base, partidas: partidas.map(q => ({ ...q, repaso: { ...q.repaso, mal: [] } })), marcas: { 5: n(1), 6: n(2) } }, 'TOP', L).foco!.clave, 'parado');
   const poca = resumir(base, 'TOP', otroLunes(L, 1)); assert.deepEqual([poca.n, poca.foco, poca.tocaba, poca.metricas.length], [0, null, null, 0]);
+});
+test('repaso exprés: los tres peores, sin pisarse y solo si están en el vídeo', () => {
+  const m = (t: number, peso?: number, que: any = 'mal') => ({ t, que, texto: '', ...(peso ? { peso } : {}) });
+  assert.deepEqual(peores([m(900, 5), m(100, 3), m(910, 4), m(500, 2), m(300, 9, 'bien'), m(1200, 2.5)], () => true).map(x => x.t), [100, 900, 1200]);
+  assert.deepEqual(peores([m(900, 5), m(200, 0, 'muerte'), m(50, 9)], t => t > 60).map(x => x.t), [200, 900]); assert.deepEqual(peores([m(1, 1, 'nota')], () => true), []);
+});
+test('tarjeta de carga: lo tuyo manda, y si no hay nada, lo del rival', () => {
+  const x: any = { mio: 164, rival: 122, partidas: [], plan: { mio: 164, rival: 122, tramos: [], espera: { tecla: 'E', nombre: 'Atrapar', segundos: 24, texto: 'Sin ella no te pilla.' } }, lecciones: [], ojo: '', notas: {}, diario: {}, marcas: {}, nombre: (c: number) => 'C' + c };
+  assert.deepEqual(avisar(x), { titulo: 'C164 contra C122', objetivo: null, peligro: 'Espera a su E (Atrapar). Sin ella no te pilla.', nota: '', ultima: '' });
+  const l = [p({ id: 1, fecha: 1, campeon: 39, rival: 122 }), p({ id: 2, fecha: 2, campeon: 39, rival: 122, gana: false, k: 1, d: 5, a: 2 }), p({ id: 3, fecha: 3, rival: 9 })];
+  const y = avisar({ ...x, partidas: l, objetivo: { clave: 'gank' }, lecciones: [{ que: 'mal', texto: 'Mueres.', consejo: 'Atrás.' }], marcas: { 1: [{ id: 'a', t: 1, texto: 'tarde a base', tema: '' }], 3: [{ id: 'b', t: 1, texto: 'otro', tema: '' }] } });
+  assert.deepEqual([y.peligro, y.nota, y.ultima, !!y.objetivo], ['Mueres. Atrás.', 'tarde a base', 'La última vez perdiste con C39: 1/5/2', true]);
+  assert.equal(avisar({ ...x, notas: { '164:122': 'a '.repeat(300) } }).nota.length <= 170, true); assert.equal(avisar({ ...x, rival: 0 }).peligro, '');
+});
+test('tarjeta de carga: sale al cargar y se quita al empezar; si abres la app a media partida, no', async () => {
+  let fase = 'ChampSelect', t: number | null = null; const cartas: any[] = [];
+  const fuente: Fuente = { ...f, get: async r => r.endsWith('gameflow-phase') ? fase : r === '/lol-gameflow/v1/session' ? { gameData: { gameId: 77, queue: { id: 420 } } } : f.get(r) };
+  const extra = { carga: (a: any) => cartas.push(a), vivo: async () => { if (t == null) throw Error('cargando'); return vivoDemo(t); } }, { ent, almacen } = montar(fuente, extra);
+  await ent.paso(); await ent.paso(); const d = ent.estado().draft!; assert.ok(d.mio); assert.equal(cartas.length, 0);
+  fase = 'InProgress'; await ent.paso(); assert.equal(cartas.length, 1); assert.match(cartas[0].titulo, new RegExp(almacen.datos.campeones[d.mio].nombre));
+  await ent.pasoVivo(); await ent.paso(); assert.equal(cartas.length, 1);
+  t = 1; await ent.pasoVivo(); assert.ok(cartas.at(-1)); t = 20; await ent.pasoVivo(); assert.equal(cartas.at(-1), null); const n = cartas.length; await ent.paso(); await ent.pasoVivo(); assert.equal(cartas.length, n);
+  const otra = montar(fuente, extra); t = null; cartas.length = 0; await otra.ent.paso(); await otra.ent.paso(); assert.equal(cartas.length, 0);
 });
 test('notas del vídeo: se guardan en su minuto y se borran', async () => {
   const { ent, almacen } = montar(f), M = almacen.datos.marcas; almacen.datos.videos['p1'] = { fecha: 1, clips: [] };

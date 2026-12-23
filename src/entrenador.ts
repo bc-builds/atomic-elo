@@ -3,6 +3,7 @@ import { leerRango, lunes, ordenarPool, rachaMala } from './analisis';
 import { armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { botasGratis, calzadoMagico, comprar } from './compra';
 import { lecciones, malRato, mias, miDuelo } from './aprender';
+import { avisar } from './aviso';
 import { recomendarBaneos } from './baneos';
 import { planDeLinea, RIVALES_TOP, tipoRival } from './linea';
 import { CLAVES } from './metricas';
@@ -16,7 +17,7 @@ import { colocar, iguales, leerHechizos, ponerHechizos, puestos, type DatosHechi
 import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
 import { TEMAS } from './semana';
 import { aRol, contar, repartir, rivalDe } from './roles';
-import type { Baneo, Build, Compra, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
+import type { Aviso, Baneo, Build, Compra, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
 import { draftDe, pistaDe, Seguidor, rivalEnVivo, yoEnVivo } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
@@ -53,6 +54,8 @@ interface Opciones {
   /** los CS que se ven en la pantalla, si se pueden leer */
   pantalla?: (api: number) => number | null;
   compras: (c: Compra | null) => void;
+  /** la tarjeta de la pantalla de carga */
+  carga?: (a: Aviso | null) => void;
   /** graba la partida: se le llama en cada paso, y con null para acabar */
   grabar?: (clave: string | null, minuto: number) => void;
   avisar: (titulo: string, texto: string, partida?: number) => void;
@@ -74,6 +77,7 @@ export class Entrenador {
   private grabable = false;   // de las que salen en el historial, o personalizada
   private toma = '';
   private avisada = 0;
+  private cargando = 0;       // desde cuándo está la tarjeta de carga; 0, no está
   private enVivo = false;
   private fallosVivo = 0;
   objetos: Record<number, Objeto> = {};
@@ -134,7 +138,10 @@ export class Entrenador {
         const g = (await this.fuente.get('/lol-gameflow/v1/session').catch(() => null))?.gameData;
         this.partidaActual = g?.gameId ?? 0;
         this.grabable = !!COLAS[g?.queue?.id] || !!g?.isCustomGame;
+        // si la app se abre a media partida o te reconectas, ya no toca
+        if (antes && !['InProgress', 'Reconnect'].includes(antes) && this.grabable && this.d.ajustes.carga) { this.cargando = Date.now(); this.tarjeta(); }
       }
+      if (this.cargando && (fase !== 'InProgress' || Date.now() - this.cargando > 480_000)) this.quitarTarjeta();
       if (fase !== 'InProgress' && fase !== 'Reconnect' && this.partidaActual) {
         [this.esperando, this.intentos, this.partidaActual] = [this.partidaActual, 20, 0];
       }
@@ -143,10 +150,20 @@ export class Entrenador {
     } catch (e) {
       const estaba = this.fuente;
       if (estaba) apuntar(`se pierde el cliente: ${(e as Error).message}`);
+      this.quitarTarjeta();
       this.fuente = null; this.fase = ''; this.draft = null; this.build = null; this.runas = null; this.plan = null; this.picks = []; this.enEsta = false;
       if (estaba) this.o.cambia();
     }
   }
+
+  private tarjeta() {
+    const x = this.draft, rol = x?.rol ?? this.habitual(), rival = rivalDe(x, rol, this.elegido.rival);
+    if (!x?.mio || !this.cargando) return;
+    const a = avisar({ mio: x.mio, rival, partidas: this.mias().filter(p => p.rol === rol), objetivo: this.d.objetivos[rol as MiRol], plan: this.plan, lecciones: this.plan?.mio === x.mio && this.plan.rival === rival ? this.lecciones : [], ojo: this.plan?.mio === x.mio ? this.ojo : '',
+      notas: this.d.notas, diario: this.d.diario, marcas: this.d.marcas, nombre: c => this.d.campeones[c]?.nombre ?? `Campeón ${c}` });
+    if (a.objetivo || a.peligro || a.nota) this.o.carga?.(a); // vacía no pinta nada
+  }
+  private quitarTarjeta() { if (this.cargando) { this.cargando = 0; this.o.carga?.(null); } }
 
   /** Pregunta a la partida directamente, sin depender del cliente. Devuelve cuánto esperar hasta la próxima */
   async pasoVivo(): Promise<number> {
@@ -157,6 +174,7 @@ export class Entrenador {
       return this.enVivo ? 1000 : 2000;
     }
     this.enVivo = true; this.fallosVivo = 0;
+    if (j.gameData.gameTime > 12) this.quitarTarjeta(); // ya se juega
     // sin el cliente no se sabe si es una partida tuya o una repetición
     if (!this.d.ajustes.grabar) { if (this.toma) { this.toma = ''; this.o.grabar?.(null, 0); } }
     else if (this.toma || this.fuente && ['InProgress', 'Reconnect'].includes(this.fase) && j.gameData.gameMode !== 'TFT' && yoEnVivo(j) && (this.grabable || j.gameData.gameMode === 'PRACTICETOOL')) {
@@ -178,6 +196,7 @@ export class Entrenador {
         this.draft = x;
         await this.calcular();
         this.dePartida = this.build;
+        this.tarjeta(); // ya con los diez de verdad
         this.o.cambia();
       }
     }
@@ -532,7 +551,7 @@ export class Entrenador {
       case 'ajustes':
         Object.assign(d.ajustes, { avisoOro: num(x.avisoOro, 100, 10000), derrotas: Math.round(num(x.derrotas, 1, 10)),
           opacidad: Math.round(num(x.opacidad, 15, 100)), opacidadTab: Math.round(num(x.opacidadTab, 15, 100)),
-          flash: x.flash === 'D' || x.flash === 'F' ? x.flash : '', carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, leerCs: !!x.leerCs, sinFiltro: !!x.sinFiltro, grabar: !!x.grabar, gigas: num(x.gigas, 2, 2000), compras: !!x.compras });
+          flash: x.flash === 'D' || x.flash === 'F' ? x.flash : '', carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, leerCs: !!x.leerCs, sinFiltro: !!x.sinFiltro, carga: !!x.carga, grabar: !!x.grabar, gigas: num(x.gigas, 2, 2000), compras: !!x.compras });
         if (this.fase === 'ChampSelect') await this.runasSolas();
         if (!d.ajustes.overlay) this.o.overlay(null);
         if (!d.ajustes.compras) this.o.compras(null);

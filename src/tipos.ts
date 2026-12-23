@@ -41,6 +41,9 @@ export interface Ajustes {
   tienda: boolean;
   /** meter las runas solas al bloquear campeón */
   runasSolas: boolean;
+  /** la tarjeta de la pantalla de carga, y dónde va */
+  carga: boolean;
+  avisoPos: { x: number; y: number } | null;
   /** las imágenes a color, sin la trama de puntos */
   sinFiltro: boolean;
   /** en qué tecla va el Destello; vacío, donde ya lo tengas */
@@ -121,6 +124,8 @@ export interface Build {
 /** Cómo jugar la línea. Sin «propio» o sin «conocido» falta la mitad y se dice */
 export interface Baneo { campeon: number; motivos: string[] }
 /** Lo que sale de tus partidas en ese cruce o en los más parecidos */
+/** Lo que sale en la pantalla de carga */
+export interface Aviso { titulo: string; objetivo: { nombre: string; regla: string } | null; peligro: string; nota: string; ultima: string }
 export interface Leccion { que: 'bien' | 'mal' | ''; texto: string; consejo: string }
 export interface Plan {
   mio: number; rival: number; tramos: { cuando: string; que: 'pelea' | 'igual' | 'cuidado'; /** lo que te ha pasado a ti en ese rato */ tuyo?: string; /** lo que diría sin tus partidas, si cambia */ papel?: 'pelea' | 'igual' | 'cuidado' }[];
