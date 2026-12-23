@@ -1,7 +1,7 @@
 import { Almacen } from './almacen';
 import { leerRango, rachaMala } from './analisis';
 import { armar, conjuntos, leerFicha, leerObjetos } from './build';
-import { comprar } from './compra';
+import { botasGratis, comprar } from './compra';
 import { planDeLinea } from './linea';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
@@ -159,7 +159,7 @@ export class Entrenador {
       }
     }
     const b = this.d.ajustes.compras ? this.dePartida : null;
-    this.o.compras(b && comprar(b, yoEnVivo(j)?.items ?? [], j.activePlayer?.currentGold ?? 0, j.gameData.gameTime, this.objetos));
+    this.o.compras(b && comprar(b, yoEnVivo(j)?.items ?? [], j.activePlayer?.currentGold ?? 0, j.gameData.gameTime, this.objetos, botasGratis(j)));
     if (this.partidaActual && !this.d.pistas[this.partidaActual]) {
       const p = pistaDe(j, this.d.campeones);
       if (p) { this.d.pistas[this.partidaActual] = p; this.o.almacen.guardar(); }

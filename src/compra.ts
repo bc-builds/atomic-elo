@@ -6,7 +6,9 @@ import type { Build, Compra, Objeto, PiezaBuild } from './tipos';
 
 type Objetos = Record<number, Objeto>;
 export interface Llevo { itemID: number; count?: number; slot?: number }
-const BOTAS = 1001, HUECOS = 6;
+const BOTAS = 1001, REGALADAS = 2422, CALZADO = 8304, HUECOS = 6;
+/** Con Calzado mágico te regalan las botas, y hasta entonces el juego no deja comprar ninguna */
+export const botasGratis = (j: any): boolean => !!j?.activePlayer?.fullRunes?.generalRunes?.some((r: any) => r.id === CALZADO);
 /** Estos cambian solos al cargarse, y el juego no los enlaza como mejora */
 const CAMBIAN: Record<number, number> = { 3004: 3042, 3003: 3040, 3119: 3121 };
 
@@ -110,14 +112,16 @@ function camino(orden: PiezaBuild[], b: Build, bolsa: Map<number, number>, O: Ob
 const juntar = (l: Paso[]) => l.filter(p => p.fin || !l.some(q => q.fin && q.de === p.de))
   .map(p => p.fin ? { ...p, precio: l.filter(q => q.de === p.de).reduce((s, q) => s + q.precio, 0) } : p);
 
-export function comprar(b: Build, llevo: Llevo[], oro: number, tiempo: number, O: Objetos): Compra | null {
+export function comprar(b: Build, llevo: Llevo[], oro: number, tiempo: number, O: Objetos, gratis = false): Compra | null {
+  llevo = llevo.map(x => x.itemID === REGALADAS ? { ...x, itemID: BOTAS } : x); // se mejoran igual que las normales
   const quien = (id: number, precio: number) => ({ id, nombre: O[id]?.nombre ?? '', precio });
   const enBolsa = llevo.filter(x => (x.slot ?? 0) < HUECOS && O[x.itemID]?.precio > 0); // el talismán va aparte
   if (!enBolsa.length && tiempo < 120 && b.salida.length) {
     const coste = b.salida.reduce((s, p) => s + p.precio, 0), falta = Math.max(0, coste - oro);
     return { ...quien(b.salida[0].id, coste), oro, coste, falta, comprar: falta ? [] : b.salida.map(p => quien(p.id, p.precio)), pasos: [], lleno: false };
   }
-  const quedan = pendientes(b, llevo, O);
+  const sinBotas = gratis && !llevo.some(x => x.itemID === BOTAS || lleva(O, x.itemID, BOTAS));
+  const quedan = pendientes(b, llevo, O).filter(p => !(sinBotas && p === b.botas));
   if (!quedan.length) return null;
   const nodo = (p: PiezaBuild) => arbol(O, p.id, bolsaDe(enBolsa)), pagado = (p: PiezaBuild) => p.precio - nodo(p).coste;
   // va en orden, salvo que ya tengas bastante metido en otro de los que quedan

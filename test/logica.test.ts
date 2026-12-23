@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { Almacen } from '../src/almacen';
 import { armar, BASES, conjuntos, gruposDe, ordenDe, leerFicha, leerObjetos } from '../src/build';
 import { OBJETOS } from '../src/demo-objetos';
-import { comprar, pendientes } from '../src/compra';
+import { botasGratis, comprar, pendientes } from '../src/compra';
 import { evaluar, ganarPerder, lpTotal, lunes, nombreTotal, porCampeon, progreso, rachaMala, sesiones } from '../src/analisis';
 import { fuenteDemo, vivoDemo } from '../src/demo';
 import { Entrenador, leerDraft, leerTurno } from '../src/entrenador';
@@ -536,6 +536,17 @@ test('hechizos: entran con las runas y se respeta lo que cambies', async () => {
   await ent.accion('runas', {}); assert.deepEqual(await van(), [4, 12]); // a mano sí
   mapa = 12; await g.patch('/my-selection', { spell1Id: 32, spell2Id: 4 }); await ent.accion('runas', {}); assert.deepEqual(await van(), [32, 4]); // en ARAM no se tocan
   mapa = 11; falla = true; await assert.rejects(ent.accion('runas', {}), /Puestas.*no ha dejado cambiar los hechizos/); void rival;
+});
+test('compra: con Calzado mágico las botas no cuentan hasta que te las dan', () => {
+  assert.equal(botasGratis({ activePlayer: { fullRunes: { generalRunes: [{ id: 8437 }, { id: 8304 }] } } }), true); assert.equal(botasGratis({ activePlayer: { fullRunes: { generalRunes: [{ id: 8437 }] } } }), false); assert.equal(botasGratis(vivoDemo()), false);
+  for (const mio of [39, 164, 777, 10, 36, 82]) {
+    const b = build(mio, 'TOP', [AD]), c = (gratis: boolean, oro: number, ...l: number[]) => comprar(b, con(...l), oro, 600, objetos, gratis), van = (x: any): number[] => [...x.comprar, ...x.pasos].map((y: any) => y.id);
+    for (const oro of [0, 700, 1500, 4000, 9000]) for (const l of [[1055], [1055, b.core[0].id]]) assert.ok(!van(c(true, oro, ...l)).some(i => i === 1001 || i === b.botas!.id), `${mio} con ${oro}`);
+    // ya regaladas: solo queda pagar la mejora, igual que con unas normales
+    const hechos = [...b.core, ...b.variables].map(p => p.id), final = c(true, 0, ...hechos, 2422)!;
+    assert.equal(final.id, b.botas!.id); assert.equal(final.coste, b.botas!.precio - 300); assert.deepEqual(final, c(false, 0, ...hechos, 1001));
+  }
+  const y = build(777, 'TOP', [AD]); assert.notEqual(comprar(y, con(1055), 0, 600, objetos, true)!.id, y.botas!.id); assert.equal(comprar(y, con(1055), 0, 600, objetos)!.id, y.botas!.id);
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;
