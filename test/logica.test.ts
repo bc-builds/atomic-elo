@@ -21,6 +21,7 @@ import { apuntar, limpiar } from '../src/registro';
 import { foco, repasar } from '../src/repaso';
 import { permitir, ponerLinea, verEn } from '../src/repeticion';
 import { CON_PLAN, planDeLinea } from '../src/linea';
+import { colocar, elegirHechizos, leerHechizos } from '../src/hechizos';
 import { importar, leerRunas, nombrePagina, ordenar, recomendarRunas } from '../src/runas';
 import { contar, repartir } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
@@ -392,7 +393,7 @@ test('game.cfg: solo toca su línea, y se puede deshacer', () => {
 const DR = async () => leerRunas(await f.get('/lol-perks/v1/perks'), await f.get('/lol-perks/v1/styles'));
 const runasDe = async (mio: number, rivales: any[], extra: any = {}) => {
   const fichas: any = { [mio]: FI[mio] ?? AD }, ids = rivales.map((r, i) => { const id = r.id ?? 900 + i; fichas[id] = r.f ?? r; return id; });
-  return (await recomendarRunas({ mio, rol: 'TOP', rival: ids[0] ?? 0, rivales: ids, aliados: [], fichas, objetos: {}, partidas: [], nombre: (c: number) => 'C' + c, ...extra }, await DR(), extra.riot ?? (() => f.get('/recommended-pages/'))))!;
+  return (await recomendarRunas({ mio, rol: 'TOP', rival: ids[0] ?? 0, rivales: ids, aliados: [], fichas, objetos: {}, partidas: [], nombre: (c: number) => 'C' + c, ...extra }, await DR(), extra.riot ?? (() => f.get('/recommended-pages/')), leerHechizos(await f.get('/summoner-spells.json'))))!;
 };
 const idsDe = (r: any): number[] => r.runas.map((x: any) => x.id);
 test('runas: la página de cada uno y siempre válida', async () => {
@@ -441,7 +442,7 @@ test('runas: el nombre de la página cabe', () => {
 });
 test('runas solas: al bloquear, se rehacen si sale tu rival y respetan lo que toques', async () => {
   const g = fuenteDemo(); let hecho = false, rival: any = [], rol = 'top', fase = 'ChampSelect';
-  const { ent } = montar({ ...g, get: async r => r.endsWith('gameflow-phase') ? fase : r.includes('champ-select') ? { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 39, assignedPosition: rol }], theirTeam: rival, actions: [[{ type: 'pick', actorCellId: 0, championId: 39, completed: hecho }]] } : g.get(r) });
+  const { ent } = montar({ ...g, get: async r => r.endsWith('gameflow-phase') ? fase : r.endsWith('champ-select/v1/session') ? { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 39, assignedPosition: rol }], theirTeam: rival, actions: [[{ type: 'pick', actorCellId: 0, championId: 39, completed: hecho }]] } : g.get(r) });
   const paginas = async () => (await g.get('/lol-perks/v1/pages')).filter((p: any) => p.name !== 'La mía');
   await ent.paso(); await esperar(() => !ent.estado().sincronizando); assert.ok(ent.estado().runas);
   hecho = true; await ent.paso(); assert.equal((await paginas()).length, 0); // apagado de serie
@@ -510,6 +511,32 @@ test('informe: sirve para arreglarlo y no dice quién eres', async () => {
   assert.equal(limpiar('abre C:\\Users\\pepe\\x y /item-sets/12345/sets', []), 'abre C:\\Users\\<tú>\\x y /item-sets/<tú>/sets');
 });
 test('informe: sin números de partida', () => { assert.equal(limpiar('partida 7412345678: 404 a /games/7412345678', []), 'partida <n>: 404 a /games/<n>'); });
+test('hechizos: los de cada uno, y Teleportar si la línea es mala', async () => {
+  const h = async (c: number, l: any[], x: any = {}) => (await runasDe(c, l, x)).hechizos?.map(y => y.id);
+  assert.deepEqual(await h(39, [{ id: 266, f: AD }]), [4, 14]); assert.deepEqual(await h(777, [AD]), [4, 3]); assert.deepEqual(await h(10, [TIRADOR]), [4, 12]); assert.deepEqual(await h(36, [AD]), [6, 12]);
+  const r = await runasDe(39, [TIRADOR]); assert.deepEqual(r.hechizos!.map(y => y.id), [4, 12]); assert.match(r.hechizos![1].motivo, /lejos/);
+  assert.deepEqual(await h(777, [TANQUE]), [4, 12]); assert.deepEqual(await h(266, [AD]), [4, 12]); // el resto, los de Riot
+  assert.equal(await h(266, [AD], { rol: 'JUNGLE' }), undefined); // en jungla sin Aplastar, mejor nada
+  const D = leerHechizos(await f.get('/summoner-spells.json')); assert.equal(D[32], undefined); assert.equal(elegirHechizos({ base: [4, 32], propio: false, jungla: false, motivoLinea: '', tanque: '', D }), null);
+});
+test('hechizos: el Destello va donde digas', () => {
+  assert.deepEqual(colocar([4, 14], 'D'), [4, 14]); assert.deepEqual(colocar([4, 14], 'F'), [14, 4]); assert.deepEqual(colocar([14, 4], 'D'), [4, 14]);
+  assert.deepEqual(colocar([4, 12], '', [12, 4]), [12, 4]); assert.deepEqual(colocar([4, 12], '', [4, 14]), [4, 12]); assert.deepEqual(colocar([4, 12], ''), [4, 12]);
+  assert.deepEqual(colocar([12, 6], 'F'), [12, 6]); assert.deepEqual(colocar([12, 6], 'D'), [6, 12]); // sin Destello, el Fantasmal
+});
+test('hechizos: entran con las runas y se respeta lo que cambies', async () => {
+  const g = fuenteDemo(); let mapa = 11, rival: any[] = [], bloqueado = true, falla = false;
+  const { ent, almacen } = montar({ ...g, patch: async (r, c) => { if (!falla) await g.patch(r, c); }, get: async r => r.endsWith('gameflow/v1/session') ? { map: { id: mapa } } : r.endsWith('v1/session') && r.includes('champ-select') ? { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 39, assignedPosition: 'top', ...await g.get('/my-selection') }], theirTeam: rival, actions: [[{ type: 'pick', actorCellId: 0, championId: 39, completed: bloqueado }]] } : g.get(r) });
+  const van = async () => { const s = await g.get('/my-selection'); return [s.spell1Id, s.spell2Id]; };
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); assert.deepEqual(await van(), [12, 4]);
+  await ent.accion('runas', {}); assert.deepEqual(await van(), [14, 4]); assert.match(ent.estado().enRunas, /Puestas.*Prender en la D y Destello en la F/); // la demo lo tenía en la F
+  almacen.datos.ajustes.flash = 'D'; almacen.datos.ajustes.runasSolas = true; await ent.paso(); await ent.paso(); assert.deepEqual(await van(), [4, 14]); assert.deepEqual(ent.estado().teclas, [4, 14]);
+  await g.patch('/my-selection', { spell1Id: 7, spell2Id: 4 }); await ent.accion('elegir', { mio: 0, rival: 51, rol: 'TOP' }); await ent.paso(); assert.deepEqual(await van(), [7, 4]); // los has cambiado tú
+  assert.equal((await g.get('/lol-perks/v1/currentpage')).name, ent.estado().runas!.pagina); // y las runas siguen a lo suyo
+  await ent.accion('runas', {}); assert.deepEqual(await van(), [4, 12]); // a mano sí
+  mapa = 12; await g.patch('/my-selection', { spell1Id: 32, spell2Id: 4 }); await ent.accion('runas', {}); assert.deepEqual(await van(), [32, 4]); // en ARAM no se tocan
+  mapa = 11; falla = true; await assert.rejects(ent.accion('runas', {}), /Puestas.*no ha dejado cambiar los hechizos/); void rival;
+});
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;
   const fuente: Fuente = { ...f, get: async r => {

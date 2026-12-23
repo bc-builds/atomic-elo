@@ -13,7 +13,7 @@ cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar tus datos fuera (s
   Al acabar cada partida la repasa sola con los datos del cliente: qué has hecho bien, qué mejorar y en qué minuto, con la repetición a un clic.
   Te pone un objetivo a partir del fallo que más te cuesta, te lo recuerda antes de jugar y no lo cambia hasta que lo tienes.
   Te dice cómo jugar la línea en top: cuándo pelear, qué habilidad esperar y qué hacer con la oleada.
-  Recomienda las runas de esa partida y las mete en el cliente, a mano o solas al bloquear, en una página con el nombre de la partida. Si no queda hueco, usa la tuya que lleve más tiempo sin cambiar.
+  Recomienda las runas y los hechizos de esa partida y los mete en el cliente, a mano o solas al bloquear, en una página con el nombre de la partida. Si no queda hueco, usa la tuya que lleve más tiempo sin cambiar.
   También genera la build (orden de compra, core y objetos que pueden variar) según tu campeón (aunque solo lo tengas marcado), los rivales y tu equipo, y la mete en la tienda si quieres. Tus campeones por winrate propio y tus notas de cada matchup.
 - **Semana:** metas semanales y los errores que más repites. Avisa de parar si encadenas derrotas.
 - **Overlay:** CS/min contra tu meta, oro sin gastar, visión y tiempos de dragón, larvas, heraldo y barón.

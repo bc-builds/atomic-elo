@@ -38,6 +38,7 @@ export function buscarCliente(elegida: string): Fuente | null {
       get: async ruta => JSON.parse((await pedir(Number(puerto), ruta, clave)).toString('utf8')),
       put: async (ruta, cuerpo) => { await pedir(Number(puerto), ruta, clave, 8000, JSON.stringify(cuerpo)); },
       post: async (ruta, cuerpo) => { await pedir(Number(puerto), ruta, clave, 8000, JSON.stringify(cuerpo), 'POST'); },
+      patch: async (ruta, cuerpo) => { await pedir(Number(puerto), ruta, clave, 8000, JSON.stringify(cuerpo), 'PATCH'); },
       bin: ruta => pedir(Number(puerto), ruta, clave),
     };
   }

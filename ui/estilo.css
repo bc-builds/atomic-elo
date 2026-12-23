@@ -63,6 +63,8 @@ section, .dos { margin: 0 0 28px; }
 .objetos .otra { margin-left: 28px; border-style: dashed; }
 .objetos .otra:has(+ :not(.otra)) { margin-bottom: 12px; }
 .runas .objetos li { grid-template-columns: 34px 1fr; }
+.runas .teclas li { grid-template-columns: 34px 1fr auto; }
+.runas .teclas i { font-weight: 700; }
 .runas .objetos .clave { background: var(--b); color: var(--n); }
 .tramos { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); margin: 8px 0 22px; padding: 0 1px 0 0; }
 .tramos li { border: 1px solid var(--b); margin-right: -1px; padding: 10px 12px; font-size: 13px; }

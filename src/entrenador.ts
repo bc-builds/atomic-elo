@@ -10,6 +10,7 @@ import { crear, esFallo, FALLOS, progreso, revisar, veces, type Fallo } from './
 import { apuntar, limpiar, registro } from './registro';
 import { foco, VERSION } from './repaso';
 import { permitir, verEn, type Reproductor } from './repeticion';
+import { colocar, iguales, leerHechizos, ponerHechizos, puestos, type DatosHechizos } from './hechizos';
 import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
 import { aRol, contar, repartir, rivalDe } from './roles';
 import type { Build, Compra, Draft, Estado, Ficha, Fuente, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
@@ -28,7 +29,7 @@ export function leerDraft(j: any, vistas: ReturnType<typeof contar>, riot: Recor
     aliados: (j.myTeam ?? []).filter((p: any) => p !== yo).map((p: any) => p.championId || p.championPickIntent || 0).filter((x: number) => x > 0),
     // desde el parche 27.1 el cliente enseña los roles rivales en los últimos segundos: si vienen, mandan
     rivales: repartir((j.theirTeam ?? []).filter((p: any) => p.championId > 0).map((p: any) => ({ campeon: p.championId, real: aRol(p.assignedPosition) })), vistas, riot),
-    fuera: [...new Set([...vetos, ...ids(j.theirTeam), ...ids(j.myTeam?.filter((p: any) => p !== yo))])], turno: leerTurno(j) };
+    fuera: [...new Set([...vetos, ...ids(j.theirTeam), ...ids(j.myTeam?.filter((p: any) => p !== yo))])], turno: leerTurno(j), ...(yo?.spell1Id > 0 && yo?.spell2Id > 0 ? { hechizos: [yo.spell1Id, yo.spell2Id] as [number, number] } : {}) };
 }
 
 /** Los picks van por tandas: los rivales de la tuya o posteriores no los ves antes de elegir */
@@ -72,6 +73,9 @@ export class Entrenador {
   private elegido: { mio: number; rival: number; rol: Rol | null } = { mio: 0, rival: 0, rol: null };
   private picks: Pick[] = [];
   datosRunas: DatosRunas = { nombres: {}, estilos: {} };
+  datosHechizos: DatosHechizos = {};
+  private conHechizos: [number, number] | null = null; // los últimos puestos en este draft
+  private hechizosAMano = false;
   private plan: Plan | null = null;
   private runas: Runas | null = null;
   private enRunas = '';       // lo que se le dice al usuario
@@ -91,7 +95,7 @@ export class Entrenador {
     const { pistas, rolesRiot, ...d } = this.d;
     return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
       fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, picks: this.picks,
-      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, plan: this.plan, runas: this.runas, enRunas: this.enRunas, repasada: this.repasada, viendo: this.viendo };
+      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, plan: this.plan, runas: this.runas, enRunas: this.enRunas, teclas: this.teclas(), repasada: this.repasada, viendo: this.viendo };
   }
 
   /** Un paso del bucle. No lanza nunca: sin cliente, simplemente se queda desconectado */
@@ -105,7 +109,7 @@ export class Entrenador {
       if (fase !== antes) apuntar(`fase ${fase}`);
       const draft = fase === 'ChampSelect' ? leerDraft(await this.fuente.get('/lol-champ-select/v1/session').catch(() => ({})), contar(this.d.partidas), this.d.rolesRiot) : null;
       if (!EN_JUEGO.includes(fase)) { this.enEsta = false; this.dePartida = null; }
-      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; }
+      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; this.conHechizos = null; this.hechizosAMano = false; }
       // durante la partida se queda lo último del draft, para poder mirar la build
       if (!EN_JUEGO.includes(fase) && (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft))) {
         if (draft?.mio !== this.draft?.mio) this.elegido.mio = 0;
@@ -170,6 +174,7 @@ export class Entrenador {
     this.d.puuid = yo.puuid; this.invocador = yo.summonerId ?? 0;
     this.objetos = leerObjetos(await f.get('/lol-game-data/assets/v1/items.json').catch(() => []));
     this.datosRunas = leerRunas(await f.get('/lol-perks/v1/perks').catch(() => []), await f.get('/lol-perks/v1/styles').catch(() => []));
+    this.datosHechizos = leerHechizos(await f.get('/lol-game-data/assets/v1/summoner-spells.json').catch(() => []));
     this.nombre = yo.gameName ? `${yo.gameName}#${yo.tagLine}` : yo.displayName ?? '';
     const lista: any[] = await f.get('/lol-game-data/assets/v1/champion-summary.json').catch(() => []);
     for (const c of lista) if (c.id > 0) this.d.campeones[c.id] = { nombre: c.name, alias: c.alias };
@@ -212,7 +217,7 @@ export class Entrenador {
     const x = { mio, rol, rival, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas, nombre: (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}` };
     this.build = armar(x);
     this.plan = planDeLinea(x);
-    this.runas = await recomendarRunas(x, this.datosRunas, () => this.runasDeRiot(mio, rol));
+    this.runas = await recomendarRunas(x, this.datosRunas, () => this.runasDeRiot(mio, rol), this.datosHechizos);
   }
   private async runasDeRiot(mio: number, rol: Rol): Promise<any[]> {
     for (const r of [rol, rol.toLowerCase()]) {
@@ -221,25 +226,46 @@ export class Entrenador {
     }
     return [];
   }
+  private teclas(): [number, number] | null {
+    const h = this.runas?.hechizos;
+    return h ? colocar(h.map(x => x.id), this.d.ajustes.flash, this.draft?.hechizos) : null;
+  }
+  private claveDe(r: Runas) { return `${r.pagina}|${r.runas.map(x => x.id)}|${r.hechizos?.map(x => x.id)}|${this.d.ajustes.flash}`; }
+  /** Solo en la Grieta, que en otros mapas son otros hechizos. Devuelve lo que se le dice al usuario */
+  private async cambiarHechizos(f: Fuente): Promise<string> {
+    const van = this.teclas();
+    if (!van || this.hechizosAMano || this.fase !== 'ChampSelect') return '';
+    const s = await f.get('/lol-gameflow/v1/session').catch(() => null), mapa = s?.map?.id ?? s?.gameData?.queue?.mapId;
+    if (mapa ? mapa !== 11 : !this.draft?.rol) return '';
+    try {
+      if (!iguales(await puestos(f).catch(() => null), van)) await ponerHechizos(f, van);
+      this.conHechizos = van;
+      return ` Hechizos: ${this.datosHechizos[van[0]].nombre} en la D y ${this.datosHechizos[van[1]].nombre} en la F.`;
+    } catch (e) { apuntar(`hechizos ${van}: ${(e as Error).message}`); return ' El cliente no ha dejado cambiar los hechizos.'; }
+  }
   private async ponerRunas() {
     const r = this.runas, f = this.fuente;
     if (!r || !f || this.poniendo) return;
     this.poniendo = true;
     const ids = r.runas.map(x => x.id);
-    this.puestas = { clave: r.pagina + ids, ids };
+    this.puestas = { clave: this.claveDe(r), ids };
+    const hechizos = await this.cambiarHechizos(f);
     try {
       const { usada, ...p } = await importar(f, r, this.d.paginaRunas);
       this.d.paginaRunas = p; this.o.almacen.guardar();
-      this.enRunas = `Puestas en el cliente, en la página «${p.nombre}».${usada ? ` No quedaba hueco, así que he usado la tuya que llevaba más tiempo sin cambiar: «${usada}». A partir de ahora uso siempre esa.` : ''}`;
+      this.enRunas = `Puestas en el cliente, en la página «${p.nombre}».${usada ? ` No quedaba hueco, así que he usado la tuya que llevaba más tiempo sin cambiar: «${usada}». A partir de ahora uso siempre esa.` : ''}${hechizos}`;
+      if (/no ha/.test(hechizos)) throw Error(this.enRunas);
     }
-    catch (e) { this.enRunas = (e as any).estado || (e as any).code ? 'El cliente no ha dejado poner las runas.' : (e as Error).message; throw Error(this.enRunas); }
+    catch (e) { if (this.enRunas !== (e as Error).message) this.enRunas = ((e as any).estado || (e as any).code ? 'El cliente no ha dejado poner las runas.' : (e as Error).message) + hechizos; throw Error(this.enRunas); }
     finally { this.poniendo = false; this.o.cambia(); }
   }
   /** Al bloquear campeón, y otra vez si cambian porque salen más rivales. Si las tocas tú, se queda como lo dejes */
   private async runasSolas() {
     const r = this.runas, d = this.draft;
     if (!this.d.ajustes.runasSolas || this.runasAMano || !r || !d?.turno?.hecho || !d.rol || r.mio !== d.mio) return;
-    if (this.puestas?.clave === r.pagina + r.runas.map(x => x.id)) return;
+    if (this.puestas?.clave === this.claveDe(r)) return;
+    // cada cosa por su lado: si has tocado los hechizos se quedan, y las runas siguen
+    if (this.conHechizos && !iguales(await puestos(this.fuente!).catch(() => this.conHechizos), this.conHechizos)) this.hechizosAMano = true;
     if (this.puestas) {
       const p = await buscarPagina(this.fuente!, this.d.paginaRunas).catch(() => null), actual = await this.fuente!.get('/lol-perks/v1/currentpage').catch(() => null);
       if (!p || actual?.id !== p.id || !mismas(p.selectedPerkIds, this.puestas.ids)) { this.runasAMano = true; this.enRunas = 'Las has cambiado tú, así que no las toco.'; this.o.cambia(); return; }
@@ -418,7 +444,7 @@ export class Entrenador {
       case 'runas':
         if (!this.runas) throw Error('Aún no hay runas que poner.');
         if (EN_JUEGO.includes(this.fase)) throw Error('La partida ya ha empezado.');
-        this.runasAMano = false;
+        this.runasAMano = this.hechizosAMano = false;
         await this.ponerRunas();
         return;
       case 'runasSolas':
@@ -452,7 +478,8 @@ export class Entrenador {
       case 'ajustes':
         Object.assign(d.ajustes, { avisoOro: num(x.avisoOro, 100, 10000), derrotas: Math.round(num(x.derrotas, 1, 10)),
           opacidad: Math.round(num(x.opacidad, 15, 100)), opacidadTab: Math.round(num(x.opacidadTab, 15, 100)),
-          carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, compras: !!x.compras });
+          flash: x.flash === 'D' || x.flash === 'F' ? x.flash : '', carpeta: texto(x.carpeta, 500).trim(), overlay: !!x.overlay, compras: !!x.compras });
+        if (this.fase === 'ChampSelect') await this.runasSolas();
         if (!d.ajustes.overlay) this.o.overlay(null);
         if (!d.ajustes.compras) this.o.compras(null);
         break;

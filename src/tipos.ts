@@ -36,6 +36,8 @@ export interface Ajustes {
   tienda: boolean;
   /** meter las runas solas al bloquear campeón */
   runasSolas: boolean;
+  /** en qué tecla va el Destello; vacío, donde ya lo tengas */
+  flash: '' | 'D' | 'F';
   overlayPos: { x: number; y: number } | null;
   /** el overlay de objetos */
   compras: boolean;
@@ -69,7 +71,7 @@ export interface Datos {
 }
 /** «seguro» va de 0 a 100; «real» es que lo ha dicho el cliente, no la predicción */
 export interface RivalDraft { campeon: number; rol: Rol; seguro: number; real: boolean }
-export interface Draft { rol: Rol | null; mio: number; rivales: RivalDraft[]; aliados: number[]; fuera: number[]; turno: Turno | null }
+export interface Draft { rol: Rol | null; mio: number; rivales: RivalDraft[]; aliados: number[]; fuera: number[]; turno: Turno | null; /** los que llevas puestos: tecla D y tecla F */ hechizos?: [number, number] }
 /** Rivales que aún eligen antes y después de ti, y si ya has bloqueado */
 export interface Turno { antes: number; despues: number; hecho: boolean }
 export interface ParteNota { clave: 'tu' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
@@ -99,14 +101,17 @@ export interface Plan {
   espera: { tecla: string; nombre: string; segundos: number; texto: string } | null;
   golpes: string; combo: string; cruce: string; ola: string; momento: string; conocido: boolean; propio: boolean;
 }
+export interface Hechizo { id: number; nombre: string; motivo: string }
 /** Las nueve en el orden del cliente: cuatro, dos y tres fragmentos. «riot» es que la base es la recomendada del cliente */
 export interface Runas {
   mio: number; rival: number; riot: boolean; /** nombre que lleva en el cliente */ pagina: string; principal: { id: number; nombre: string }; segunda: { id: number; nombre: string };
+  /** sin orden de teclas: eso va en Estado.teclas */
+  hechizos: Hechizo[] | null;
   runas: { id: number; nombre: string }[]; motivos: Record<number, string>;
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; runas: Runas | null; enRunas: string; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; runas: Runas | null; enRunas: string; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; moviendo?: boolean; version?: string; novedad?: string;
 }
@@ -117,4 +122,4 @@ export interface Vivo {
   /** tu objetivo, solo al empezar */
   recuerda?: string;
 }
-export interface Fuente { get(ruta: string): Promise<any>; bin(ruta: string): Promise<Buffer>; put(ruta: string, cuerpo: unknown): Promise<void>; post(ruta: string, cuerpo: unknown): Promise<void> }
+export interface Fuente { get(ruta: string): Promise<any>; bin(ruta: string): Promise<Buffer>; put(ruta: string, cuerpo: unknown): Promise<void>; post(ruta: string, cuerpo: unknown): Promise<void>; patch(ruta: string, cuerpo: unknown): Promise<void> }

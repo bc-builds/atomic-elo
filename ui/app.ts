@@ -182,10 +182,13 @@ function panelRunas(r: Runas | null, mio: number) {
   if (!mio) return '';
   if (!r) return e.build ? `<section class="panel"><h2>Runas</h2>${vacio('El cliente no ha dado las runas de este campeón.')}</section>` : '';
   const una = (x: Runas['runas'][number], i: number) => `<li class="${i === 0 ? 'clave' : ''}"><span class="cara" aria-hidden="true">${esc(x.nombre.slice(0, 2))}${e.demo ? '' : `<span class="trama"><img src="champ://r${x.id}/" alt=""></span>`}</span><div><b>${esc(x.nombre)}</b>${r.motivos[x.id] ? `<span>${esc(r.motivos[x.id])}</span>` : ''}</div></li>`;
-  return `<section class="panel build runas"><div class="cab"><h2>Runas de ${esc(campeon(r.mio))}${r.rival ? ` contra ${esc(campeon(r.rival))}` : ''}</h2><div class="grupo">${boton('runas', '', 'Importar')}${boton('runasSolas', '', e.ajustes.runasSolas ? 'Solas al bloquear: sí' : 'Solas al bloquear: no', 'accion', `aria-pressed="${e.ajustes.runasSolas}"`)}</div></div>
+  return `<section class="panel build runas"><div class="cab"><h2>Runas y hechizos de ${esc(campeon(r.mio))}${r.rival ? ` contra ${esc(campeon(r.rival))}` : ''}</h2><div class="grupo">${boton('runas', '', 'Importar')}${boton('runasSolas', '', e.ajustes.runasSolas ? 'Solas al bloquear: sí' : 'Solas al bloquear: no', 'accion', `aria-pressed="${e.ajustes.runasSolas}"`)}</div></div>
   ${e.enRunas ? `<p role="status">${esc(e.enRunas)}</p>` : ''}
   <div class="columnas"><div><h3>${esc(r.principal.nombre)}</h3><ul class="objetos">${r.runas.slice(0, 4).map(una).join('')}</ul></div>
-  <div><h3>${esc(r.segunda.nombre)}</h3><ul class="objetos">${r.runas.slice(4, 6).map((x, i) => una(x, i + 1)).join('')}</ul></div>
+  <div><h3>${esc(r.segunda.nombre)}</h3><ul class="objetos">${r.runas.slice(4, 6).map((x, i) => una(x, i + 1)).join('')}</ul>${e.teclas && r.hechizos ? `<h3>Hechizos</h3><ul class="objetos teclas">${e.teclas.map((id, i) => {
+    const h = r.hechizos!.find(x => x.id === id)!;
+    return `<li><span class="cara" aria-hidden="true">${esc(h.nombre.slice(0, 2))}${e.demo ? '' : `<span class="trama"><img src="champ://s${id}/" alt=""></span>`}</span><div><b>${esc(h.nombre)}</b>${h.motivo ? `<span>${esc(h.motivo)}</span>` : ''}</div><i>${'DF'[i]}</i></li>`;
+  }).join('')}</ul>` : ''}</div>
   <div><h3>Fragmentos</h3><ul class="objetos">${r.runas.slice(6).map((x, i) => una(x, i + 1)).join('')}</ul></div></div>
   <p class="pie">${r.riot ? 'Parte de la página que recomienda Riot en el cliente' : `Parte de la página más usada de ${esc(campeon(r.mio))}`}${Object.keys(r.motivos).length ? ' y cambia lo que lleva un motivo debajo' : ', que aquí encaja tal cual'}. Se guardan siempre en la misma página, con el nombre de la partida. Si no te queda hueco, usa la tuya que lleve más tiempo sin cambiar.</p></section>`;
 }
@@ -269,6 +272,7 @@ function ajustes() {
     <label class="marca"><input type="checkbox" name="compras" ${a.compras ? 'checked' : ''}><span>Mostrar el overlay de objetos</span></label>
     <label>Opacidad de los overlays (%)<input name="opacidad" type="number" min="15" max="100" required value="${a.opacidad}"></label>
     <label>Opacidad con Tab apretado (%)<input name="opacidadTab" type="number" min="15" max="100" required value="${a.opacidadTab}"></label>
+    <label>Tecla del Destello al importar<select name="flash">${opciones([['', 'Donde ya lo tenga'], ['D', 'En la D'], ['F', 'En la F']], a.flash)}</select></label>
     <label>Resaltar el oro sin gastar a partir de<input name="avisoOro" type="number" min="100" max="10000" required value="${a.avisoOro}"></label>
     <label>Avisarme de parar tras estas derrotas seguidas<input name="derrotas" type="number" min="1" max="10" required value="${a.derrotas}"></label>
     <label>Carpeta de League of Legends<span class="junto"><input name="carpeta" type="text" value="${esc(a.carpeta)}" placeholder="Se busca sola">${boton('elegirCarpeta', '', 'Elegir')}</span></label>
@@ -324,7 +328,7 @@ document.addEventListener('click', async ev => {
     case 'ir': vista = v as Vista; abierta = null; pintar(); scrollTo(0, 0); break;
     case 'rol': rol = v as MiRol; pintar(); elegir(); break;
     case 'tienda': await hacer('tienda'); break;
-    case 'runas': { const r = await hacer('runas'); if (r.ok) avisar('Runas puestas en el cliente.'); break; }
+    case 'runas': { const r = await hacer('runas'); if (r.ok) avisar(e.enRunas || 'Puestas en el cliente.'); break; }
     case 'runasSolas': await hacer('runasSolas'); break;
     case 'poolFuera': await hacer('pool', { rol: rolActual(), id: v }); break;
     case 'verMetrica': metrica = v as Metrica; pintar(); break;

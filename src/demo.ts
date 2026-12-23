@@ -75,8 +75,9 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
   const todas = fechas.reverse().map((f, i) => crear(i, f));
   let tienda: any = { accountId: 1, timestamp: 0, itemSets: [{ uid: 'mio', title: 'El mío', blocks: [] }] };
   const paginas: any[] = [{ id: 7, name: 'La mía', isEditable: true, isValid: true, selectedPerkIds: [1] }];
-  let actual = 7;
+  let actual = 7, hechizos = { spell1Id: 12, spell2Id: 4 };
   return {
+    async patch(ruta, cuerpo: any) { if (ruta.endsWith('/my-selection')) hechizos = { ...hechizos, ...cuerpo }; },
     async put(ruta, cuerpo: any) {
       if (ruta.endsWith('currentpage')) actual = cuerpo;
       else if (ruta.includes('/lol-perks/')) { const i = paginas.findIndex(p => p.id === Number(ruta.split('/').at(-1))); paginas[i] = cuerpo; if (cuerpo.current) actual = cuerpo.id; }
@@ -96,11 +97,13 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       if (ruta.endsWith('champion-summary.json')) return CAMPEONES.map(([id, name, alias]) => ({ id, name, alias }));
       if (ruta.endsWith('/lol-perks/v1/perks')) return [...RUNAS.flatMap(x => x[2].flat()), ...FRAGMENTOS.flat()].map(([id, name]) => ({ id, name, iconPath: '' }));
       if (ruta.endsWith('/lol-perks/v1/styles')) return RUNAS.map(([id, name, filas]) => ({ id, name, slots: [...filas.map((l, i) => ({ type: i ? 'kMixedRegularSplashable' : 'kKeyStone', perks: l.map(y => y[0]) })), ...FRAGMENTOS.map(l => ({ type: 'kStatMod', perks: l.map(y => y[0]) }))] }));
-      if (ruta.includes('/recommended-pages/')) return [{ primaryPerkStyleId: 8000, secondaryPerkStyleId: 8400, keystone: { id: 8010 }, perks: [8010, 9111, 9105, 8299, 8444, 8451, 5008, 5008, 5001].map(id => ({ id })) }];
+      if (ruta.includes('/recommended-pages/')) return [{ primaryPerkStyleId: 8000, secondaryPerkStyleId: 8400, summonerSpellIds: [4, 12], keystone: { id: 8010 }, perks: [8010, 9111, 9105, 8299, 8444, 8451, 5008, 5008, 5001].map(id => ({ id })) }];
       if (ruta.endsWith('/lol-perks/v1/pages')) return structuredClone(paginas);
       if (ruta.endsWith('/currentpage')) return structuredClone(paginas.find(p => p.id === actual));
       if (ruta.endsWith('/lol-perks/v1/inventory')) return { canAddCustomPage: true };
       if (ruta.includes('/item-sets/')) return tienda;
+      if (ruta.endsWith('/my-selection')) return { ...hechizos };
+      if (ruta.endsWith('/summoner-spells.json')) return ([[4, 'Destello'], [12, 'Teleportar'], [14, 'Prender'], [3, 'Extenuación'], [6, 'Fantasmal'], [11, 'Aplastar'], [7, 'Curar'], [32, 'Marca', 'ARAM']] as [number, string, string?][]).map(([id, name, modo]) => ({ id, name, iconPath: '', gameModes: [modo ?? 'CLASSIC'] }));
       if (ruta.endsWith('/items.json')) return OBJETOS.map(([id, name, priceTotal, mejora, from]) => ({ id, name, priceTotal, from, inStore: true, to: mejora ? [1] : [] }));
       if (ruta.includes('/v1/champions/')) {
         const [damageType, roles, durability, crowdControl] = FICHAS[parseInt(ruta.split('/').at(-1)!)] ?? ['kPhysical', ['fighter'], 2, 1];
@@ -110,7 +113,7 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       if (ruta.endsWith('recommended-champion-positions')) return { 122: { recommendedPositions: ['TOP'] }, 134: { recommendedPositions: ['MIDDLE', 'BOTTOM'] }, 111: { recommendedPositions: ['UTILITY', 'JUNGLE'] } };
       if (ruta.endsWith('current-ranked-stats')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'IV', leaguePoints: 43 } } };
       if (ruta.endsWith('gameflow-phase')) return fase;
-      if (ruta.includes('champ-select')) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 266, assignedPosition: 'top' }, { cellId: 1, championId: 64 }, { cellId: 2, championId: 103 }, { cellId: 3, championId: 222 }],
+      if (ruta.includes('champ-select')) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 266, assignedPosition: 'top', ...hechizos }, { cellId: 1, championId: 64 }, { cellId: 2, championId: 103 }, { cellId: 3, championId: 222 }],
         theirTeam: [{ championId: 122 }, { championId: 134 }, { championId: 111 }], actions: [[5, 6].map(actorCellId => ({ type: 'pick', actorCellId, completed: true })), [{ type: 'pick', actorCellId: 7, completed: true }], [{ type: 'pick', actorCellId: 0, championId: 0, completed: false, isAllyAction: true }], [8, 9].map(actorCellId => ({ type: 'pick', actorCellId, completed: false }))],
         bans: { myTeamBans: [24], theirTeamBans: [164] } };
       throw Error('demo: ' + ruta);

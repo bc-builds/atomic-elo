@@ -1,5 +1,6 @@
 import { A_DISTANCIA, necesidades, type Entrada } from './build';
 import { duelo } from './picks';
+import { elegirHechizos, HECHIZOS, type DatosHechizos } from './hechizos';
 import type { Fuente, Runas } from './tipos';
 
 // Runas para esta partida: la página de siempre de tu campeón, con los cambios que pide el rival de línea y su equipo
@@ -38,17 +39,17 @@ export function ordenar(D: DatosRunas, principal: number, segunda: number, ids: 
   return todas.length === 9 && todas.every(x => x != null) ? todas as number[] : null;
 }
 
-export async function recomendarRunas(x: Entrada, D: DatosRunas, deRiot: () => Promise<any[]>): Promise<Runas | null> {
+export async function recomendarRunas(x: Entrada, D: DatosRunas, deRiot: () => Promise<any[]>, H: DatosHechizos = {}): Promise<Runas | null> {
   if (!x.mio || !Object.keys(D.estilos).length) return null;
   const motivos: Runas['motivos'] = {}, R0 = x.fichas[x.rival], nec = necesidades(x), n = x.nombre;
-  let base = x.rol === 'TOP' ? PAGINAS[x.mio] : undefined, riot = false;
+  let base = x.rol === 'TOP' ? PAGINAS[x.mio] : undefined, riot = false, deEllos: number[] | undefined;
   if (base && !ordenar(D, base[0], base[2], [...base[1], ...base[3]], base[4])) base = undefined; // el parche ha quitado alguna
   if (!base) {
     const p = (await deRiot())[0], ids = [p?.keystone?.id, ...(p?.perks ?? []).map((y: any) => y.id)].filter(Boolean);
     if (!p) return null;
     const suyas = D.estilos[p.primaryPerkStyleId]?.fragmentos.map(f => ids.find(i => f.includes(i))) ?? [];
     base = [p.primaryPerkStyleId, ids, p.secondaryPerkStyleId, [], suyas.map((v, i) => v ?? [F.fuerza, F.fuerza, F.vida][i])];
-    riot = true;
+    riot = true; deEllos = p.summonerSpellIds;
   }
   let [principal, ids, segunda, dos, frag] = base;
   ids = [...ids, ...dos]; frag = [...frag];
@@ -78,8 +79,12 @@ export async function recomendarRunas(x: Entrada, D: DatosRunas, deRiot: () => P
 
   const orden = ordenar(D, principal, segunda, ids, frag);
   if (!orden) return null;
+  const suyos = x.rol === 'TOP' ? HECHIZOS[x.mio] : undefined;
+  if (!suyos && !deEllos) deEllos = (await deRiot())[0]?.summonerSpellIds;
+  const hechizos = elegirHechizos({ base: suyos ?? deEllos, propio: !!suyos, jungla: x.rol === 'JUNGLE', D: H, tanque: x.rival && R0?.roles[0] === 'tank' ? n(x.rival) : '',
+    motivoLinea: !dura ? '' : lejos ? `${n(x.rival)} te pega de lejos` : `Línea difícil contra ${n(x.rival)}` });
   const pieza = (id: number) => ({ id, nombre: D.nombres[id]?.nombre ?? String(id) });
-  return { mio: x.mio, rival: x.rival, riot, pagina: nombrePagina(n(x.mio), x.rival ? n(x.rival) : ''), principal: { id: principal, nombre: D.estilos[principal].nombre }, segunda: { id: segunda, nombre: D.estilos[segunda].nombre }, runas: orden.map(pieza),
+  return { mio: x.mio, rival: x.rival, riot, hechizos, pagina: nombrePagina(n(x.mio), x.rival ? n(x.rival) : ''), principal: { id: principal, nombre: D.estilos[principal].nombre }, segunda: { id: segunda, nombre: D.estilos[segunda].nombre }, runas: orden.map(pieza),
     motivos: Object.fromEntries(Object.entries(motivos).filter(([id]) => orden.includes(Number(id)))) };
 }
 
