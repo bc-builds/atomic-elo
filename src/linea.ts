@@ -1,7 +1,7 @@
 import { A_DISTANCIA } from './build';
 import { misTramos } from './aprender';
 import { planDeBot } from './bot';
-import { duelo } from './picks';
+import { cruceDe } from './cruces';
 import type { Ficha, Partida, Plan, Rol } from './tipos';
 
 // Plan de línea de top. Las habilidades y los enfriamientos los da el cliente; quién manda en cada tramo y cómo jugarlo es criterio propio, no estadística
@@ -98,12 +98,18 @@ const RIVALES: Record<number, [Tipo, Fuerza, 'P' | 'Q' | 'W' | 'E' | 'R', string
 
 /** Lo que solo pasa en ese cruce */
 const CRUCES: Record<string, string> = {
+  '39:19': 'De tus peores cruces: por debajo de media vida se cura mucho más. O lo bajas de golpe o te vas.', '39:54': 'De tus peores cruces: su E te quita velocidad de ataque. Cambios cortos y vete cuando la use.', '39:875': 'Cuanto más le pegas, más fuerte te da la W. Cuando la cargue, salta con la Q a un lado.', '39:240': 'Cuando se baja de la montura, pegándote la recupera. No le regales golpes: o lo rematas o te apartas.', '39:27': 'No lo persigas por el veneno: te lleva a donde quiere. Que venga él a la oleada.', '39:106': 'Su segundo mordisco seguido pega más y lo cura. Corta después del primero.', '39:48': 'Te quita ataque con el mordisco y se lo queda él. Cambio corto y fuera antes de que te dé otro.', '39:23': 'Guarda la E para cuando se le acabe la R.',
   '39:78': 'Su W te corta la Q. No entres saltando hasta que la gaste.', '39:114': 'Tu E es lo que quiere bloquear. Guárdala hasta ver su W.', '39:24': 'Con su E puesta, tus ataques no le hacen nada. Vete con la Q a un súbdito y vuelve luego.',
   '39:75': 'Pelea corto y pronto: si te marchita, se te acaba la velocidad de ataque.', '39:17': 'Ciego, tus golpes fallan aunque tengas la pasiva cargada. Espera.',
+  '164:19': 'De tus peores cruces: por debajo de media vida se cura mucho más. Cambios cortos, sin rematarlo a lo loco.', '164:98': 'Su W para los golpes, y tu Q es un golpe. Espera a que se le acabe.', '164:17': 'Ciego, tu segunda Q falla. Contesta con la W hasta que se le pase.',
   '164:78': 'Su W te corta la E. Tienes toda la línea para esperar a que la gaste.', '164:114': 'Puede bloquearte la E y aturdirte. Úsala después de su W.', '164:24': 'Tu Q es un ataque: con su E puesta no le entra.', '164:92': 'Tu W con el borde de fuera la mantiene lejos entre entrada y entrada.',
+  '777:19': 'De tus peores cruces: por debajo de media vida se cura mucho más. Vuelve con la E antes de que la pelea se alargue.', '777:41': 'Con la naranja se quita tu control. Que la gaste antes de tu R.',
   '777:114': 'Si te bloquea la tercera Q, el aturdido eres tú.', '777:39': 'Se junta contigo cuando quiere: guarda la E para salir, no para entrar.', '777:223': 'Tu E te salva de sus tres cargas: vuelve al cuerpo antes de la tercera.',
+  '10:75': 'De tus peores cruces: si te marchita, pierdes velocidad y golpes. No te acerques a pegar si la tiene.', '10:54': 'De tus peores cruces: su E te quita velocidad de ataque. Pégale de lejos y guarda la R para la suya.', '10:39': 'Salta por los minions a punto de morir. No te quedes al lado de uno.', '10:84': 'Con el humo puesto no la puedes apuntar. Aléjate y vuelve cuando se quite.',
   '10:122': 'Tu R te hace invulnerable justo cuando va a tirar la suya. Guárdala para eso.', '10:23': 'Aléjate mientras dura su R: con tu alcance del 6 puedes esperar sin que te toque.', '10:157': 'Su muro para tus proyectiles. No gastes la Q hasta que lo haya puesto.', '10:17': 'La ceguera también te anula a ti. Farmea con la Q cuando te la meta.',
+  '36:887': 'Tu peor cruce: dentro de su niebla no le entra la Q si tú estás fuera. Espera a que se le acabe y no alargues.', '36:39': 'Te gana cuanto más dure la pelea. Q de lejos, y no te quedes entre minions a punto de morir.', '36:23': 'Con la R no muere. Cuando la use, W y vete hasta que se le pase.', '36:266': 'Solo duele de verdad con la punta de la Q: pégate a él o sal del todo, nunca a media distancia.',
   '36:114': 'Puede bloquearte la Q. No la tires cuando se plante delante.', '36:157': 'Su muro te para la Q. Tírasela después.', '36:164': 'Tu pasiva se come el aturdido de su E: tenla lista y recoge el vial.', '36:58': 'Tu pasiva se come su aturdido. Con ella lista puedes contestarle.', '36:875': 'Tu pasiva se come su atracción si te aturde. Recoge el vial.', '36:48': 'Su R te roba vida y defensas. Desde el 6 no pelees sin torre cerca.',
+  '82:238': 'Tu peor cruce. Guarda la W para su R: el golpe gordo llega al final.', '82:27': 'No lo persigas por el veneno. Que venga él, y E cuando pase cerca.', '82:887': 'Dentro de su niebla no le entra lo que tires desde fuera. Espera a que se le acabe.', '82:777': 'Con la E deja el cuerpo atrás y vuelve a él. Espérale ahí con la Q.', '82:19': 'Por debajo de media vida se cura mucho más. No entres en su terreno con poca vida.',
   '82:420': 'Llévatela con la R: sus tentáculos no entran.', '82:83': 'A tu R solo entráis los dos: tírasela a él y pelea sin su gente.', '82:2': 'Tira tu R antes que él la suya: con la suya puesta no te lo llevas.', '82:23': 'No gastes la R si aún tiene la suya: aguanta casi todo lo que dura.', '82:74': 'Con la R lo sacas de sus torretas. Hasta entonces, farmea.', '82:114': 'Puede bloquearte la E. Espera a su W para atraerla.',
 };
 
@@ -118,9 +124,9 @@ export function planDeLinea(x: { mio: number; rival: number; rol: Rol; socio?: n
   if (x.rol !== 'TOP' || !x.mio || !x.rival || x.mio === x.rival) return null;
   const yo = MIOS[x.mio], el = RIVALES[x.rival], ficha = x.fichas[x.rival];
   if (!yo && !el) return null;
-  const tipo = el?.[0] ?? tipoDe(x.rival, ficha), w = duelo(x.mio, x.rival);
-  const sesgo = w == null ? 0 : Math.max(-1, Math.min(1, (w - 50) / 6));
-  const dif = yo && el ? yo.fuerza.map((f, i) => f - el[1][i] + sesgo) : [];
+  const tipo = el?.[0] ?? tipoDe(x.rival, ficha), w = cruceDe(x.mio, x.rival);
+  const sesgo = w == null ? 0 : Math.max(-1, Math.min(1, (w - 50) / 3.5));
+  const dif = yo && el ? yo.fuerza.map((f, i) => f - el[1][i] + sesgo * [.6, .8, 1][i]) : [];
   const tuyos = misTramos({ mio: x.mio, rival: x.rival, rol: x.rol, partidas: x.partidas ?? [], puuid: x.puuid ?? '' });
   const segun = (d: number) => d >= 1 ? 'pelea' as const : d <= -1.5 ? 'cuidado' as const : 'igual' as const;
   const tramos: Plan['tramos'] = (dif.length || tuyos ? TRAMOS : []).map((cuando, i) => {

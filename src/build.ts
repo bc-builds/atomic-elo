@@ -67,6 +67,8 @@ const BASES_BOT: Record<number, number[]> = { 157: [6673, 3031, 6333] };
 /** Abajo tus ADC empiezan con Arco de Doran (16.24). A Yasuo la velocidad de ataque le acorta la Q: por eso también Grebas lo primero */
 const ARCO = [1086, 'La que más se usa abajo ahora'] as [number, string];
 const SALIDA_BOT: Record<number, [id: number, motivo: string]> = { 67: ARCO, 145: ARCO, 222: ARCO, 81: ARCO, 804: ARCO, 42: ARCO, 157: [1086, 'La velocidad de ataque te acorta la Q'] }, BOTAS_BOT: Record<number, number> = { 157: 0 };
+/** Arriba: con Yone la lleva el 85% (LoLalytics) */
+const SALIDA_TOP: typeof SALIDA_BOT = { 777: [1086, 'La velocidad de ataque te acorta la Q'] };
 // lo que la ficha del cliente no dice. 2 es mucho, 1 es algo
 const CURAN: Record<number, number> = { 266: 2, 16: 2, 8: 2, 517: 2, 50: 2, 36: 2, 350: 2, 37: 1, 267: 1, 19: 2, 233: 2, 9: 1, 420: 1, 114: 1, 2: 1, 360: 1, 106: 1, 154: 1, 122: 1, 141: 1, 200: 1, 234: 1, 39: 1, 887: 1, 235: 1, 895: 1, 23: 1, 77: 1, 11: 1, 58: 1, 44: 1, 147: 1, 902: 1, 75: 1 };
 const ESCUDAN: Record<number, number> = { 117: 2, 40: 2, 43: 2, 147: 2, 875: 2, 98: 1, 427: 2, 61: 1, 157: 1, 92: 1, 223: 2, 72: 1, 14: 2, 82: 2, 99: 1, 350: 1, 497: 1, 888: 1, 164: 1 };
@@ -192,7 +194,7 @@ export function armar(x: Entrada): Build | null {
 
   // salida: con daño mágico anillo; en top contra uno a distancia, escudo
   const magico = clase === 'mago' || clase === 'magoLuchador', lejos = rol === 'TOP' && (A_DISTANCIA.has(x.rival) || x.fichas[x.rival]?.roles[0] === 'marksman');
-  const otra = rol === 'BOTTOM' ? SALIDA_BOT[mio] : undefined;
+  const otra = rol === 'BOTTOM' ? SALIDA_BOT[mio] : rol === 'TOP' && !lejos ? SALIDA_TOP[mio] : undefined;
   const salida = rol === 'JUNGLE' ? [] : [otra && O[otra[0]]?.tienda ? pieza(...otra) : lejos ? pieza2(SALIDA.escudo, `${x.nombre(x.rival)} te pega de lejos`) : clase === 'tanque' ? pieza2(SALIDA.escudo, 'La normal de los tanques') : pieza2(magico ? SALIDA.anillo : SALIDA.espada, 'La normal de línea'), pieza2(SALIDA.pocion, '')];
   function pieza2(id: number, m: string) { return O[id] ? pieza(id, m) : null; }
 

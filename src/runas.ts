@@ -1,5 +1,5 @@
 import { A_DISTANCIA, necesidades, type Entrada } from './build';
-import { duelo } from './picks';
+import { cruceDe } from './cruces';
 import { miDuelo } from './aprender';
 import { elegirHechizos, HECHIZOS, HECHIZOS_BOT, type DatosHechizos } from './hechizos';
 import { estiloDe } from './bot';
@@ -23,13 +23,13 @@ const PAGINAS: Record<number, [number, number[], number, number[], number[]]> = 
   82: [PRECISION, [8010, 9111, 9105, 8299], VALOR, [8473, 8453], [F.fuerza, F.fuerza, F.vida]],
 };
 
-/** Lo mismo abajo, en el 16.24 (OP.GG y Mobalytics, diciembre de 2026) */
+/** Lo mismo abajo, en el 16.24 (MetaBot, Esmeralda+, 23 de diciembre de 2026) */
 const PAGINAS_BOT: typeof PAGINAS = {
-  67: [PRECISION, [8008, 9111, 9104, 8014], VALOR, [8444, 8451], [F.ataque, F.fuerza, F.vida]],
-  145: [PRECISION, [8008, 8009, 9103, 8014], INSPIRACION, [8304, 8345], [F.ataque, F.fuerza, F.vida]],
-  222: [PRECISION, [8008, 8009, 9104, 8017], INSPIRACION, [8321, 8313], [F.ataque, F.fuerza, F.vida]],
-  81: [PRECISION, [8008, 8009, 9103, 8014], INSPIRACION, [8304, 8345], [F.ataque, F.fuerza, F.vida]],
-  804: [PRECISION, [8008, 9111, 9104, 8017], INSPIRACION, [8304, 8345], [F.ataque, F.fuerza, F.vida]],
+  67: [PRECISION, [8008, 9111, 9104, 8014], VALOR, [8429, 8451], [F.ataque, F.fuerza, F.vida]],
+  145: [PRECISION, [8008, 8009, 9103, 8014], INSPIRACION, [8321, 8345], [F.ataque, F.fuerza, F.vida]],
+  222: [PRECISION, [8008, 8009, 9103, 8017], INSPIRACION, [8321, 8313], [F.ataque, F.fuerza, F.vida]],
+  81: [PRECISION, [8008, 8009, 9103, 8017], INSPIRACION, [8321, 8316], [F.ataque, F.fuerza, F.vida]],
+  804: [PRECISION, [8008, 9111, 9104, 8017], INSPIRACION, [8321, 8347], [F.ataque, F.fuerza, F.vida]],
   157: [PRECISION, [8008, 9101, 9104, 8299], VALOR, [8444, 8451], [F.ataque, F.fuerza, F.vida]],
   42: [PRECISION, [8010, 8009, 9104, 8017], INSPIRACION, [8321, 8313], [F.fuerza, F.fuerza, F.vida]],
 };
@@ -72,7 +72,7 @@ export async function recomendarRunas(x: Entrada, D: DatosRunas, deRiot: () => P
     ids[i] = por; motivos[por] = motivo;
   };
   const enLinea = x.rol === 'TOP' || x.rol === 'MIDDLE', lejos = enLinea && !!x.rival && (A_DISTANCIA.has(x.rival) || ['marksman', 'mage'].includes(R0?.roles[0] ?? ''));
-  const papel = x.rival ? duelo(x.mio, x.rival) : null, w = miDuelo(papel, { ...x, puuid: x.puuid ?? '' }), porTi = (papel ?? 50) >= 46 && w != null && w < 46 ? ', según tus partidas' : '', dura = lejos || w != null && w < 46, control = nec.cc.cuanto >= .5;
+  const papel = x.rival ? cruceDe(x.mio, x.rival) : null, w = miDuelo(papel, { ...x, puuid: x.puuid ?? '' }), porTi = (papel ?? 50) >= 48 && w != null && w < 48 ? ', según tus partidas' : '', dura = lejos || w != null && w < 48, control = nec.cc.cuanto >= .5;
 
   // con una línea difícil, la segunda rama pasa a Valor para aguantarla
   if (!riot && dura && principal !== VALOR && segunda !== VALOR && D.estilos[VALOR]) {

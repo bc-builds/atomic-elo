@@ -1,23 +1,13 @@
 import { conPeso, miTipo } from './aprender';
 import { tipoRival } from './linea';
 import { claseDe, necesidades, type Clase } from './build';
-import { DUELOS_BOT, encaje } from './bot';
+import { encaje } from './bot';
+import { duelo } from './cruces';
 import type { Draft, Ficha, Partida, ParteNota, Pick, Rol } from './tipos';
 
 // Qué campeón de los tuyos encaja mejor en este momento del draft. Son puntos, no un porcentaje de victoria
 
-/** % de victorias de cada uno contra ese rival de top, Esmeralda+ del parche 16.24 (OP.GG y League of Graphs, diciembre de 2026).
- *  Solo los extremos, que son los que publican; redondeado porque cada web da algo distinto. Al revés se deduce solo */
-const DUELOS: Record<number, Record<number, number>> = {
-  39: { 19: 40.5, 54: 42.5, 106: 42.5, 245: 42.5, 711: 42.5, 154: 43, 24: 44, 126: 56, 101: 56, 799: 55, 238: 55 },
-  164: { 90: 43, 74: 43.5, 223: 43.5, 19: 44.5, 98: 45, 154: 45.5, 82: 45.5, 6: 46, 77: 59, 50: 58.5, 238: 57, 157: 57, 777: 56, 92: 56, 126: 54.5 },
-  777: { 127: 42, 223: 43.5, 133: 43.5, 240: 44.5, 39: 45, 875: 45, 13: 57.5, 83: 56.5, 110: 55 },
-  10: { 238: 42, 80: 44.5, 887: 45, 79: 45, 517: 60, 68: 59, 27: 59, 106: 58.5, 897: 58.5 },
-  36: { 238: 40, 23: 43, 39: 44, 887: 44, 48: 44.5, 67: 45, 13: 60, 85: 56.5, 80: 56.5, 54: 56.5, 122: 56.5, 79: 56 },
-  82: { 34: 36.5, 238: 37.5, 74: 41.5, 62: 61, 68: 56.5, 517: 54.5 },
-};
-const TODOS: typeof DUELOS = { ...DUELOS, ...DUELOS_BOT };
-export const duelo = (a: number, b: number): number | null => TODOS[a]?.[b] ?? (TODOS[b]?.[a] != null ? 100 - TODOS[b][a] : null);
+export { duelo } from './cruces';
 
 type Enemigo = 'cc' | 'explosion' | 'tanques' | 'magico' | 'lejos' | 'cuerpo';
 type Aliado = 'cc' | 'frente' | 'proteccion';
@@ -31,13 +21,13 @@ const POR_CLASE: Record<Clase, Rasgos> = {
   mago: { sufre: { explosion: 3 }, castiga: { cuerpo: 2 }, pide: { cc: 2, frente: 2 }, ciego: 0 },
   magoLuchador: { sufre: { lejos: 3 }, castiga: { cuerpo: 2 }, pide: { cc: 2 }, ciego: 0 },
 };
-/** Los seis de tu pool, afinados a mano. «ciego» es lo seguro que es sacarlo sin saber el rival, de -4 a 4 */
+/** Los seis de tu pool, afinados a mano. «ciego» es lo seguro que es sacarlo sin saber el rival, de -4 a 4: sale de cuánto pierde en sus cruces malos y de lo que te los encuentras */
 const PROPIOS: Record<number, Rasgos> = {
-  39: { sufre: { cc: 3 }, castiga: { lejos: 3 }, pide: { cc: 4 }, ciego: -2 },
-  164: { sufre: { cc: 2 }, castiga: { lejos: 3 }, pide: { cc: 3 }, ciego: 1 },
-  777: { sufre: { cc: 4 }, castiga: { cuerpo: 2 }, pide: { frente: 3, proteccion: 2 }, ciego: -3 },
+  39: { sufre: { cc: 3 }, castiga: { lejos: 3 }, pide: { cc: 4 }, ciego: -3 },
+  164: { sufre: { cc: 2 }, castiga: { lejos: 3 }, pide: { cc: 3 }, ciego: 3 },
+  777: { sufre: { cc: 4 }, castiga: { cuerpo: 2 }, pide: { frente: 3, proteccion: 2 }, ciego: 1 },
   10: { sufre: { explosion: 4, cc: 2 }, castiga: { tanques: 3 }, pide: { frente: 4, proteccion: 3 }, ciego: -1 },
-  36: { sufre: { lejos: 2 }, castiga: { cc: 4, magico: 2 }, pide: {}, ciego: 3 },
+  36: { sufre: { lejos: 2 }, castiga: { cc: 4, magico: 2 }, pide: {}, ciego: -2 },
   82: { sufre: { lejos: 4 }, castiga: { cuerpo: 3 }, pide: { cc: 3 }, ciego: 2 },
 };
 const SUFRE: Record<Enemigo, string> = { cc: 'Su control le hace daño', explosion: 'Lo pueden reventar', tanques: 'Le cuesta bajar a sus tanques', magico: 'Sufre el daño mágico', lejos: 'Le pegan de lejos', cuerpo: 'Sufre el cuerpo a cuerpo' };
@@ -90,7 +80,7 @@ export function recomendar(m: Mesa): Pick[] {
     // contra tu rival, y cuánto arriesgas si aún no se sabe
     if (m.rival && visto > 0) {
       const w = duelo(c, m.rival), R = nombre(m.rival);
-      if (w != null) pon('rival', acotar(w - 50, 10) * visto, `${w >= 50 ? 'Buen' : 'Mal'} matchup contra ${R}: gana cerca del ${Math.round(w)}%`);
+      if (w != null) pon('rival', acotar((w - 50) * 1.6, 10) * visto, `${w >= 51.5 ? 'Buen matchup' : w <= 48.5 ? 'Mal matchup' : 'Matchup igualado'} contra ${R}: gana cerca del ${Math.round(w)}%`);
       let g = 0, t = 0;
       for (const p of m.partidas) {
         const yo = p.builds?.find(b => b[0] === c && b[1] === m.rol), el = p.builds?.find(b => b[0] === m.rival && b[1] === m.rol);

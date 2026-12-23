@@ -1,5 +1,5 @@
 import { ordenDe } from './build';
-import { duelo } from './picks';
+import { cruceDe } from './cruces';
 import type { Build, Compra, Objeto, PiezaBuild } from './tipos';
 
 // Con el oro que llevas y lo que ya tienes: cuánto falta para el siguiente objeto de tu build y qué te puedes llevar ya
@@ -72,7 +72,7 @@ const MANERAS: Record<number, Manera> = {
   82: { calzar: 1, piezas: { 4633: [3147, 3108], 3116: [1026, 1011, 1052], 6653: [3147, 2508] } },         // Mordekaiser
 };
 const manera = (b: Build): Manera => {
-  const m = MANERAS[b.mio] ?? { calzar: 1, piezas: {} }, malo = (b.duelo ?? duelo(b.mio, b.rival) ?? 50) < 47;
+  const m = MANERAS[b.mio] ?? { calzar: 1, piezas: {} }, malo = (b.duelo ?? cruceDe(b.mio, b.rival) ?? 50) < 48;
   return b.mio === 777 && malo ? { ...m, antes: [[3153, 1053]] } : m; // en línea difícil, el Cetro antes que las Grebas
 };
 

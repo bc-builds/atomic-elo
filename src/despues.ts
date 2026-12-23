@@ -96,8 +96,8 @@ export function planDespues(x: { mio: number; rol: Rol; rival: number; rivales: 
   if (!bot) {
     if (limpian.length) { banda += 1; porque.push(`${quien(limpian)} ${limpian.length > 1 ? 'limpian' : 'limpia'} de lejos: tu equipo aguanta sin ti`); }
     else if (nuestros.length >= 3) { banda -= 1.5; porque.push('nadie de los tuyos limpia bien de lejos, así que cuatro no aguantan mucho'); }
-    if (x.rival && x.duelo != null && x.duelo >= 53) { banda += 1; porque.push(`a ${nombre(x.rival)} le ganas solo`); }
-    if (x.rival && x.duelo != null && x.duelo <= 47) { banda -= 1.5; porque.push(`${nombre(x.rival)} te gana solo`); }
+    if (x.rival && x.duelo != null && x.duelo >= 52) { banda += 1; porque.push(`a ${nombre(x.rival)} le ganas solo`); }
+    if (x.rival && x.duelo != null && x.duelo <= 48) { banda -= 1.5; porque.push(`${nombre(x.rival)} te gana solo`); }
     if (sinFrente && (clase === 'tanque' || aguanta(mio))) { banda -= 2; porque.push('sin ti no hay nadie que aguante'); }
   }
   const solo = !bot && banda >= 1, peligro = ellos.filter(c => LATERALES.has(c)).sort((a, b) => Number(b === x.rival) - Number(a === x.rival));

@@ -16,6 +16,7 @@ import { buscarCliente } from '../src/lcu';
 import { formato, METAS } from '../src/metricas';
 import { leerPartida } from '../src/partida';
 import { duelo, recomendar, situacion, type Mesa } from '../src/picks';
+import { cruceDe, CRUZ } from '../src/cruces';
 import { candidatos, crear, ganadas, medibles, progreso as avance, revisar } from '../src/objetivo';
 import { apuntar, limpiar } from '../src/registro';
 import { foco, repasar } from '../src/repaso';
@@ -220,7 +221,7 @@ test('compra: cada campeón compra a su manera', () => {
   const nada = [AD, AP, TIRADOR, TANQUE, AP], ids = (id: number, x: any = {}, ...l: number[]) => ruta(build(id, 'TOP', nada, x), 0, 1055, ...l).pasos.map(y => y[0]);
   assert.deepEqual(ids(39), [1053, 1001, 1043, 1037]);          // Irelia: Cetro, botas
   assert.deepEqual(ids(777).slice(0, 4), [1001, 1042, 1042, 3006]); // Yone: Grebas del tirón
-  assert.equal(ruta({ ...build(777, 'TOP', nada), rival: 133 }, 0, 1055).pasos[0][0], 1053); // en mal matchup, Cetro antes
+  assert.equal(ruta({ ...build(777, 'TOP', nada), rival: 114 }, 0, 1055).pasos[0][0], 1053); // en mal matchup, Cetro antes
   assert.deepEqual(ids(10).slice(0, 2), [1043, 1001]);
   assert.deepEqual(ids(36), [1011, 1011, 1011, 3801]);          // Mundo: tres cinturones y sin botas sueltas
   assert.deepEqual(ids(36, {}, 1011, 1011), [1011, 3801, 3083, 1011]); // con dos, solo falta uno para el siguiente
@@ -298,11 +299,11 @@ const mesa = (x: any = {}, extra: Partial<Mesa> = {}): Mesa => ({ draft: { rol: 
 const riv = (campeon: number, seguro = 100, rol: any = 'TOP') => ({ campeon, rol, seguro, real: false });
 const de = (l: any[], c: number, k: string) => l.find(x => x.campeon === c).partes.filter((y: any) => y.clave === k).reduce((s: number, y: any) => s + y.puntos, 0);
 test('picks: a ciegas prima lo seguro, y viendo al rival manda el matchup', () => {
-  const ciego = recomendar(mesa()); assert.equal(ciego[0].campeon, 36); assert.equal(ciego.at(-1)!.campeon, 777);
-  const heimer = recomendar(mesa({ rivales: [riv(74)] }, { rival: 74 })); assert.ok(de(heimer, 82, 'rival') < -7 && de(heimer, 82, 'ciego') === 0);
+  const ciego = recomendar(mesa()); assert.equal(ciego[0].campeon, 164); assert.ok([39, 36].includes(ciego.at(-1)!.campeon));
+  const heimer = recomendar(mesa({ rivales: [riv(238)] }, { rival: 238 })); assert.ok(de(heimer, 82, 'rival') < -7 && de(heimer, 82, 'ciego') === 0);
   // si solo es probable que sea tu rival, pesa a medias y sigue contando el riesgo
-  const duda = recomendar(mesa({ rivales: [riv(74, 50)] }, { rival: 74 })); assert.ok(de(duda, 82, 'rival') > de(heimer, 82, 'rival')); assert.ok(de(duda, 777, 'ciego') < 0);
-  assert.equal(duelo(39, 777), 55); assert.equal(duelo(1, 2), null);
+  const duda = recomendar(mesa({ rivales: [riv(238, 50)] }, { rival: 238 })); assert.ok(de(duda, 82, 'rival') > de(heimer, 82, 'rival')); assert.ok(de(duda, 39, 'ciego') < 0);
+  assert.equal(duelo(39, 777), 53.5); assert.equal(duelo(1, 2), null);
 });
 test('picks: mira el daño y el aguante que faltan, y a su equipo', () => {
   const fisicos = recomendar(mesa({ aliados: [1, 2, 3] })); assert.ok(de(fisicos, 82, 'equipo') > de(fisicos, 39, 'equipo') + 5); assert.ok(de(fisicos, 36, 'equipo') > de(fisicos, 39, 'equipo'));
@@ -632,13 +633,13 @@ test('historial: la primera vez va hasta el fondo aunque ya tengas las últimas,
 });
 test('baneos: lo que peor llevas y más te sale', () => {
   const b = (x: any = {}) => recomendarBaneos({ rol: 'TOP', mio: 0, pool: POOL, rivales: CON_PLAN.rivales, fuera: [], partidas: [], puuid: 'a', nombre: c => 'C' + c, ...x }), ids = (x: any) => b(x).map(y => y.campeon);
-  const m = b({ mio: 82 }); assert.equal(m[0].campeon, 74); assert.match(m[0].motivos[0], /Le gana a C82 cerca del 59%/); assert.equal(b({ mio: 39 }).length, 3);
-  assert.ok(!ids({ mio: 82, fuera: [74] }).includes(74)); assert.ok(!ids({ mio: 39 }).includes(39)); // ni lo ya baneado, ni lo de tu equipo, ni el tuyo
+  const m = b({ mio: 82 }); assert.equal(m[0].campeon, 777); assert.match(m[0].motivos[0], /Le gana a C82 cerca del 53%/); assert.equal(b({ mio: 39 }).length, 3);
+  assert.ok(!ids({ mio: 82, fuera: [777] }).includes(777)); assert.ok(!ids({ mio: 39 }).includes(39)); // ni lo ya baneado, ni lo de tu equipo, ni el tuyo
   // Darius no está entre los malos de Irelia, pero si te sale siempre y pierdes, pasa delante
   assert.ok(!ids({ mio: 39 }).includes(122)); const d = b({ mio: 39, partidas: Array.from({ length: 8 }, () => mala()) })[0]; assert.equal(d.campeon, 122); assert.match(d.motivos.join(), /ganas 0 de 8/);
   assert.ok(!ids({ mio: 39, partidas: Array.from({ length: 8 }, () => buena()) }).includes(122));
-  assert.deepEqual(b({ rol: 'BOTTOM', pool: [222] }), []); // en ADC, sin partidas no se inventa
-  assert.deepEqual(ids({ rol: 'BOTTOM', pool: [222], partidas: Array.from({ length: 5 }, () => mala({ rol: 'BOTTOM', campeon: 222, rival: 51 })) }), [51]);
+  assert.deepEqual(b({ rol: 'BOTTOM', pool: [9999] }), []); assert.ok(!ids({ pool: [36, 39] }).includes(39)); // en ADC, sin partidas no se inventa
+  assert.equal(ids({ rol: 'BOTTOM', pool: [222], partidas: Array.from({ length: 5 }, () => mala({ rol: 'BOTTOM', campeon: 222, rival: 51 })) })[0], 51);
 });
 test('baneos: salen mientras te toca banear y se quitan', async () => {
   let hecho = false; const { ent } = montar({ ...f, get: async r => r.endsWith('champ-select/v1/session') ? { localPlayerCellId: 0, myTeam: [{ cellId: 0, championPickIntent: 39, assignedPosition: 'top' }, { cellId: 1, championPickIntent: 19 }], theirTeam: [], actions: [[{ type: 'ban', actorCellId: 0, completed: hecho }], [{ type: 'pick', actorCellId: 0, completed: false }]] } : f.get(r) });
@@ -882,7 +883,7 @@ test('plan de bot: el support cambia la línea, y con datos a medias no se inven
   assert.equal(bot(222, 0), null); assert.equal(planDeBot({ mio: 222, rival: 51, rol: 'TOP', fichas: {}, nombre: String }), null);
   const raro = bot(222, 51, 9001, 9002, { fichas: { 9001: { roles: ['tank'] }, 9002: { roles: ['mage'] } } })!; assert.ok(raro.bot!.con && raro.golpes); assert.equal(raro.bot!.ojo, null);
   assert.equal(planDeLinea({ mio: 222, rival: 51, rol: 'BOTTOM', socio: 412, fichas: {}, nombre: String })!.bot!.socio, 412);
-  assert.equal(estiloDe(0), null); assert.ok(encaje(157, 111, 0, {}, String)[0].puntos > 0 && encaje(157, 43, 0, {}, String)[0].puntos < 0); assert.deepEqual(encaje(266, 111, 89, {}, String), []);
+  assert.equal(estiloDe(0), null); assert.ok(encaje(157, 350, 0, {}, String)[0].puntos > 0 && encaje(157, 111, 0, {}, String)[0].puntos < 0); assert.deepEqual(encaje(266, 111, 89, {}, String), []);
 });
 test('bot: tus partidas con y contra cada support', () => {
   const j = (id: number, gana: boolean, socio: number, sop: number) => p({ id, puuid: 'yo', rol: 'BOTTOM', campeon: 222, gana, builds: [[socio, 'UTILITY', gana ? 1 : 0, []], [sop, 'UTILITY', gana ? 0 : 1, []]].map(x => [x[0], x[1], x[2] ? true : false, x[3]]) as any });
@@ -1058,7 +1059,7 @@ test('Yasuo abajo: Arco de Doran, Grebas pronto, su camino y sus parejas', () =>
   const b = build(157, 'BOTTOM', [AD, AD, AP, TIRADOR, AP]); assert.deepEqual([b.salida[0].id, b.botasEn, b.botas!.id], [1086, 0, 3006]); assert.deepEqual(b.core.map(p => p.id), [6673, 3031, 6333]);
   assert.equal(build(157, 'TOP', [AD]).salida[0].id === 1086, false); assert.equal(build(51, 'BOTTOM', [AD]).salida[0].id, 1055); // solo los tuyos y solo abajo
   const c = comprar(b, con(1086, 3006), 0, 500, objetos)!; assert.equal(c.id, 6673); assert.equal(c.pasos[0].id, 6670); assert.equal(comprar(b, con(1086), 0, 300, objetos)!.id, 3006);
-  const x = (s: number) => encaje(157, s, 0, {}, String)[0].puntos; assert.ok(x(267) > x(16) && x(267) > x(117) && x(111) > x(99) && x(40) > x(37));
+  const x = (s: number) => encaje(157, s, 0, {}, String)[0].puntos; assert.ok(x(350) > x(267) && x(267) > x(117) && x(117) > x(111));
   const pl = planDeBot({ mio: 157, rival: 50, rol: 'BOTTOM', socio: 267, sop: 412, fichas: {}, nombre: String })!; assert.match(pl.cruce, /burbuja.*gancho.*Muro a la garra/); assert.equal(pl.tramos[0].que, 'cuidado');
 });
 
@@ -1068,11 +1069,18 @@ test('tus ADC: salida, botas, primeras piezas y parejas al día', () => {
   const pide = (mio: number, oro: number) => { const c = comprar(build(mio, 'BOTTOM', [AD]), con(1086), oro, 300, objetos)!; return [...c.comprar, ...c.pasos].map(x => x.id); };
   assert.equal(pide(81, 0)[0], 3070); assert.deepEqual(pide(67, 0).slice(0, 2), [1053, 1001]); assert.equal(pide(804, 0)[0], 1038); assert.equal(pide(42, 0)[0], 3057);
   const x = (mio: number, s: number) => encaje(mio, s, 0, {}, String)[0].puntos;
-  assert.ok(x(222, 201) > x(222, 117) && x(222, 432) < 0 && x(81, 432) > x(81, 412) && x(81, 350) < 0 && x(804, 201) > x(804, 235) && x(42, 37) > x(42, 350) && x(145, 526) > x(145, 111));
+  assert.ok(x(222, 201) > x(222, 117) && x(222, 432) < 0 && x(81, 432) > x(81, 412) && x(81, 350) < 0 && x(804, 201) > x(804, 235) && x(42, 37) > x(42, 350) && x(145, 53) > x(145, 117));
 });
 
 test('compra: si lo que toca no llega, se adelanta lo que sí', () => {
   const b = build(804, 'BOTTOM', [AD]), c = (oro: number) => comprar(b, con(1086), oro, 300, objetos)!;
   assert.deepEqual(c(900).comprar.map(x => x.id)[0], 1001); assert.equal(c(900).pasos[0].id, 1038); assert.ok(c(900).comprar.reduce((s, x) => s + x.precio, 0) <= 900); // botas mientras no llega el Espadón
   assert.equal(c(1300).comprar[0].id, 1038); assert.equal(c(200).comprar.length, 0);
+});
+
+test('cifras: salen de una sola tabla y cuadran entre sí', () => {
+  for (const [a, l] of Object.entries(CRUZ)) for (const [b, w] of Object.entries(l)) { assert.ok(w > 35 && w < 65 && a !== b); if (CRUZ[+b]?.[+a] != null && POOL.includes(+a) === POOL.includes(+b)) assert.ok(Math.abs(w + CRUZ[+b][+a] - 100) <= .5, `${a} y ${b}`); }
+  assert.ok(cruceDe(81, 145)! > duelo(81, 145)!); assert.equal(cruceDe(1, 2), null); // Ezreal gana poco siempre: el cruce no tiene la culpa
+  assert.equal(build(777, 'TOP', [AD]).salida[0].id, 1086); assert.equal(build(777, 'TOP', [], { rival: 17, rivales: [17], fichas: { 777: AD, 17: AP } }).salida[0].id, 1054); // contra uno a distancia, escudo
+  assert.ok(encaje(81, 350, 0, {}, String)[0].puntos <= -4 && encaje(157, 0, 12, {}, String)[0].puntos === -4);
 });

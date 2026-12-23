@@ -12,7 +12,8 @@ import { recomendarBaneos } from './baneos';
 import { planDeLinea, RIVALES_TOP, tipoRival } from './linea';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
-import { candidatos, duelo, recomendar, situacion } from './picks';
+import { cruceDe } from './cruces';
+import { candidatos, recomendar, situacion } from './picks';
 import { crear, esFallo, FALLOS, progreso, revisar, veces, type Fallo } from './objetivo';
 import { apuntar, limpiar, registro } from './registro';
 import { foco, VERSION } from './repaso';
@@ -347,12 +348,12 @@ export class Entrenador {
     await this.traerFichas([mio, ...rivales, ...aliados]);
     const x = { mio, rol, rival, socio, sop, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas, puuid: this.d.puuid, nombre: (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}` };
     this.build = armar(x);
-    if (this.build) this.build.duelo = miDuelo(duelo(mio, rival), x);
+    if (this.build) this.build.duelo = miDuelo(cruceDe(mio, rival), x);
     this.lecciones = [...rol === 'BOTTOM' ? leccionesBot(x) : [], ...lecciones({ ...x, tipo: c => tipoRival(c, this.fichas[c]) })].slice(0, 6);
     const rato = rival ? malRato(mias(x).filter(p => p.rival === rival)) : null;
     this.ojo = rato ? `Ojo del ${rato.de} al ${rato.a} contra ${x.nombre(rival)}` : '';
     this.plan = planDeLinea(x);
-    this.despues = planDespues({ ...x, duelo: this.build?.duelo ?? miDuelo(duelo(mio, rival), x), metas: this.d.ajustes.metas[rol as MiRol] });
+    this.despues = planDespues({ ...x, duelo: this.build?.duelo ?? miDuelo(cruceDe(mio, rival), x), metas: this.d.ajustes.metas[rol as MiRol] });
     this.runas = await recomendarRunas(x, this.datosRunas, () => this.runasDeRiot(mio, rol), this.datosHechizos);
   }
   private async runasDeRiot(mio: number, rol: Rol): Promise<any[]> {
