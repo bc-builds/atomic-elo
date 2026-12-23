@@ -163,7 +163,7 @@ function panelRunas(r: Runas | null, mio: number) {
   <div class="columnas"><div><h3>${esc(r.principal.nombre)}</h3><ul class="objetos">${r.runas.slice(0, 4).map(una).join('')}</ul></div>
   <div><h3>${esc(r.segunda.nombre)}</h3><ul class="objetos">${r.runas.slice(4, 6).map((x, i) => una(x, i + 1)).join('')}</ul></div>
   <div><h3>Fragmentos</h3><ul class="objetos">${r.runas.slice(6).map((x, i) => una(x, i + 1)).join('')}</ul></div></div>
-  <p class="pie">${r.riot ? 'Parte de la página que recomienda Riot en el cliente' : `Parte de la página más usada de ${esc(campeon(r.mio))}`}${Object.keys(r.motivos).length ? ' y cambia lo que lleva un motivo debajo' : ', que aquí encaja tal cual'}. Tus otras páginas no se tocan.</p></section>`;
+  <p class="pie">${r.riot ? 'Parte de la página que recomienda Riot en el cliente' : `Parte de la página más usada de ${esc(campeon(r.mio))}`}${Object.keys(r.motivos).length ? ' y cambia lo que lleva un motivo debajo' : ', que aquí encaja tal cual'}. Se guardan siempre en la misma página, con el nombre de la partida. Si no te queda hueco, usa la tuya que lleve más tiempo sin cambiar.</p></section>`;
 }
 function panelBuild(b: Build | null, mio: number, support: boolean) {
   if (!mio) return '';

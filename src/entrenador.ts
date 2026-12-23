@@ -220,8 +220,12 @@ export class Entrenador {
     if (!r || !f || this.poniendo) return;
     this.poniendo = true;
     const ids = r.runas.map(x => x.id);
-    this.puestas = { clave: ids.join(), ids };
-    try { await importar(f, r); this.enRunas = 'Puestas en el cliente, en la página «Atomic Elo».'; }
+    this.puestas = { clave: r.pagina + ids, ids };
+    try {
+      const { usada, ...p } = await importar(f, r, this.d.paginaRunas);
+      this.d.paginaRunas = p; this.o.almacen.guardar();
+      this.enRunas = `Puestas en el cliente, en la página «${p.nombre}».${usada ? ` No quedaba hueco, así que he usado la tuya que llevaba más tiempo sin cambiar: «${usada}». A partir de ahora uso siempre esa.` : ''}`;
+    }
     catch (e) { this.enRunas = (e as any).estado || (e as any).code ? 'El cliente no ha dejado poner las runas.' : (e as Error).message; throw Error(this.enRunas); }
     finally { this.poniendo = false; this.o.cambia(); }
   }
@@ -229,9 +233,9 @@ export class Entrenador {
   private async runasSolas() {
     const r = this.runas, d = this.draft;
     if (!this.d.ajustes.runasSolas || this.runasAMano || !r || !d?.turno?.hecho || !d.rol || r.mio !== d.mio) return;
-    if (this.puestas?.clave === r.runas.map(x => x.id).join()) return;
+    if (this.puestas?.clave === r.pagina + r.runas.map(x => x.id)) return;
     if (this.puestas) {
-      const p = await buscarPagina(this.fuente!).catch(() => null), actual = await this.fuente!.get('/lol-perks/v1/currentpage').catch(() => null);
+      const p = await buscarPagina(this.fuente!, this.d.paginaRunas).catch(() => null), actual = await this.fuente!.get('/lol-perks/v1/currentpage').catch(() => null);
       if (!p || actual?.id !== p.id || !mismas(p.selectedPerkIds, this.puestas.ids)) { this.runasAMano = true; this.enRunas = 'Las has cambiado tú, así que no las toco.'; this.o.cambia(); return; }
     }
     await this.ponerRunas().catch(() => {});

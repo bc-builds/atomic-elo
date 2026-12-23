@@ -79,27 +79,41 @@ export async function recomendarRunas(x: Entrada, D: DatosRunas, deRiot: () => P
   const orden = ordenar(D, principal, segunda, ids, frag);
   if (!orden) return null;
   const pieza = (id: number) => ({ id, nombre: D.nombres[id]?.nombre ?? String(id) });
-  return { mio: x.mio, rival: x.rival, riot, principal: { id: principal, nombre: D.estilos[principal].nombre }, segunda: { id: segunda, nombre: D.estilos[segunda].nombre }, runas: orden.map(pieza),
+  return { mio: x.mio, rival: x.rival, riot, pagina: nombrePagina(n(x.mio), x.rival ? n(x.rival) : ''), principal: { id: principal, nombre: D.estilos[principal].nombre }, segunda: { id: segunda, nombre: D.estilos[segunda].nombre }, runas: orden.map(pieza),
     motivos: Object.fromEntries(Object.entries(motivos).filter(([id]) => orden.includes(Number(id)))) };
 }
 
-export const PAGINA = 'Atomic Elo';
-/** Crea o cambia la página «Atomic Elo» y la deja puesta. Las demás no se tocan */
-export async function importar(f: Fuente, r: Runas): Promise<void> {
-  const ids = r.runas.map(x => x.id), cuerpo = { name: PAGINA, primaryStyleId: r.principal.id, subStyleId: r.segunda.id, selectedPerkIds: ids, current: true };
-  const mia = await buscarPagina(f);
-  if (mia) await f.put(`/lol-perks/v1/pages/${mia.id}`, { ...mia, ...cuerpo });
+/** La página de la app. Se guarda porque su nombre cambia con cada partida */
+export interface Pagina { id: number; nombre: string }
+const paginas = async (f: Fuente) => ((await f.get('/lol-perks/v1/pages')) as any[]).filter(p => p.isEditable !== false && !p.isTemporary);
+/** Si le has cambiado el nombre es que te la has quedado, y deja de ser de la app */
+export const buscarPagina = async (f: Fuente, mia: Pagina | null) => (await paginas(f)).find(p => mia ? p.id === mia.id && p.name === mia.nombre : p.name === 'Atomic Elo');
+
+/** «Yone contra Darius», recortado a lo que cabe en el cliente */
+export function nombrePagina(yo: string, rival: string): string {
+  if (!rival) return `Runas de ${yo}`.slice(0, 25);
+  const largo = `${yo} contra ${rival}`;
+  return (largo.length <= 25 ? largo : `${yo} vs ${rival}`).slice(0, 25).trim();
+}
+/** Pone las runas en la página de la app y la deja elegida. Si no existe la crea, y si no queda hueco usa la tuya que lleve más tiempo sin cambiar */
+export async function importar(f: Fuente, r: Runas, mia: Pagina | null): Promise<Pagina & { usada: string }> {
+  const ids = r.runas.map(x => x.id), cuerpo = { name: r.pagina, primaryStyleId: r.principal.id, subStyleId: r.segunda.id, selectedPerkIds: ids, current: true };
+  let p = await buscarPagina(f, mia), usada = '';
+  if (!p && (await f.get('/lol-perks/v1/inventory').catch(() => null))?.canAddCustomPage === false) {
+    const atada = (x: any) => x.quickPlayChampionIds?.length ? 1 : 0; // las de partida rápida, solo si no hay otra
+    p = (await paginas(f)).sort((a, b) => atada(a) - atada(b) || (a.lastModified ?? 0) - (b.lastModified ?? 0))[0];
+    if (!p) throw Error('No te quedan páginas de runas libres ni ninguna que se pueda cambiar.');
+    usada = p.name;
+  }
+  if (p) await f.put(`/lol-perks/v1/pages/${p.id}`, { ...p, ...cuerpo });
   else {
-    const inv = await f.get('/lol-perks/v1/inventory').catch(() => null);
-    if (inv?.canAddCustomPage === false) throw Error('No te quedan páginas de runas libres. Borra una en el cliente y prueba otra vez.');
+    const antes = (await paginas(f)).map(x => x.id);
     await f.post('/lol-perks/v1/pages', cuerpo);
+    p = (await paginas(f)).find(x => !antes.includes(x.id));
   }
   let puesta = await f.get('/lol-perks/v1/currentpage');
-  if (puesta?.name !== PAGINA) {
-    const p = await buscarPagina(f);
-    if (p) { await f.put('/lol-perks/v1/currentpage', p.id); puesta = await f.get('/lol-perks/v1/currentpage'); }
-  }
-  if (puesta?.name !== PAGINA || puesta.isValid === false || !mismas(puesta.selectedPerkIds, ids)) throw Error('El cliente no ha aceptado las runas. Ponlas a mano.');
+  if (p && puesta?.id !== p.id) { await f.put('/lol-perks/v1/currentpage', p.id); puesta = await f.get('/lol-perks/v1/currentpage'); }
+  if (!p || puesta?.id !== p.id || puesta.isValid === false || !mismas(puesta.selectedPerkIds, ids)) throw Error('El cliente no ha aceptado las runas. Ponlas a mano.');
+  return { id: p.id, nombre: puesta.name, usada };
 }
 export const mismas = (a: number[] | undefined, b: number[]) => !!a && a.length === b.length && b.every(x => a.includes(x));
-export const buscarPagina = async (f: Fuente) => ((await f.get('/lol-perks/v1/pages')) as any[]).find(p => p.name === PAGINA && p.isEditable !== false);

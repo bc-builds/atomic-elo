@@ -58,6 +58,8 @@ export interface Datos {
   campeones: Record<string, { nombre: string; alias: string }>;
   /** roles recomendados por Riot, del primero al último */
   rolesRiot: Record<string, Rol[]>;
+  /** la página de runas de la app en el cliente */
+  paginaRunas: { id: number; nombre: string } | null;
   ajustes: Ajustes;
 }
 /** «seguro» va de 0 a 100; «real» es que lo ha dicho el cliente, no la predicción */
@@ -94,7 +96,7 @@ export interface Plan {
 }
 /** Las nueve en el orden del cliente: cuatro, dos y tres fragmentos. «riot» es que la base es la recomendada del cliente */
 export interface Runas {
-  mio: number; rival: number; riot: boolean; principal: { id: number; nombre: string }; segunda: { id: number; nombre: string };
+  mio: number; rival: number; riot: boolean; /** nombre que lleva en el cliente */ pagina: string; principal: { id: number; nombre: string }; segunda: { id: number; nombre: string };
   runas: { id: number; nombre: string }[]; motivos: Record<number, string>;
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
