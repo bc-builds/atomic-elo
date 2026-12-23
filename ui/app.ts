@@ -5,7 +5,7 @@ import { ordenDe } from '../src/build';
 import { candidatos, DE, esFallo, FALLOS, ganadas, medibles, progreso as avance, veces, type Fallo } from '../src/objetivo';
 import { foco } from '../src/repaso';
 import { rivalDe } from '../src/roles';
-import type { Build, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Plan, Rol, Runas } from '../src/tipos';
+import type { Baneo, Build, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Plan, Rol, Runas } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 
 declare const window: Window & { elo: {
@@ -206,6 +206,12 @@ function panelBuild(b: Build | null, mio: number, support: boolean) {
 
 const COLUMNAS: [ParteNota['clave'][], string][] = [[['tu'], 'Tú con él'], [['linea'], 'Tu línea'], [['rival', 'ciego'], 'Rival'], [['equipo'], 'Tu equipo'], [['contra'], 'Su equipo']];
 const signo = (n: number) => n > 0 ? `+${n}` : String(n);
+function panelBaneos(l: Baneo[], mio: number, toca: boolean) {
+  if (!l.length) return toca ? `<section class="panel"><h2>A quién banear</h2><p>Con lo que sé de tus partidas no destaca ninguno. Banea al que peor lleves.</p></section>` : '';
+  return `<section class="panel lecciones"><h2>A quién banear${mio ? ` si juegas ${esc(campeon(mio))}` : ''}</h2>
+  <ul>${l.map((x, i) => `<li><b>${i + 1}</b><div>${i ? `<b>${esc(campeon(x.campeon))}</b>` : `<b class="inv">${esc(campeon(x.campeon))}</b>`}<span>${esc(x.motivos.join('. '))}.</span></div></li>`).join('')}</ul>
+  ${mio ? '' : `<p class="pie">Marca el campeón que vas a jugar y lo ajusto a él.</p>`}</section>`;
+}
 function panelLecciones(l: Leccion[], mio: number, rival: number) {
   if (!mio || !rival) return '';
   return `<section class="panel lecciones"><h2>Lo que dicen tus partidas de ${esc(campeon(mio))} contra ${esc(campeon(rival))}</h2>
@@ -232,7 +238,7 @@ function draft() {
   const nombres = Object.entries(e.campeones).map(([k, c]) => [k, c.nombre] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
   const mio = dMio || d?.mio || 0, rival = rivalDe(d, d?.rol ?? r, dRival);
   const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
-  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${!d?.rol || d.rol === r ? panelObjetivo(r, true) : ''}${panelPicks(mio, d?.rol ?? r)}${panelLecciones(e.lecciones, mio, rival)}${panelPlan(e.plan)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
+  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${!d?.rol || d.rol === r ? panelObjetivo(r, true) : ''}${!d || d.banea ? panelBaneos(e.baneos, mio, !!d) : ''}${panelPicks(mio, d?.rol ?? r)}${panelLecciones(e.lecciones, mio, rival)}${panelPlan(e.plan)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
   <div class="dos"><section class="panel"><h2>Tus campeones de ${ROLES[r]}</h2>${pool.length ? `<table class="pool"><thead><tr><th>Campeón</th><th>Ganadas</th><th>Partidas</th><th>${rival ? 'Contra ' + esc(campeon(rival)) : ''}</th></tr></thead><tbody>${pool.map(c => {
     const x = contra.filter(p => p.campeon === c.campeon), no = d?.fuera.includes(c.campeon);
     return `<tr class="${no ? 'fuera' : ''}"><td>${boton('mio', c.campeon, `${cara(c.campeon)}<span>${esc(campeon(c.campeon))}</span>`, 'enlace', `aria-pressed="${mio === c.campeon}"`)}${no ? ' <span>fuera</span>' : ''}</td><td>${pct(c.wr)}</td><td>${c.n}</td><td>${rival ? x.length ? `${x.filter(p => p.gana).length} de ${x.length}` : 'nunca' : ''}</td></tr>`;

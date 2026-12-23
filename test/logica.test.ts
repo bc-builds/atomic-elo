@@ -26,8 +26,9 @@ import { importar, leerRunas, nombrePagina, ordenar, recomendarRunas } from '../
 import { contar, repartir } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
 import { lecciones, malRato, miDuelo, misTramos } from '../src/aprender';
+import { recomendarBaneos } from '../src/baneos';
 import { ContadorCs, minions } from '../src/cs';
-import { csEsperados, objetivos, pistaDe, Seguidor } from '../src/vivo';
+import { csEsperados, objetivos, pistaDe, rivalEnVivo, Seguidor } from '../src/vivo';
 
 const f = fuenteDemo();
 const leer = async (id: number, pista?: any) => leerPartida(await f.get(`/lol-match-history/v1/games/${id}`), await f.get(`/lol-match-history/v1/game-timelines/${id}`), 'demo-puuid', pista);
@@ -613,6 +614,27 @@ test('historial: la primera vez va hasta el fondo aunque ya tengas las últimas,
   await ent.paso(); await esperar(() => !ent.estado().sincronizando); assert.equal(pide.length, 10); assert.equal(almacen.datos.hondo.length, 1);
   pide.length = 0; await ent.sincronizar(); assert.deepEqual(pide, [0, 20, 40]);
   almacen.datos.hondo = []; corta = true; pide.length = 0; await ent.sincronizar(); assert.deepEqual(pide, [0, 20, 40, 60, 80]); assert.equal(ent.estado().aviso, '');
+});
+test('baneos: lo que peor llevas y más te sale', () => {
+  const b = (x: any = {}) => recomendarBaneos({ rol: 'TOP', mio: 0, pool: POOL, rivales: CON_PLAN.rivales, fuera: [], partidas: [], puuid: 'a', nombre: c => 'C' + c, ...x }), ids = (x: any) => b(x).map(y => y.campeon);
+  const m = b({ mio: 82 }); assert.equal(m[0].campeon, 74); assert.match(m[0].motivos[0], /Le gana a C82 cerca del 59%/); assert.equal(b({ mio: 39 }).length, 3);
+  assert.ok(!ids({ mio: 82, fuera: [74] }).includes(74)); assert.ok(!ids({ mio: 39 }).includes(39)); // ni lo ya baneado, ni lo de tu equipo, ni el tuyo
+  // Darius no está entre los malos de Irelia, pero si te sale siempre y pierdes, pasa delante
+  assert.ok(!ids({ mio: 39 }).includes(122)); const d = b({ mio: 39, partidas: Array.from({ length: 8 }, () => mala()) })[0]; assert.equal(d.campeon, 122); assert.match(d.motivos.join(), /ganas 0 de 8/);
+  assert.ok(!ids({ mio: 39, partidas: Array.from({ length: 8 }, () => buena()) }).includes(122));
+  assert.deepEqual(b({ rol: 'BOTTOM', pool: [222] }), []); // en ADC, sin partidas no se inventa
+  assert.deepEqual(ids({ rol: 'BOTTOM', pool: [222], partidas: Array.from({ length: 5 }, () => mala({ rol: 'BOTTOM', campeon: 222, rival: 51 })) }), [51]);
+});
+test('baneos: salen mientras te toca banear y se quitan', async () => {
+  let hecho = false; const { ent } = montar({ ...f, get: async r => r.endsWith('champ-select/v1/session') ? { localPlayerCellId: 0, myTeam: [{ cellId: 0, championPickIntent: 39, assignedPosition: 'top' }, { cellId: 1, championPickIntent: 19 }], theirTeam: [], actions: [[{ type: 'ban', actorCellId: 0, completed: hecho }], [{ type: 'pick', actorCellId: 0, completed: false }]] } : f.get(r) });
+  await ent.paso(); const l = ent.estado().baneos.map(x => x.campeon); assert.equal(l[0], 54); assert.ok(!l.includes(19)); // Warwick lo quiere tu compi
+  hecho = true; await ent.paso(); assert.deepEqual(ent.estado().baneos, []);
+});
+test('overlay: tu rival, con lo del marcador', () => {
+  const C: any = { 122: { alias: 'Darius', nombre: 'Darius' }, 266: { alias: 'Aatrox', nombre: 'Aatrox' } }, j: any = vivoDemo();
+  assert.deepEqual(rivalEnVivo(j, C, objetos), { nombre: 'Darius', nivel: 8, cs: 80, objetos: objetos[3133].precio - objetos[3044].precio - 300 });
+  for (const q of j.allPlayers) q.position = ''; assert.equal(rivalEnVivo(j, C, objetos), undefined); assert.equal(rivalEnVivo(j, C, objetos, 122)!.nombre, 'Darius'); // sin posición, el del draft
+  j.allPlayers.pop(); assert.equal(rivalEnVivo(j, C, objetos, 122), undefined);
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;

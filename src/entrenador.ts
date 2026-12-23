@@ -3,7 +3,8 @@ import { leerRango, rachaMala } from './analisis';
 import { armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { botasGratis, calzadoMagico, comprar } from './compra';
 import { lecciones, malRato, mias, miDuelo } from './aprender';
-import { planDeLinea, tipoRival } from './linea';
+import { recomendarBaneos } from './baneos';
+import { planDeLinea, RIVALES_TOP, tipoRival } from './linea';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
 import { candidatos, duelo, recomendar, situacion } from './picks';
@@ -14,8 +15,8 @@ import { permitir, verEn, type Reproductor } from './repeticion';
 import { colocar, iguales, leerHechizos, ponerHechizos, puestos, type DatosHechizos } from './hechizos';
 import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
 import { aRol, contar, repartir, rivalDe } from './roles';
-import type { Build, Compra, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
-import { draftDe, pistaDe, Seguidor, yoEnVivo } from './vivo';
+import type { Baneo, Build, Compra, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
+import { draftDe, pistaDe, Seguidor, rivalEnVivo, yoEnVivo } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
 const HISTORIAL = 200, SIEMPRE = 60, PAGINA = 20;
@@ -30,7 +31,7 @@ export function leerDraft(j: any, vistas: ReturnType<typeof contar>, riot: Recor
     aliados: (j.myTeam ?? []).filter((p: any) => p !== yo).map((p: any) => p.championId || p.championPickIntent || 0).filter((x: number) => x > 0),
     // desde el parche 27.1 el cliente enseña los roles rivales en los últimos segundos: si vienen, mandan
     rivales: repartir((j.theirTeam ?? []).filter((p: any) => p.championId > 0).map((p: any) => ({ campeon: p.championId, real: aRol(p.assignedPosition) })), vistas, riot),
-    fuera: [...new Set([...vetos, ...ids(j.theirTeam), ...ids(j.myTeam?.filter((p: any) => p !== yo))])], turno: leerTurno(j), ...(yo?.spell1Id > 0 && yo?.spell2Id > 0 ? { hechizos: [yo.spell1Id, yo.spell2Id] as [number, number] } : {}) };
+    fuera: [...new Set([...vetos, ...ids(j.theirTeam), ...ids(j.myTeam?.filter((p: any) => p !== yo))])], turno: leerTurno(j), banea: (j.actions ?? []).flat().some((a: any) => a.type === 'ban' && a.actorCellId === j.localPlayerCellId && !a.completed), ...(yo?.spell1Id > 0 && yo?.spell2Id > 0 ? { hechizos: [yo.spell1Id, yo.spell2Id] as [number, number] } : {}) };
 }
 
 /** Los picks van por tandas: los rivales de la tuya o posteriores no los ves antes de elegir */
@@ -79,6 +80,7 @@ export class Entrenador {
   private hechizosAMano = false;
   private plan: Plan | null = null;
   private lecciones: Leccion[] = [];
+  private baneos: Baneo[] = [];
   private ojo = ''; // el rato en que sueles morir en este cruce
   private runas: Runas | null = null;
   private enRunas = '';       // lo que se le dice al usuario
@@ -98,7 +100,7 @@ export class Entrenador {
     const { pistas, rolesRiot, ...d } = this.d;
     return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
       fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, picks: this.picks,
-      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, plan: this.plan, lecciones: this.lecciones, runas: this.runas, enRunas: this.enRunas, teclas: this.teclas(), repasada: this.repasada, viendo: this.viendo };
+      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, plan: this.plan, lecciones: this.lecciones, baneos: this.baneos, runas: this.runas, enRunas: this.enRunas, teclas: this.teclas(), repasada: this.repasada, viendo: this.viendo };
   }
 
   /** Un paso del bucle. No lanza nunca: sin cliente, simplemente se queda desconectado */
@@ -149,7 +151,7 @@ export class Entrenador {
     const meta = v && v.tiempo < 90 && this.d.objetivos[(aRol(yoEnVivo(j)?.position) ?? this.habitual()) as MiRol];
     // primero lo de este cruce y luego tu objetivo
     const recuerda = v && v.tiempo < 45 && this.enEsta && this.ojo || meta && FALLOS[meta.clave as Fallo].nombre;
-    this.o.overlay(v && recuerda ? { ...v, recuerda } : v);
+    this.o.overlay(v && { ...v, rival: rivalEnVivo(j, this.d.campeones, this.objetos, this.enEsta ? this.build?.rival : 0), ...(recuerda ? { recuerda } : {}) });
     // una sola vez, al empezar: en partida no se va cambiando sola
     if (this.fuente && EN_JUEGO.includes(this.fase) && !this.enEsta) {
       const x = draftDe(j, this.d.campeones, contar(this.d.partidas), this.d.rolesRiot);
@@ -216,6 +218,8 @@ export class Entrenador {
       this.picks = recomendar(m);
     }
     const d = this.draft, e = this.elegido, rol = d?.rol ?? e.rol ?? this.habitual(), mio = e.mio || d?.mio || 0, rival = rivalDe(d, rol, e.rival);
+    this.baneos = !d || d.banea ? recomendarBaneos({ rol, mio, pool: rol === 'TOP' || rol === 'BOTTOM' ? this.d.ajustes.pool[rol] : [], rivales: RIVALES_TOP, fuera: [...(d?.fuera ?? []), ...(d?.aliados ?? [])], partidas: this.d.partidas, puuid: this.d.puuid,
+      nombre: c => this.d.campeones[c]?.nombre ?? `Campeón ${c}` }) : [];
     if (!mio) { this.build = null; this.runas = null; this.plan = null; this.lecciones = []; this.ojo = ''; return; }
     const rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : [])])], aliados = d?.aliados ?? [];
     await this.traerFichas([mio, ...rivales, ...aliados]);

@@ -138,4 +138,5 @@ export function planDeLinea(x: { mio: number; rival: number; rol: Rol; partidas?
   else if (yo && el) ola = el[4] === 'crece' ? 'Aprieta pronto: si farmea gratis, luego te supera.' : 'Tenla en el centro o en tu lado y no la empujes sin visión del jungla.';
   return { mio: x.mio, rival: x.rival, tramos, espera, golpes: yo?.golpes[tipo] ?? '', combo: yo?.combo ?? '', cruce: CRUCES[`${x.mio}:${x.rival}`] ?? '', ola, momento: yo?.momento ?? '', conocido: !!el, propio: !!yo };
 }
+export const RIVALES_TOP = Object.keys(RIVALES).map(Number);
 export const CON_PLAN = { mios: Object.keys(MIOS).map(Number), rivales: Object.keys(RIVALES).map(Number), cruces: Object.keys(CRUCES), tecla: (c: number) => RIVALES[c][2] };

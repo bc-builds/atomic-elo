@@ -1,6 +1,6 @@
 import { ContadorCs } from './cs';
 import { aRol, repartir } from './roles';
-import type { Ajustes, Draft, MiRol, Pista, Rol, Vivo } from './tipos';
+import type { Ajustes, Draft, MiRol, Objeto, Pista, Rol, Vivo } from './tipos';
 
 // Tiempos de la temporada 2026, en segundos. Si Riot los cambia, se tocan solo aquí
 const T = { dragon: 300, dragonVuelve: 300, ancestral: 360, larvas: 480, heraldo: 900, baron: 1200, baronVuelve: 360 };
@@ -60,6 +60,14 @@ export class Seguidor {
       visionParada: t > 300 && parada >= 180 ? Math.floor(parada / 60) : null, objetivos: CON_TIEMPOS.includes(j.gameData.gameMode) ? objetivos(j) : [],
     };
   }
+}
+
+const valor = (p: any, O: Record<number, Objeto>) => (p.items ?? []).reduce((s: number, i: any) => s + (O[i.itemID]?.precio ?? 0) * (i.count || 1), 0);
+/** «previsto» es el rival del draft, por si la partida no dice la posición */
+export function rivalEnVivo(j: any, campeones: Record<string, { alias: string; nombre?: string }>, O: Record<number, Objeto>, previsto = 0): Vivo['rival'] {
+  const yo = yoEnVivo(j), ellos = j.allPlayers.filter((p: any) => p.team !== yo?.team);
+  const el = yo && (esRol(yo.position) && ellos.find((p: any) => p.position === yo.position) || previsto && ellos.find((p: any) => idDe(p, campeones) === previsto));
+  return el ? { nombre: campeones[idDe(el, campeones)]?.nombre ?? el.championName ?? 'Tu rival', nivel: el.level ?? 1, cs: el.scores?.creepScore ?? 0, objetos: valor(yo, O) - valor(el, O) } : undefined;
 }
 
 const idDe = (p: any, campeones: Record<string, { alias: string }>) => {

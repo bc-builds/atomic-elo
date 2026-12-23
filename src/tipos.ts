@@ -73,7 +73,7 @@ export interface Datos {
 }
 /** «seguro» va de 0 a 100; «real» es que lo ha dicho el cliente, no la predicción */
 export interface RivalDraft { campeon: number; rol: Rol; seguro: number; real: boolean }
-export interface Draft { rol: Rol | null; mio: number; rivales: RivalDraft[]; aliados: number[]; fuera: number[]; turno: Turno | null; /** los que llevas puestos: tecla D y tecla F */ hechizos?: [number, number] }
+export interface Draft { rol: Rol | null; mio: number; rivales: RivalDraft[]; aliados: number[]; fuera: number[]; turno: Turno | null; /** aún tienes que banear */ banea?: boolean; /** los que llevas puestos: tecla D y tecla F */ hechizos?: [number, number] }
 /** Rivales que aún eligen antes y después de ti, y si ya has bloqueado */
 export interface Turno { antes: number; despues: number; hecho: boolean }
 export interface ParteNota { clave: 'tu' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
@@ -98,6 +98,7 @@ export interface Build {
   pide: string[]; vistas: number; conocidos: number; /** % del matchup contando tus partidas */ duelo?: number | null;
 }
 /** Cómo jugar la línea. Sin «propio» o sin «conocido» falta la mitad y se dice */
+export interface Baneo { campeon: number; motivos: string[] }
 /** Lo que sale de tus partidas en ese cruce o en los más parecidos */
 export interface Leccion { que: 'bien' | 'mal' | ''; texto: string; consejo: string }
 export interface Plan {
@@ -115,7 +116,7 @@ export interface Runas {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; lecciones: Leccion[]; runas: Runas | null; enRunas: string; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; moviendo?: boolean; version?: string; novedad?: string;
 }
@@ -123,6 +124,8 @@ export interface Vivo {
   tiempo: number; cs: number; csMin: number; metaCs: number; difCs: number;
   oro: number; oroAlto: boolean; vision: number; visionParada: number | null;
   objetivos: { nombre: string; en: number }[];
+  /** tu rival de línea, con lo mismo que sale en el marcador. Sus CS solo se saben por decenas; «objetos» es lo que valen los tuyos menos los suyos */
+  rival?: { nombre: string; nivel: number; cs: number; objetos: number };
   /** tu objetivo, solo al empezar */
   recuerda?: string;
 }

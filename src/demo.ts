@@ -114,7 +114,7 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       if (ruta.endsWith('current-ranked-stats')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'IV', leaguePoints: 43 } } };
       if (ruta.endsWith('gameflow-phase')) return fase;
       if (ruta.includes('champ-select')) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 266, assignedPosition: 'top', ...hechizos }, { cellId: 1, championId: 64 }, { cellId: 2, championId: 103 }, { cellId: 3, championId: 222 }],
-        theirTeam: [{ championId: 122 }, { championId: 134 }, { championId: 111 }], actions: [[5, 6].map(actorCellId => ({ type: 'pick', actorCellId, completed: true })), [{ type: 'pick', actorCellId: 7, completed: true }], [{ type: 'pick', actorCellId: 0, championId: 0, completed: false, isAllyAction: true }], [8, 9].map(actorCellId => ({ type: 'pick', actorCellId, completed: false }))],
+        theirTeam: [{ championId: 122 }, { championId: 134 }, { championId: 111 }], actions: [[{ type: 'ban', actorCellId: 0, championId: 0, completed: false }], [5, 6].map(actorCellId => ({ type: 'pick', actorCellId, completed: true })), [{ type: 'pick', actorCellId: 7, completed: true }], [{ type: 'pick', actorCellId: 0, championId: 0, completed: false, isAllyAction: true }], [8, 9].map(actorCellId => ({ type: 'pick', actorCellId, completed: false }))],
         bans: { myTeamBans: [24], theirTeamBans: [164] } };
       throw Error('demo: ' + ruta);
     },
@@ -129,8 +129,8 @@ export const rangosDemo = (ahora = Date.now()) => ({ [YO]: Array.from({ length: 
 export const vivoDemo = (t = 754) => ({
   activePlayer: { riotId: 'Invocador#DEMO', currentGold: 1460 },
   allPlayers: [
-    { riotId: 'Invocador#DEMO', riotIdGameName: 'Invocador', team: 'ORDER', position: 'TOP', rawChampionName: 'game_character_displayname_Aatrox', items: [{ itemID: 1055, count: 1, slot: 0 }, { itemID: 3133, count: 1, slot: 1 }, { itemID: 3340, count: 1, slot: 6 }], scores: { creepScore: 84, wardScore: 6.2 } },
-    { riotId: 'Rival#1', riotIdGameName: 'Rival', team: 'CHAOS', position: 'TOP', rawChampionName: 'game_character_displayname_Darius', scores: { creepScore: 80, wardScore: 5 } },
+    { riotId: 'Invocador#DEMO', riotIdGameName: 'Invocador', team: 'ORDER', position: 'TOP', rawChampionName: 'game_character_displayname_Aatrox', level: 9, items: [{ itemID: 1055, count: 1, slot: 0 }, { itemID: 3133, count: 1, slot: 1 }, { itemID: 3340, count: 1, slot: 6 }], scores: { creepScore: 84, wardScore: 6.2 } },
+    { riotId: 'Rival#1', riotIdGameName: 'Rival', team: 'CHAOS', position: 'TOP', rawChampionName: 'game_character_displayname_Darius', level: 8, items: [{ itemID: 1055, count: 1, slot: 0 }, { itemID: 3044, count: 1, slot: 1 }, { itemID: 1001, count: 1, slot: 2 }], scores: { creepScore: 80, wardScore: 5 } },
   ],
   events: { Events: [{ EventName: 'DragonKill', EventTime: 512, KillerName: 'Rival', DragonType: 'Fire' }] },
   gameData: { gameTime: t, gameMode: 'CLASSIC' },
