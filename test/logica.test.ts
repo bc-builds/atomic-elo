@@ -29,6 +29,7 @@ import { lecciones, malRato, miDuelo, misTramos } from '../src/aprender';
 import { recomendarBaneos } from '../src/baneos';
 import { Grabador, medidas, rango, type Camara } from '../src/grabar';
 import { cerrarMp4 } from '../src/mp4';
+import { cambio, otroLunes, resumir } from '../src/semana';
 import { ratos } from '../ui/visor';
 import { CIFRAS } from '../src/cifras';
 import { leerCifras, sitioCs, type Trozo } from '../src/pantalla';
@@ -723,6 +724,26 @@ test('grabar: solo partidas tuyas y si está activado', async () => {
   assert.deepEqual(await pide({ gameId: 99, queue: { id: 420 } }), ['99']); assert.deepEqual(await pide({ gameId: 99, queue: { id: 420 } }, 'InProgress', false), []);
   assert.deepEqual(await pide({ gameId: 99, queue: { id: 450 } }), []); assert.deepEqual(await pide({ gameId: 98, queue: { id: -1 }, isCustomGame: true }), ['98']);
   assert.deepEqual(await pide({ gameId: 99, queue: { id: 420 } }, 'WatchInProgress'), []); assert.match((await pide({}, 'InProgress', true, 'PRACTICETOOL'))[0]!, /^p\d+$/);
+});
+test('resumen de la semana: compara, junta notas y deja una sola cosa', () => {
+  const L = lunes(new Date(2026, 9, 28, 12).getTime()), D = 86_400_000; let id = 0; // la del cambio de hora
+  assert.equal(new Date(otroLunes(L, 0)).getHours(), 0); assert.equal(new Date(otroLunes(L, -1)).getDate(), 19); assert.equal(new Date(otroLunes(L, 1)).getDate(), 2);
+  const p = (fecha: number, fallos: string[], cs: number, x: any = {}): any => ({ id: ++id, rol: 'TOP', fecha, dur: 1800, gana: true, campeon: 39, rival: 82, metricas: { csMin: cs }, muertes: [], repaso: { v: 2, hay: true, bien: [], mal: fallos.map(clave => ({ clave, t: 300, peso: 3, texto: '' })) }, ...x });
+  const partidas = [...[1, 2, 3, 4].map(i => p(L - D * i, ['pillado'], 6)), ...[0, 1, 2, 3].map(i => p(L + D * i, i ? ['gank'] : ['pillado', 'gank'], 7.5, { gana: i < 3 })), p(L + D, ['torre'], 1, { rol: 'JUNGLE' })];
+  const base = { partidas, marcas: {}, diario: {} }, s = resumir(base, 'TOP', L);
+  assert.deepEqual([s.n, s.ganadas, s.antes.n], [4, 3, 4]); assert.equal(s.foco!.clave, 'gank'); assert.deepEqual([s.foco!.falla, s.foco!.de], [4, 4]); assert.ok(s.foco!.peor);
+  assert.deepEqual(s.tocaba, { clave: 'pillado', antes: 4, deAntes: 4, ahora: 1, deAhora: 4, va: 'mejor' }); assert.equal(cambio(s.metricas.find(m => m.metrica === 'csMin')!), 'mejor');
+  // lo que apuntas tú pesa, aunque el repaso no lo vea
+  const n = (t: number, tema = 'Mal recall') => [{ id: 'x' + t, t, texto: 'a', tema }], mias = resumir({ ...base, marcas: { 5: n(90), 6: n(20), 7: n(30), 8: n(40), 1: n(5) }, diario: {} }, 'TOP', L);
+  assert.equal(mias.notas.length, 4); assert.equal(resumir({ ...base, partidas: partidas.map(q => ({ ...q, repaso: { ...q.repaso, mal: [] } })), marcas: { 5: n(1), 6: n(2) } }, 'TOP', L).foco!.clave, 'parado');
+  const poca = resumir(base, 'TOP', otroLunes(L, 1)); assert.deepEqual([poca.n, poca.foco, poca.tocaba, poca.metricas.length], [0, null, null, 0]);
+});
+test('notas del vídeo: se guardan en su minuto y se borran', async () => {
+  const { ent, almacen } = montar(f), M = almacen.datos.marcas; almacen.datos.videos['p1'] = { fecha: 1, clips: [] };
+  await ent.accion('marca', { clave: 'p1', t: 61.4, texto: ' tarde a base ', tema: 'Mal recall' }); await ent.accion('marca', { clave: 'p1', t: 5, texto: 'x', tema: 'inventado' });
+  assert.deepEqual(M.p1.map(m => [m.t, m.texto, m.tema]), [[61, 'tarde a base', 'Mal recall'], [5, 'x', '']]);
+  await assert.rejects(ent.accion('marca', { clave: 'p1', t: 5, texto: ' ', tema: '' })); await assert.rejects(ent.accion('marca', { clave: '__proto__x', t: 5, texto: 'a' }));
+  for (const m of [...M.p1]) await ent.accion('marcaFuera', { clave: 'p1', id: m.id }); assert.equal(M.p1, undefined);
 });
 test('ciclo entero: conecta, juega, detecta el final y mete la partida nueva una sola vez', async () => {
   let fase = 'Lobby', acabada = false;

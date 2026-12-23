@@ -1,6 +1,7 @@
+import { TEMAS } from '../src/semana';
 import type { Clip } from '../src/tipos';
 
-export interface Momento { t: number; que: 'mal' | 'bien' | 'muerte'; texto: string; consejo?: string }
+export interface Momento { t: number; que: 'mal' | 'bien' | 'muerte' | 'nota'; texto: string; consejo?: string }
 const ANTES = 15, DESPUES = 8, RITMOS = [1, 1.5, 2, .5];
 const reloj = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 const nuevo = <K extends keyof HTMLElementTagNameMap>(t: K, clase = '', texto = '') => { const x = document.createElement(t); x.className = clase; x.textContent = texto; return x; };
@@ -18,19 +19,28 @@ export function ratos(l: Momento[]): { de: number; a: number }[] {
 /** El reproductor. Siempre es el mismo elemento: al repintar la pantalla se vuelve a colocar sin cortar el vídeo. Va con el minuto de la partida, no con el del archivo */
 export class Visor {
   readonly el = nuevo('div', 'visor');
+  /** guarda una nota tuya; devuelve si ha ido bien */
+  apuntar: (x: { clave: string; t: number; texto: string; tema: string }) => Promise<boolean> = async () => false;
   clave = '';
   private v = nuevo('video'); private tira = nuevo('div', 'tira'); private barra = nuevo('i'); private marcas = nuevo('div', 'marcas'); private hora = nuevo('span', 'reloj'); private dice = nuevo('p', 'dice');
   private b = { play: this.boton('Reproducir', () => this.play()), atras: this.boton('-10 s', () => this.mover(-10)), alante: this.boton('+10 s', () => this.mover(10)), previo: this.boton('← Momento', () => this.saltar(-1)), otro: this.boton('Momento →', () => this.saltar(1)),
-    solo: this.boton('Solo lo importante', () => this.importante()), ritmo: this.boton('x1', () => this.ritmo()), grande: this.boton('Pantalla completa', () => this.grande()) };
+    apunta: this.boton('Apuntar', () => this.abrirNota()), solo: this.boton('Solo lo importante', () => this.importante()), ritmo: this.boton('x1', () => this.ritmo()), grande: this.boton('Pantalla completa', () => this.grande()) };
+  private nota = nuevo('form', 'nota'); private texto = nuevo('input'); private tema = nuevo('select'); private enNota = 0;
   private clips: Clip[] = []; private i = 0; private momentos: Momento[] = []; private soloEso = false; private vel = 0; private destino: number | null = null;
 
   constructor() {
     this.v.preload = 'metadata'; this.v.playsInline = true; this.v.disablePictureInPicture = true;
     this.tira.append(this.barra); this.tira.tabIndex = 0; this.tira.setAttribute('role', 'slider'); this.tira.setAttribute('aria-label', 'Minuto de la partida');
     const mandos = nuevo('div', 'mandos'), b = this.b;
-    mandos.append(b.play, b.atras, b.alante, b.previo, b.otro, b.solo, b.ritmo, b.grande, this.hora);
+    mandos.append(b.play, b.atras, b.alante, b.previo, b.otro, b.apunta, b.solo, b.ritmo, b.grande, this.hora);
     this.dice.setAttribute('role', 'status');
-    this.el.append(this.v, this.marcas, this.tira, mandos, this.dice);
+    const guardar = nuevo('button', 'accion', 'Guardar'), fuera = this.boton('Cancelar', () => this.cerrarNota());
+    this.texto.type = 'text'; this.texto.maxLength = 500; this.texto.autocomplete = 'off'; this.texto.setAttribute('aria-label', 'Tu nota'); this.tema.setAttribute('aria-label', 'Tema');
+    this.tema.append(...['', ...TEMAS].map(t => { const o = nuevo('option', '', t || 'Sin tema'); o.value = t; return o; }));
+    this.nota.hidden = true; this.nota.append(this.texto, this.tema, guardar, fuera);
+    this.nota.onsubmit = async e => { e.preventDefault(); if (await this.apuntar({ clave: this.clave, t: this.enNota, texto: this.texto.value, tema: this.tema.value })) this.cerrarNota(); };
+    this.nota.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); this.cerrarNota(); } };
+    this.el.append(this.v, this.marcas, this.tira, mandos, this.nota, this.dice);
     this.v.onclick = () => this.play();
     this.v.ondblclick = () => this.grande();
     this.v.onplay = this.v.onpause = () => { b.play.textContent = this.v.paused ? 'Reproducir' : 'Pausa'; };
@@ -53,23 +63,33 @@ export class Visor {
   poner(hueco: Element | null, x: { clave: string; clips: Clip[]; momentos: Momento[] } | null) {
     if (!hueco || !x) { this.v.pause(); this.el.remove(); return; }
     if (x.clave !== this.clave || x.clips.length !== this.clips.length) {
-      this.clave = x.clave; this.clips = x.clips; this.soloEso = false; this.dice.textContent = '';
+      this.clave = x.clave; this.clips = x.clips; this.soloEso = false; this.dice.textContent = ''; this.cerrarNota();
       this.cargar(0, 0);
     }
-    this.momentos = [...x.momentos].sort((a, b) => a.t - b.t);
+    this.marcar(x.momentos);
+    hueco.replaceWith(this.el);
+    this.avanza();
+  }
+  marcar(l: Momento[]) {
+    this.momentos = [...l].sort((a, b) => a.t - b.t);
     this.marcas.replaceChildren(...this.momentos.filter(m => m.t >= this.de && m.t <= this.a).map(m => {
       const b = nuevo('button', m.que); b.type = 'button'; b.style.left = (m.t - this.de) / (this.a - this.de) * 100 + '%';
       b.dataset.globo = `${reloj(m.t)} ${m.texto}`; b.setAttribute('aria-label', b.dataset.globo); b.onclick = () => this.ver(m.t);
       return b;
     }));
     for (const b of [this.b.previo, this.b.otro, this.b.solo]) b.disabled = !this.momentos.length;
-    hueco.replaceWith(this.el);
-    this.avanza();
   }
   tiene(t: number) { return this.clips.some(c => t >= c.de - ANTES && t <= c.de + c.dur); }
   /** Unos segundos antes, para ver cómo se llega */
   ver(t: number) { this.ir(t - ANTES); void this.v.play(); }
   soltar(clave: string) { if (this.clave === clave) { this.clave = ''; this.clips = []; this.v.removeAttribute('src'); this.v.load(); } }
+
+  private abrirNota() {
+    if (!this.clips.length) return;
+    this.v.pause(); this.enNota = Math.max(0, this.minuto);
+    this.texto.placeholder = `Qué ves en el ${reloj(this.enNota)}`; this.nota.hidden = false; this.texto.focus();
+  }
+  private cerrarNota() { this.nota.hidden = true; this.texto.value = ''; this.tema.value = ''; }
 
   private cargar(i: number, en: number) {
     this.i = i; this.destino = en;
@@ -105,14 +125,14 @@ export class Visor {
     this.hora.textContent = `${reloj(t)} / ${reloj(this.a)}`;
     this.tira.setAttribute('aria-valuetext', reloj(t)); this.tira.setAttribute('aria-valuenow', String(Math.round(t))); this.tira.setAttribute('aria-valuemin', String(Math.round(this.de))); this.tira.setAttribute('aria-valuemax', String(Math.round(this.a)));
     const m = this.momentos.filter(m => t >= m.t - ANTES - .5 && t <= m.t + DESPUES).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0];
-    const x = m ? `${reloj(m.t)} ${m.texto}${m.consejo ? ` ${m.consejo}` : ''}` : '';
+    const x = m ? `${reloj(m.t)} ${m.que === 'nota' ? 'Tu nota: ' : ''}${m.texto}${m.consejo ? ` ${m.consejo}` : ''}` : '';
     if (this.dice.textContent !== x && !this.v.error) this.dice.textContent = x;
     this.b.solo.setAttribute('aria-pressed', String(this.soloEso));
   }
   private tecla(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
     if (!this.el.isConnected || e.ctrlKey || e.altKey || e.metaKey || t.matches?.('input, textarea, select')) return;
-    const f = ({ ' ': () => this.play(), ArrowLeft: () => this.mover(-5), ArrowRight: () => this.mover(5), f: () => this.grande(), n: () => this.saltar(1), p: () => this.saltar(-1), ',': () => { this.v.pause(); this.mover(-1 / 30); }, '.': () => { this.v.pause(); this.mover(1 / 30); } } as Record<string, () => void>)[e.key];
+    const f = ({ ' ': () => this.play(), ArrowLeft: () => this.mover(-5), ArrowRight: () => this.mover(5), f: () => this.grande(), a: () => this.abrirNota(), n: () => this.saltar(1), p: () => this.saltar(-1), ',': () => { this.v.pause(); this.mover(-1 / 30); }, '.': () => { this.v.pause(); this.mover(1 / 30); } } as Record<string, () => void>)[e.key];
     if (!f || e.key === ' ' && t.closest?.('button, summary')) return;
     e.preventDefault(); f();
   }

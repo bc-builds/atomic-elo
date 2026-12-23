@@ -1,5 +1,5 @@
 import { Almacen } from './almacen';
-import { leerRango, ordenarPool, rachaMala } from './analisis';
+import { leerRango, lunes, ordenarPool, rachaMala } from './analisis';
 import { armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { botasGratis, calzadoMagico, comprar } from './compra';
 import { lecciones, malRato, mias, miDuelo } from './aprender';
@@ -14,6 +14,7 @@ import { foco, VERSION } from './repaso';
 import { permitir, verEn, type Reproductor } from './repeticion';
 import { colocar, iguales, leerHechizos, ponerHechizos, puestos, type DatosHechizos } from './hechizos';
 import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
+import { TEMAS } from './semana';
 import { aRol, contar, repartir, rivalDe } from './roles';
 import type { Baneo, Build, Compra, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
 import { draftDe, pistaDe, Seguidor, rivalEnVivo, yoEnVivo } from './vivo';
@@ -502,6 +503,19 @@ export class Entrenador {
         if (t) d.notas[k] = t; else delete d.notas[k];
         break;
       }
+      case 'marca': {
+        const k = texto(x.clave, 40), nota = texto(x.texto, 500).trim(), tema = TEMAS.includes(x.tema) ? x.tema as string : '';
+        if (!d.videos[k] && !d.partidas.some(p => String(p.id) === k)) throw Error('Esa partida ya no está.');
+        if (!nota && !tema) throw Error('Escribe algo o elige un tema.');
+        (d.marcas[k] ??= []).push({ id: crypto.randomUUID(), t: Math.round(num(x.t, 0, 20000)), texto: nota, tema });
+        break;
+      }
+      case 'marcaFuera': {
+        const k = texto(x.clave, 40), l = (d.marcas[k] ?? []).filter(m => m.id !== x.id);
+        if (l.length) d.marcas[k] = l; else delete d.marcas[k];
+        break;
+      }
+      case 'semanaVista': d.semanaVista = lunes(Date.now()); break;
       case 'metaNueva': {
         const m: Meta = { id: crypto.randomUUID(), rol: rol(x.rol), metrica: metrica(x.metrica), valor: num(x.valor, -20000, 20000), veces: Math.round(num(x.veces, 1, 100)) };
         d.semana.push(m);

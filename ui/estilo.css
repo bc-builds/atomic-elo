@@ -169,6 +169,12 @@ table { font-size: 13px; }
 .visor .marcas .muerte { border: 0; }
 .visor .marcas .muerte::before { content: "×"; font-size: 20px; line-height: 16px; }
 .visor .marcas button:hover { outline: 2px solid var(--b); outline-offset: 2px; }
+.visor .marcas .nota { background: var(--b); width: 12px; height: 12px; top: 7px; transform: translateX(-50%) rotate(45deg); }
+.visor form.nota { display: flex; margin-top: 12px; }
+.visor form.nota > * { margin-right: -1px; }
+.visor form.nota input { flex: 1; }
+.notas li { grid-template-columns: 70px 1fr auto; }
+.notas div span:first-child { margin-top: 0; }
 .visor .tira { height: 26px; border: 1px solid var(--b); padding: 3px; cursor: pointer; touch-action: none; }
 .visor .tira i { display: block; height: 100%; max-width: 100%; background: var(--b); }
 .visor .mandos { display: flex; flex-wrap: wrap; align-items: center; margin-top: 12px; }
@@ -177,6 +183,7 @@ table { font-size: 13px; }
 .visor .dice { min-height: 48px; margin: 12px 0 0; }
 .visor:fullscreen { display: flex; flex-direction: column; margin: 0; padding: 12px; }
 .visor:fullscreen video { flex: 1; min-height: 0; max-height: none; aspect-ratio: auto; border: 0; }
+.foco .grupo { margin: 18px 0 6px; }
 .metas { margin-bottom: 28px; }
 .metas li + li { margin-top: -1px; }
 .errores li { display: grid; grid-template-columns: 1fr auto; gap: 4px; margin-top: 14px; font-size: 14px; }

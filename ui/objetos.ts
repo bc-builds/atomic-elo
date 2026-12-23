@@ -4,8 +4,8 @@ import { esc } from './graficas';
 const num = (n: number) => Math.floor(n).toLocaleString('es-ES', { useGrouping: 'always' } as any);
 const elo = (window as any).elo, capa = document.getElementById('capa')!;
 type Pieza = { id: number; nombre: string };
-/** El icono se llena de color de abajo arriba según el oro que llevas para él: en color entero, te lo puedes llevar */
-const icono = (x: Pieza, lleno: number, veces = 1) => `<i class="objeto ${lleno >= 1 ? 'listo' : ''}" style="--p:${Math.round(Math.min(1, Math.max(0, lleno)) * 100)}%">${esc(x.nombre.slice(0, 2))}<img src="champ://o${x.id}/" alt="${esc(x.nombre)}"><img class="color" src="champ://o${x.id}/" alt="">${veces > 1 ? `<b>x${veces}</b>` : ''}</i>`;
+/** El icono, en la trama de puntos de la app, se enciende de abajo arriba según el oro que llevas para él: encendido entero, te lo puedes llevar */
+const icono = (x: Pieza, lleno: number, veces = 1) => `<i class="objeto ${lleno >= 1 ? 'listo' : ''}" style="--p:${Math.round(Math.min(1, Math.max(0, lleno)) * 100)}%">${esc(x.nombre.slice(0, 2))}<span class="trama"><img src="champ://o${x.id}/" alt="${esc(x.nombre)}"><img class="luz" src="champ://o${x.id}/" alt=""></span>${veces > 1 ? `<b>x${veces}</b>` : ''}</i>`;
 
 export function pintar(c: Compra, mover: boolean): string {
   const juntos = new Map<number, Pieza & { precio: number; n: number }>();
@@ -36,7 +36,7 @@ elo.alVivo((c: Compra, mover: boolean) => {
   capa.innerHTML = html;
   capa.querySelectorAll<HTMLImageElement>('img').forEach(i => {
     const k = viejos.findIndex(v => v.getAttribute('src') === i.getAttribute('src') && v.className === i.className);
-    if (k >= 0) { const [v] = viejos.splice(k, 1); v.alt = i.alt; i.replaceWith(v); } else i.onerror = () => i.remove();
+    if (k >= 0) { const [v] = viejos.splice(k, 1); v.alt = i.alt; i.replaceWith(v); } else i.onerror = () => i.closest('.trama')?.remove();
   });
 });
 elo.alTab((tab: boolean) => capa.classList.toggle('tab', tab));

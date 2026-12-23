@@ -1,11 +1,12 @@
-import { buscarCampeon, errores, evaluar, ganarPerder, listaCampeones, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, rachaMala, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
+import { buscarCampeon, errores, evaluar, ganarPerder, listaCampeones, lunes, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, rachaMala, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
 import { CLAVES, CONSEJOS, distancia, formato, METRICAS } from '../src/metricas';
 import { COLAS } from '../src/partida';
 import { ordenDe } from '../src/build';
 import { candidatos, DE, esFallo, FALLOS, ganadas, medibles, progreso as avance, veces, type Fallo } from '../src/objetivo';
 import { foco } from '../src/repaso';
 import { rivalDe } from '../src/roles';
-import type { Baneo, Build, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
+import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
+import type { Baneo, Build, Estado, Jugada, Leccion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 import { Visor, type Momento } from './visor';
 
@@ -15,13 +16,13 @@ declare const window: Window & { elo: {
 type Vista = 'inicio' | 'partidas' | 'draft' | 'semana' | 'ajustes';
 const VISTAS: Record<Vista, string> = { inicio: 'Inicio', partidas: 'Partidas', draft: 'Draft', semana: 'Semana', ajustes: 'Ajustes' };
 const ROLES: Record<Rol, string> = { TOP: 'Top', JUNGLE: 'Jungla', MIDDLE: 'Mid', BOTTOM: 'ADC', UTILITY: 'Support' };
-const ERRORES = ['Pillado solo', 'Mala pelea', 'Mala gestión de oleadas', 'Mal recall', 'Objetivo perdido', 'Tilt', 'Draft', 'Nada grave'];
 const ANIMOS = ['', 'Fatal', 'Mal', 'Normal', 'Bien', 'Genial'];
 
 let e: Estado;
 let vista: Vista = 'inicio', rol: MiRol | null = null, cola = 'solo', metrica: Metrica = 'csMin', abierta: number | null = null;
 let dMio = 0, dRival = 0, sucio = false, pendiente = false, repasada = 0, busca = '';
 const visor = new Visor();
+let atras = 0; // semanas hacia atrás en el resumen
 let suelto = ''; // vídeo abierto de una partida que no está en el historial
 const abiertos = new Set<string>();
 let dibujos: ((el: HTMLElement) => void)[] = [];
@@ -81,7 +82,9 @@ function inicio() {
   const lp = r.slice(-60);
   const ventaja = (t: string, x: { n: number; wr: number | null }) => `<li><span>${t}</span><b>${pct(x.wr)}</b><span>${plural(x.n, 'partida', 'partidas')}</span></li>`;
 
-  return cab + `
+  const pasada = resumir(e, r_, otroLunes(lunes(Date.now()), -1));
+  const listo = pasada.n >= BASTANTES && e.semanaVista < lunes(Date.now()) ? `<section class="panel"><div class="cab"><div><h2>Tu semana, resumida</h2><p>${plural(pasada.n, 'partida', 'partidas')} de ${ROLES[r_]}, ${pasada.ganadas} ganadas. Mira en qué has mejorado y qué toca ahora.</p></div>${boton('verSemana', '', 'Ver resumen')}</div></section>` : '';
+  return cab + listo + `
   ${panelObjetivo(r_) || `<section class="panel foco">${foco.dist < 0 ? `<div><h2>Tu foco: ${METRICAS[foco.metrica].nombre}</h2><p>${CONSEJOS[r_][foco.metrica]}</p></div>
     <p class="actual"><span class="pct">${formato(foco.metrica, foco.valor)}</span>Meta: ${formato(foco.metrica, foco.meta)}</p>` : '<div><h2>Cumples todas tus metas</h2><p>Súbelas un poco en Ajustes para seguir apretando.</p></div>'}</section>`}
   <section><h2 class="banda">Tus medias, de peor a mejor</h2><ul class="casillas">${notas.map(n => casilla(n, true)).join('')}</ul></section>
@@ -116,17 +119,24 @@ function sueltos() {
   const l = Object.entries(e.videos).filter(([k]) => !e.partidas.some(p => String(p.id) === k)).sort((a, b) => b[1].fecha - a[1].fecha);
   return l.length ? `<section class="panel"><h2>Otros vídeos</h2><p>Personalizadas, prácticas y partidas que aún no están en el historial.</p><div class="chapas">${l.map(([k, v]) => boton('suelto', k, `${fecha(v.fecha)}, ${hora(v.fecha)}. ${reloj(v.clips.reduce((s, c) => s + c.dur, 0))}`)).join('')}</div></section>` : '';
 }
-const detalleSuelto = (k: string) => `${boton('volver', '', '← Partidas')}${titulo('Vídeo')}<p class="sub"><span class="banda">${fecha(e.videos[k].fecha)} a las ${hora(e.videos[k].fecha)}</span></p>${panelVideo(k)}`;
+const detalleSuelto = (k: string) => `${boton('volver', '', '← Partidas')}${titulo('Vídeo')}<p class="sub"><span class="banda">${fecha(e.videos[k].fecha)} a las ${hora(e.videos[k].fecha)}</span></p>${panelVideo(k)}${panelNotas(k)}`;
 function panelVideo(k: string) {
   const v = e.videos[k];
   if (!v) return `<section class="panel"><div class="cab"><div><h2>Vídeo</h2><p>${e.ajustes.grabar ? 'Esta partida no está grabada. Las siguientes sí se verán aquí.' : 'Graba tus partidas y míralas aquí, con tus fallos marcados. Se guardan en tu PC y ocupan alrededor de 1 GB cada una.'}</p></div>${e.ajustes.grabar ? '' : boton('grabar', '', 'Activar grabación')}</div></section>`;
-  return `<section class="panel"><div id="visor"></div><div class="cab"><p class="pie">■ a mejorar &nbsp; □ bien hecho &nbsp; × muerte. Teclas: espacio, flechas (5 s), N y P (momentos), coma y punto (imagen a imagen), F.</p>
+  return `<section class="panel"><div id="visor"></div><div class="cab"><p class="pie">■ a mejorar &nbsp; □ bien hecho &nbsp; × muerte &nbsp; ◆ tu nota. Teclas: espacio, A (apuntar), flechas (5 s), N y P (momentos), coma y punto (imagen a imagen), F.</p>
   <div class="grupo">${boton('videoFijo', k, v.fijo ? 'Conservar: sí' : 'Conservar: no', 'accion', `aria-pressed="${!!v.fijo}" data-globo="Si dices que sí, no se borra al llenarse el espacio"`)}${boton('videoBorrar', k, `Borrar (${gigas(tamano(v))})`)}</div></div></section>`;
 }
-function momentos(p: Partida | undefined): Momento[] {
-  if (!p) return [];
+const textoNota = (m: Marca) => [m.tema, m.texto].filter(Boolean).join('. ');
+/** Tus notas de una partida. Si se borra el vídeo, se quedan */
+function panelNotas(k: string) {
+  const l = [...(e.marcas[k] ?? [])].sort((a, b) => a.t - b.t);
+  return l.length ? `<section class="panel"><h2>Tus notas</h2><ul class="jugadas notas">${l.map(m => `<li>${boton('ver', `${k}:${m.t}`, reloj(m.t), 'accion hora', `aria-label="Ver el ${reloj(m.t)}"`)}<div>${m.tema ? `<b>${esc(m.tema)}</b>` : ''}${m.texto ? `<span>${esc(m.texto)}</span>` : ''}</div>${boton('marcaFuera', `${k}:${m.id}`, 'Borrar', 'accion hora', `aria-label="Borrar la nota del ${reloj(m.t)}"`)}</li>`).join('')}</ul></section>` : '';
+}
+function momentos(k: string): Momento[] {
+  const p = e.partidas.find(p => String(p.id) === k), notas: Momento[] = (e.marcas[k] ?? []).map(m => ({ t: m.t, que: 'nota', texto: textoNota(m) }));
+  if (!p) return notas;
   const r = p.repaso, l: Momento[] = [...(r?.mal ?? []).map(j => ({ ...j, que: 'mal' as const })), ...(r?.bien ?? []).filter(j => j.t > 0).map(j => ({ ...j, que: 'bien' as const }))];
-  return [...l, ...p.muertes.filter(m => !l.some(j => j.que === 'mal' && Math.abs(j.t - m.t) <= 3)).map(m => ({ t: m.t, que: 'muerte' as const, texto: m.solo ? 'Mueres en 1 contra 1.' : 'Mueres.' }))];
+  return [...l, ...notas, ...p.muertes.filter(m => !l.some(j => j.que === 'mal' && Math.abs(j.t - m.t) <= 3)).map(m => ({ t: m.t, que: 'muerte' as const, texto: m.solo ? 'Mueres en 1 contra 1.' : 'Mueres.' }))];
 }
 
 const botonVer = (p: Partida, t: number, mas = '') => boton('ver', `${p.id}:${t}`, reloj(t) + mas, 'accion hora', `aria-label="Ver el ${reloj(t)} ${e.videos[p.id] ? 'en el vídeo' : 'en la repetición'}" ${e.viendo && !e.videos[p.id] ? 'disabled' : ''}`);
@@ -172,7 +182,7 @@ function detalle(p: Partida) {
   return `${boton('volver', '', '← Partidas')}${titulo(p.gana ? 'Victoria' : 'Derrota')}
   <p class="sub"><span class="banda">${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}. ${p.k}/${p.d}/${p.a}, ${p.cs} CS, ${reloj(p.dur)}. ${COLAS[p.cola]}, ${fecha(p.fecha)} a las ${hora(p.fecha)}</span></p>
   ${panelFoco(p)}
-  ${panelVideo(String(p.id))}
+  ${panelVideo(String(p.id))}${panelNotas(String(p.id))}
   ${mio || hay ? `<div class="dos"><section class="panel"><h2>Qué mejorar</h2>${hay ? jugadas(p, p.repaso!.mal) : ''}${mal.length ? mal.map(n => `<h3>${METRICAS[n.metrica].nombre}: ${formato(n.metrica, n.valor)}</h3><p>${CONSEJOS[mio!][n.metrica]}</p>`).join('') : ''}${!mal.length && !(hay && p.repaso!.mal.length) ? vacio('Ningún fallo gordo ni metas sin cumplir. Partidaza.') : ''}</section>
   <section class="panel"><h2>Qué has hecho bien</h2>${hay ? jugadas(p, p.repaso!.bien) : ''}${bien.length ? `<table><tbody>${bien.map(n => `<tr><td>${METRICAS[n.metrica].nombre}</td><td>${formato(n.metrica, n.valor)}</td></tr>`).join('')}</tbody></table>` : ''}${!bien.length && !(hay && p.repaso!.bien.length) ? vacio('Poco que destacar esta vez. Quédate con una sola cosa para la siguiente.') : ''}</section></div>` : ''}
   ${mio ? `<section><h2 class="banda">Todas las métricas</h2><ul class="casillas">${notas.map(n => casilla(n)).join('')}</ul></section>` : `<section class="panel"><p>Las metas son de Top y ADC, así que esta partida${p.rol ? ` de ${ROLES[p.rol]}` : ''} no se puntúa.</p></section>`}
@@ -181,7 +191,7 @@ function detalle(p: Partida) {
   <div class="dos"><section class="panel"><h2>Tus muertes</h2>${p.muertes.length ? `<p>${solas ? `${plural(solas, 'fue', 'fueron')} en 1 contra 1. ` : ''}Pulsa una para verla en ${e.videos[p.id] ? 'el vídeo' : 'la repetición'}.</p><ul class="muertes">${p.muertes.map(m => `<li>${botonVer(p, m.t, m.solo ? ' 1c1' : '')}</li>`).join('')}</ul>` : vacio(p.d ? 'El cliente no ha dado los minutos.' : 'Ninguna. Así sí.')}</section>
   <section class="panel"><h2>Diario</h2><form data-auto="diario" data-id="${p.id}">
     <label>¿Cómo estabas?<select name="animo">${opciones(ANIMOS.map((a, i) => [String(i), a || 'Sin apuntar']), String(d.animo))}</select></label>
-    <label>Error principal<select name="error">${opciones([['', 'Sin apuntar'], ...ERRORES.map(x => [x, x] as [string, string])], d.error)}</select></label>
+    <label>Error principal<select name="error">${opciones([['', 'Sin apuntar'], ...TEMAS.map(x => [x, x] as [string, string])], d.error)}</select></label>
     <label>Qué te llevas de esta partida<textarea name="nota" rows="3">${esc(d.nota)}</textarea></label></form></section></div>
   ${p.rival && mio ? `<section class="panel"><h2>Notas de ${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}</h2>${notaMatchup(p.campeon, p.rival)}</section>` : ''}
   <section class="panel"><label>¿Rol mal detectado?<select data-c="corregir" data-id="${p.id}">${opciones([...(p.rol ? [] : [['', 'Sin detectar'] as [string, string]]), ...Object.entries(ROLES)], p.rol ?? '')}</select></label></section>`;
@@ -275,10 +285,31 @@ function draft() {
     ${mio && rival ? `<p>${mu.length ? `Has ganado ${mu.filter(p => p.gana).length} de ${mu.length}. Oro al 15 de media: ${formato('oro15', media(mu.map(p => p.metricas.oro15)))}.` : 'Nunca has jugado este matchup, al menos en el historial guardado.'}</p>${notaMatchup(mio, rival)}` : vacio('Elige los dos campeones para ver tu historial y tus notas.')}</section></div>`;
 }
 
+const dia = (t: number) => new Date(t).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
+function resumenSemana(r: MiRol) {
+  const s = resumir(e, r, otroLunes(lunes(Date.now()), -atras)), domingo = new Date(s.a); domingo.setDate(domingo.getDate() - 1);
+  const hay = e.partidas.some(p => p.rol === r && p.fecha < s.de), o = e.objetivos[r], f = s.foco, t = s.tocaba;
+  const cab = `<div class="filtros"><div class="grupo" role="group" aria-label="Rol">${(['TOP', 'BOTTOM'] as MiRol[]).map(x => boton('rol', x, ROLES[x], 'accion', `aria-pressed="${x === r}"`)).join('')}</div>
+    <div class="grupo" role="group" aria-label="Semana">${boton('atras', atras + 1, '← Anterior', 'accion', hay ? '' : 'disabled')}${boton('atras', atras - 1, 'Siguiente →', 'accion', atras ? '' : 'disabled')}</div></div>
+    <h2 class="banda">${atras ? '' : 'Esta semana, '}${atras ? 'D' : 'd'}el ${dia(s.de)} al ${dia(domingo.getTime())}</h2>`;
+  if (!s.n) return `<section>${cab}${vacio(`Ninguna partida de ${ROLES[r]} esta semana.`)}</section>`;
+  const w = (n: number, de: number) => pct(n / de * 100);
+  return `<section>${cab}
+  <section class="panel foco repaso"><div><h2>La única cosa para ${atras ? 'la semana siguiente' : 'lo que queda'}</h2>${f ? `<p><span class="inv">${FALLOS[f.clave].nombre}</span></p><p><b>${FALLOS[f.clave].regla}</b></p>
+    <p>${f.falla ? `Te pasa en ${f.falla} de ${f.de} partidas` : 'El repaso no lo ve, pero tú sí'}${f.propias ? `${f.falla ? ', y ' : ': '}lo has apuntado en ${f.propias}` : ''}.</p>
+    ${o?.clave === f.clave ? '<p>Ya es tu objetivo.</p>' : ''}<div class="grupo">${o?.clave === f.clave ? '' : boton('ponObjetivo', f.clave, 'Ponerlo de objetivo')}${f.peor ? boton('abrirEn', `${f.peor.id}:${f.peor.t}`, 'Ver la peor') : ''}</div>`
+    : `<p>${s.n < BASTANTES ? `Con ${plural(s.n, 'partida', 'partidas')} no se saca nada en claro. Hacen falta ${BASTANTES}.` : 'Ningún fallo se repite lo bastante. Sigue así.'}</p>`}</div>
+  ${t ? `<p class="pie">Lo que tocaba: <b>${FALLOS[t.clave].nombre}</b>. ${{ mejor: '<span class="inv">Mejor</span>', peor: 'Peor', igual: 'Más o menos igual' }[t.va]}: de ${t.antes} de ${t.deAntes} partidas a ${t.ahora} de ${t.deAhora}.</p>` : ''}</section>
+  <div class="dos"><section class="panel"><h2>Contra la semana anterior</h2><p>${s.ganadas} ganadas de ${s.n} (${w(s.ganadas, s.n)})${s.antes.n ? `. Antes, ${s.antes.ganadas} de ${s.antes.n} (${w(s.antes.ganadas, s.antes.n)})` : ''}.</p>
+    ${s.metricas.length ? `<table><thead><tr><th>Media</th><th>Antes</th><th>Ahora</th><th></th></tr></thead><tbody>${s.metricas.map(m => `<tr><td>${METRICAS[m.metrica].corto}</td><td>${formato(m.metrica, m.antes)}</td><td><b>${formato(m.metrica, m.ahora)}</b></td><td>${{ mejor: '<span class="inv">Mejor</span>', peor: 'Peor', igual: 'Igual' }[cambio(m)]}</td></tr>`).join('')}</tbody></table>${s.n < 10 || s.antes.n < 10 ? '<p class="pie">Son pocas partidas: tómatelo como una pista, no como una sentencia.</p>' : ''}` : vacio(`Para comparar hacen falta ${BASTANTES} partidas en cada semana.`)}</section>
+  <section class="panel"><h2>Lo que más se repite</h2>${s.fallos.length ? `<ul class="errores">${s.fallos.slice(0, 5).map(x => `<li><span>${PASA[x.clave]}</span><b>${x.falla} de ${x.de}</b><div class="avance" style="--p:${x.falla / x.de * 100}%"><i></i></div></li>`).join('')}</ul>` : vacio('Nada que se repita.')}</section></div>
+  <section class="panel"><h2>Tus notas de la semana</h2>${s.notas.length ? `<ul class="jugadas">${s.notas.map(({ partida: p, marca: m }) => `<li>${boton('abrirEn', `${p.id}:${m.t}`, reloj(m.t), 'accion hora', `aria-label="Abrir la partida en el ${reloj(m.t)}"`)}<div><b>${esc(textoNota(m))}</b><span>${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}, ${fecha(p.fecha)}</span></div></li>`).join('')}</ul>` : vacio('Ninguna. Al ver el vídeo de una partida, pulsa «Apuntar» y se queda en ese minuto.')}</section></section>`;
+}
 function semana() {
   const ahora = Date.now(), err = errores(recientes(e.partidas).slice(0, 50), e.diario), r = rolActual(), sug = evaluar(mias().slice(0, 20), e.ajustes.metas[r])[0]?.metrica ?? 'csMin';
   const max = err[0]?.n ?? 1;
-  return titulo('Esta semana') + `<p class="sub"><span class="banda">De lunes a domingo. Se ponen a cero solas y se cuentan con cada partida</span></p>${avisoRacha()}
+  const arriba = titulo('Semana') + `<p class="sub"><span class="banda">De lunes a domingo, con todo lo que has jugado y apuntado</span></p>${avisoRacha()}` + resumenSemana(r);
+  return arriba + `<h2 class="banda">Metas de esta semana</h2>
   ${e.semana.length ? `<ul class="metas">${e.semana.map(m => {
     const x = progreso(m, e.partidas, ahora), listo = x.hechas >= m.veces;
     return `<li class="panel"><div class="cab"><h2>${METRICAS[m.metrica].nombre} ${METRICAS[m.metrica].menos ? '≤' : '≥'} ${formato(m.metrica, m.valor)}</h2>${boton('metaFuera', m.id, 'Quitar', 'accion', `aria-label="Quitar meta de ${METRICAS[m.metrica].nombre}"`)}</div>
@@ -349,7 +380,7 @@ function pintar() {
   $('conexion').innerHTML = `<span class="banda">${e.demo ? 'Demo con datos inventados' : e.conectado ? esc(e.nombre) : 'Cliente del LoL cerrado'}${e.grabando ? '. Grabando' : ''}</span>${e.conectado ? boton('sincronizar', '', e.sincronizando ? 'Leyendo…' : 'Actualizar', 'accion', e.sincronizando ? 'disabled' : '') : ''}`;
   $('vista').innerHTML = (e.novedad ? `<div class="novedad"><p>Versión ${esc(e.novedad)} lista. Se instala al cerrar la app.</p>${boton('instalarVersion', '', 'Reiniciar ahora')}</div>` : '') + PANTALLAS[vista]() + (e.aviso ? `<p class="racha">${esc(e.aviso)}</p>` : '');
   const k = vista === 'partidas' ? suelto || String(abierta ?? '') : '', v = e.videos[k];
-  visor.poner(document.getElementById('visor'), v ? { clave: k, clips: v.clips, momentos: momentos(e.partidas.find(p => String(p.id) === k)) } : null);
+  visor.poner(document.getElementById('visor'), v ? { clave: k, clips: v.clips, momentos: momentos(k) } : null);
   document.querySelectorAll<HTMLElement>('.grafica').forEach((el, i) => dibujos[i](el));
   document.querySelectorAll<HTMLImageElement>('.cara img').forEach(i => { i.onerror = () => i.parentElement!.remove(); });
   $('globo').hidden = true;
@@ -391,7 +422,12 @@ document.addEventListener('click', async ev => {
   if (!b) return;
   const v = b.dataset.v!;
   switch (b.dataset.a) {
-    case 'ir': vista = v as Vista; abierta = null; suelto = ''; pintar(); scrollTo(0, 0); break;
+    case 'ir': vista = v as Vista; atras = 0; abierta = null; suelto = ''; pintar(); scrollTo(0, 0); break;
+    case 'atras': atras = Math.max(0, Number(v)); pintar(); break;
+    case 'verSemana': vista = 'semana'; atras = 1; pintar(); scrollTo(0, 0); void hacer('semanaVista'); break;
+    case 'ponObjetivo': await hacer('objetivo', { rol: rolActual(), clave: v }); await repintar(); break;
+    case 'marcaFuera': { const i = v.indexOf(':'); await hacer('marcaFuera', { clave: v.slice(0, i), id: v.slice(i + 1) }); await repintar(); break; }
+    case 'abrirEn': { const [id, t] = v.split(':').map(Number); vista = 'partidas'; suelto = ''; abierta = id; pintar(); scrollTo(0, 0); if (visor.clave === String(id) && visor.tiene(t)) { visor.ver(t); visor.el.scrollIntoView({ block: 'center' }); } break; }
     case 'rol': rol = v as MiRol; pintar(); elegir(); break;
     case 'tienda': await hacer('tienda'); break;
     case 'runas': { const r = await hacer('runas'); if (r.ok) avisar(e.enRunas || 'Puestas en el cliente.'); break; }
@@ -401,8 +437,8 @@ document.addEventListener('click', async ev => {
     case 'verMetrica': metrica = v as Metrica; pintar(); break;
     case 'cola': cola = v; pintar(); break;
     case 'abrir': vista = 'partidas'; suelto = ''; abierta = Number(v); pintar(); scrollTo(0, 0); break;
-    case 'ver': { const [id, t] = v.split(':').map(Number);
-      if (visor.clave === String(id) && visor.tiene(t)) { visor.ver(t); visor.el.scrollIntoView({ block: 'center' }); break; }
+    case 'ver': { const [k, s] = v.split(':'), id = Number(k), t = Number(s);
+      if (visor.clave === k && visor.tiene(t)) { visor.ver(t); visor.el.scrollIntoView({ block: 'center' }); break; }
       const r = await hacer('repeticion', { id, t }); if (r.valor) avisar(r.valor); break; }
     case 'saltar': { const r = await hacer('saltar'); await repintar(); if (r.ok) avisar(e.ajustes.saltar ? 'Activado. Vale para la próxima repetición que abras.' : 'Desactivado.'); break; }
     case 'suelto': suelto = v; pintar(); scrollTo(0, 0); break;
@@ -445,7 +481,7 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && x) void meter(x[0]);
   if (ev.key === 'Escape') { busca = (ev.target as HTMLInputElement).value = ''; $('hallados').innerHTML = ''; }
 });
-document.addEventListener('input', ev => { if ((ev.target as Element).closest('form')) sucio = true; });
+document.addEventListener('input', ev => { if ((ev.target as Element).closest('form:not(.nota)')) sucio = true; });
 document.addEventListener('change', async ev => {
   const t = ev.target as HTMLInputElement, f = t.closest('form');
   if (f?.dataset.auto) { sucio = false; await hacer(f.dataset.auto, { ...f.dataset, ...Object.fromEntries(new FormData(f)) }); return; }
@@ -479,6 +515,14 @@ document.addEventListener('mousemove', ev => {
   globo.style.left = Math.min(ev.clientX + 14, innerWidth - globo.offsetWidth - 8) + 'px';
   globo.style.top = Math.max(8, ev.clientY - globo.offsetHeight - 12) + 'px';
 });
+visor.apuntar = async x => {
+  const r = await hacer('marca', x);
+  if (!r.ok) return false;
+  // a pantalla completa no se repinta todo, que se saldría
+  if (document.fullscreenElement) { e = await window.elo.estado(); visor.marcar(momentos(x.clave)); pendiente = true; } else await repintar();
+  return true;
+};
+document.addEventListener('fullscreenchange', () => { if (pendiente && !escribiendo()) pintar(); });
 let relojTam: ReturnType<typeof setTimeout>;
 addEventListener('resize', () => { clearTimeout(relojTam); relojTam = setTimeout(() => { if (escribiendo()) pendiente = true; else pintar(); }, 150); });
 window.elo.alAbrir(id => { if (!escribiendo()) { vista = 'partidas'; suelto = ''; abierta = id; pintar(); scrollTo(0, 0); } });

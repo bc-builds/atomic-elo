@@ -24,6 +24,8 @@ export interface Repaso { v: number; hay: boolean; mal: Jugada[]; bien: Jugada[]
 /** «desde» es la última partida antes de ponerlo; «meta», en cuántas de las últimas cinco no te tiene que pasar */
 export interface Objetivo { clave: Jugada['clave']; desde: number; meta: number; antes: { falla: number; de: number } }
 export interface Logro { rol: MiRol; clave: Jugada['clave']; fecha: number; antes: Objetivo['antes']; meta: number }
+/** Una nota tuya en un minuto de la partida, en segundos */
+export interface Marca { id: string; t: number; texto: string; tema: string }
 export interface Diario { animo: number; error: string; nota: string }
 export interface Meta { id: string; rol: MiRol; metrica: Metrica; valor: number; veces: number }
 export interface Rango { fecha: number; tier: string; division: string; lp: number; total: number }
@@ -75,6 +77,10 @@ export interface Datos {
   paginaRunas: { id: number; nombre: string } | null;
   objetivos: Partial<Record<MiRol, Objetivo>>;
   logros: Logro[];
+  /** tus notas en el vídeo, por partida */
+  marcas: Record<string, Marca[]>;
+  /** el lunes de la última semana cuyo resumen ya has visto */
+  semanaVista: number;
   /** por partida; las que no salen en el historial llevan una clave propia */
   videos: Record<string, Video>;
   /** cuentas de las que ya se ha mirado el historial entero */
