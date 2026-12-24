@@ -1,7 +1,7 @@
 import { leerMinutos } from './fases';
 import { repasar } from './repaso';
 import { leerBot } from './repasobot';
-import type { Partida, Pista, Rol } from './tipos';
+import type { Metrica, Partida, Pista, Rol } from './tipos';
 
 export const COLAS: Record<number, string> = { 420: 'SoloQ', 440: 'Flex', 400: 'Normal', 430: 'Normal', 490: 'Rápida' };
 const SMITE = 11;
@@ -42,23 +42,35 @@ export function leerPartida(j: any, tl: any, puuid: string, pista?: Pista, extra
   const rivales = j.participants.filter((p: any) => p.teamId !== yo.teamId);
   const rival = rivales.find((p: any) => p.championId === pista?.rival) ?? (rol && rivales.find((p: any) => mapa.get(p.participantId) === rol)) ?? null;
 
-  const min = j.gameDuration / 60, s = yo.stats;
-  const suma = (clave: string) => j.participants.filter((p: any) => p.teamId === yo.teamId).reduce((n: number, p: any) => n + (p.stats[clave] ?? 0), 0);
-  const parte = (x: number, total: number) => total ? x / total * 100 : null;
-
+  const s = yo.stats;
   const cuadros: any[] = tl?.frames ?? [];
   const en = (m: number, id: number) => cuadros.find(f => Math.round(f.timestamp / 60000) === m)?.participantFrames?.[id];
-  const f10 = en(10, pid);
   const oro: number[] = [];
   if (rival) for (let m = 0; ; m++) {
     const a = en(m, pid), b = en(m, rival.participantId);
     if (!a || !b) break;
     oro.push(a.totalGold - b.totalGold);
   }
-  const muertes = cuadros.flatMap(f => f.events ?? []).filter((e: any) => e.type === 'CHAMPION_KILL' && e.victimId === pid)
+  const caidas = (id: number) => cuadros.flatMap(f => f.events ?? []).filter((e: any) => e.type === 'CHAMPION_KILL' && e.victimId === id)
     .map((e: any) => ({ t: Math.round(e.timestamp / 1000), solo: e.killerId > 0 && !e.assistingParticipantIds?.length }))
     .sort((a, b) => a.t - b.t);
-  const hayTl = cuadros.length > 0;
+  const muertes = caidas(pid), hayTl = cuadros.length > 0;
+  /** Las métricas de cualquiera de los diez */
+  const medir = (p: any, oro15: number | null, m = caidas(p.participantId)): Record<Metrica, number | null> => {
+    const min = j.gameDuration / 60, s = p.stats, f = en(10, p.participantId);
+    const suma = (clave: string) => j.participants.filter((q: any) => q.teamId === p.teamId).reduce((n: number, q: any) => n + (q.stats[clave] ?? 0), 0), parte = (x: number, total: number) => total ? x / total * 100 : null;
+    return {
+      csMin: csDe(p) / min,
+      cs10: f ? f.minionsKilled + f.jungleMinionsKilled : null,
+      oro15,
+      muertes: s.deaths,
+      muertesLinea: hayTl ? m.filter(x => x.t < 14 * 60).length : null,
+      muertesSolo: hayTl ? m.filter(x => x.solo).length : null,
+      kp: parte(s.kills + s.assists, suma('kills')),
+      dano: parte(s.totalDamageDealtToChampions ?? 0, suma('totalDamageDealtToChampions')),
+      vision: (s.visionScore ?? 0) / min,
+    };
+  };
 
   const papeles = new Map(mapa);
   if (rol) papeles.set(pid, rol);
@@ -71,17 +83,7 @@ export function leerPartida(j: any, tl: any, puuid: string, pista?: Pista, extra
     id: j.gameId, puuid, fecha: j.gameCreation, dur: j.gameDuration, cola: j.queueId,
     campeon: yo.championId, rival: rival?.championId ?? null, rol,
     gana: !!s.win, k: s.kills, d: s.deaths, a: s.assists, cs: csDe(yo),
-    metricas: {
-      csMin: csDe(yo) / min,
-      cs10: f10 ? f10.minionsKilled + f10.jungleMinionsKilled : null,
-      oro15: oro[15] ?? null,
-      muertes: s.deaths,
-      muertesLinea: hayTl ? muertes.filter(m => m.t < 14 * 60).length : null,
-      muertesSolo: hayTl ? muertes.filter(m => m.solo).length : null,
-      kp: parte(s.kills + s.assists, suma('kills')),
-      dano: parte(s.totalDamageDealtToChampions ?? 0, suma('totalDamageDealtToChampions')),
-      vision: (s.visionScore ?? 0) / min,
-    },
+    metricas: medir(yo, oro[15] ?? null, muertes), suyo: rival ? medir(rival, oro[15] == null ? null : -oro[15]) : null,
     oro, muertes, minutos: leerMinutos(cuadros, j.gameDuration, pid, rival?.participantId ?? null),
     roles: j.participants.flatMap((p: any) => { const r = mapa.get(p.participantId); return r ? [[p.championId, r] as [number, Rol]] : []; }),
     builds: j.participants.flatMap((p: any) => {

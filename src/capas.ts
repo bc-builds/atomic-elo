@@ -5,10 +5,10 @@ export type NombreCapa = 'general' | 'objetos' | 'carga';
 export const CAPAS: Record<NombreCapa, { nombre: string; que: string; ajuste: 'overlay' | 'compras' | 'carga'; pos: 'overlayPos' | 'comprasPos' | 'avisoPos'; ancho: number; alto: number; /** lo que crece al colocarlo, para el botón de quitar */ mueve: number; partes: [clave: string, nombre: string, alto: number][] }> = {
   general: { nombre: 'Overlay de partida', que: 'Tu CS, el oro, la visión, tu rival y los objetivos.', ajuste: 'overlay', pos: 'overlayPos', ancho: 272, alto: 236, mueve: 30,
     partes: [['cs', 'CS por minuto y diferencia', 45], ['oro', 'Oro sin gastar', 20], ['vision', 'Visión', 20], ['rival', 'Nivel y CS de tu rival', 20], ['ventaja', 'Ventaja en objetos', 20], ['objetivos', 'Dragón, larvas, heraldo y barón', 60], ['pie', 'Recordatorios y ayuda de Tab', 18]] },
-  objetos: { nombre: 'Overlay de objetos', que: 'Lo que puedes comprar ya con tu oro.', ajuste: 'compras', pos: 'comprasPos', ancho: 272, alto: 314, mueve: 30,
-    partes: [['meta', 'El objeto que toca y su barra', 60], ['luego', 'Lo que te falta después', 118], ['consejo', 'Cambios que pide la partida', 0]] },
-  carga: { nombre: 'Tarjeta de la pantalla de carga', que: 'Contra quién juegas y lo que tienes que recordar.', ajuste: 'carga', pos: 'avisoPos', ancho: 440, alto: 470, mueve: 0,
-    partes: [['objetivo', 'Tu objetivo', 77], ['peligro', 'El peligro del cruce', 77], ['con', 'Cómo jugar con tu support', 77], ['nota', 'Lo que apuntaste', 77]] },
+  objetos: { nombre: 'Overlay de objetos', que: 'Lo que puedes comprar ya con tu oro.', ajuste: 'compras', pos: 'comprasPos', ancho: 272, alto: 346, mueve: 30,
+    partes: [['meta', 'El objeto que toca, su barra y otras opciones', 92], ['luego', 'Lo que te falta después', 118], ['consejo', 'Cambios que pide la partida', 0]] },
+  carga: { nombre: 'Tarjeta de la pantalla de carga', que: 'Contra quién juegas y lo que tienes que recordar.', ajuste: 'carga', pos: 'avisoPos', ancho: 440, alto: 547, mueve: 0,
+    partes: [['rival', 'Quién es tu rival de línea', 77], ['objetivo', 'Tu objetivo', 77], ['peligro', 'El peligro del cruce', 77], ['con', 'Cómo jugar con tu support', 77], ['nota', 'Lo que apuntaste', 77]] },
 };
 export const NOMBRES = Object.keys(CAPAS) as NombreCapa[];
 export const TAMANOS: [number, string][] = [[80, 'Pequeño'], [100, 'Normal'], [120, 'Grande'], [140, 'Muy grande']];

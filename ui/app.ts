@@ -15,10 +15,13 @@ import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
 import type { Baneo, Build, Despues, Estado, Jugada, Leccion, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
+import { contraMiElo, BASTAN } from '../src/elo';
+import { AVISOS } from '../src/voz';
+import { Carrete, type Toma } from './carrete';
 import { peores, Visor, type Momento } from './visor';
 
 declare const window: Window & { elo: {
-  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: (toca: boolean) => void): void; alAbrir(f: (id: number) => void): void } };
+  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: (toca: boolean) => void): void; alAbrir(f: (id: number) => void): void; alDecir(f: (texto: string, volumen: number) => void): void } };
 
 type Vista = 'inicio' | 'partidas' | 'draft' | 'semana' | 'ajustes';
 const VISTAS: Record<Vista, string> = { inicio: 'Inicio', partidas: 'Partidas', draft: 'Draft', semana: 'Semana', ajustes: 'Ajustes' };
@@ -28,7 +31,8 @@ const ANIMOS = ['', 'Fatal', 'Mal', 'Normal', 'Bien', 'Genial'];
 let e: Estado;
 let vista: Vista = 'inicio', rol: MiRol | null = null, cola = 'solo', metrica: Metrica = 'csMin', abierta: number | null = null;
 let dMio = 0, dRival = 0, dSocio = 0, dSop = 0, sucio = false, pendiente = false, repasada = 0, busca = '';
-const visor = new Visor();
+const visor = new Visor(), carrete = new Carrete();
+let muertes: { partida?: number; rival?: number; causa?: string } | null = null; // qué muertes se están viendo seguidas
 let cambiando = 0, para: Opcion[] = [], buscaObj = ''; // el objeto de la build que estás cambiando y lo que cabe en su hueco
 let atras = 0; // semanas hacia atrás en el resumen
 let suelto = ''; // vídeo abierto de una partida que no está en el historial
@@ -100,6 +104,7 @@ function inicio() {
     <p class="actual"><span class="pct">${formato(foco.metrica, foco.valor)}</span>Meta: ${formato(foco.metrica, foco.meta)}</p>` : '<div><h2>Cumples todas tus metas</h2><p>Súbelas un poco en Ajustes para seguir apretando.</p></div>'}</section>`}
   <section><h2 class="banda">Tus medias, de peor a mejor</h2><ul class="casillas">${notas.map(n => casilla(n, true)).join('')}</ul></section>
   ${r_ === 'BOTTOM' ? panelBotMedia(todas.slice(0, 40)) : ''}
+  ${panelElo(todas.slice(0, 40), r_)}
   ${panelMinions(todas.slice(0, 40), r_)}
   <section class="panel"><div class="cab"><h2>Partida a partida</h2><select data-c="metrica" aria-label="Métrica">${opciones(CLAVES.map(m => [m, METRICAS[m].nombre]), metrica)}</select></div>
     ${serie.length ? `<p class="leyenda"><i></i>Victoria <i class="hueco"></i>Derrota</p>` + grafica(`${M.nombre}, partida a partida`, el => linea(el, { bolas: true, cero: M.signo, fmt: n => formato(metrica, n), ref: { y: metas[metrica], nombre: `Meta ${formato(metrica, metas[metrica])}` },
@@ -118,11 +123,63 @@ function inicio() {
   </div>`;
 }
 
+/** Tus muertes con vídeo, de la partida más nueva a la más vieja */
+function tomas(x: { partida?: number; rival?: number; causa?: string } = {}): Toma[] {
+  return recientes(e.partidas.filter(p => e.videos[p.id] && (!x.partida || p.id === x.partida) && (!x.rival || p.rival === x.rival))).flatMap(p => p.muertes.flatMap((m): Toma[] => {
+    const clip = e.videos[p.id].clips.find(c => m.t >= c.de && m.t <= c.de + c.dur), j = p.repaso?.mal.find(j => Math.abs(j.t - m.t) <= 3);
+    return clip ? [{ clave: String(p.id), t: m.t, clip, cab: `${campeon(p.campeon)} contra ${campeon(p.rival)}`, texto: j?.texto ?? (m.solo ? 'Mueres en 1 contra 1.' : 'Mueres.'), consejo: j?.consejo ?? '', causa: j && esFallo(j.clave) ? FALLOS[j.clave].nombre : m.solo ? 'En 1 contra 1' : 'Otras' }] : [];
+  })).filter(t => !x.causa || t.causa === x.causa).slice(0, 40);
+}
+const botonMuertes = (x: { partida?: number; rival?: number }, t: string) => { const n = tomas(x).length; return n ? boton('muertes', JSON.stringify(x), `${t} (${n})`) : ''; };
+function detalleMuertes() {
+  const x = muertes!, todas = tomas({ ...x, causa: undefined }), l = tomas(x), causas = new Map<string, number>();
+  for (const t of todas) causas.set(t.causa, (causas.get(t.causa) ?? 0) + 1);
+  return `${boton('volver', '', '← Partidas')}${titulo('Tus muertes')}<p class="sub"><span class="banda">${x.rival ? `Contra ${esc(campeon(x.rival))}` : x.partida ? 'De una partida' : 'De tus partidas grabadas'}, una detrás de otra</span></p>
+  ${causas.size > 1 ? `<div class="chapas">${boton('causa', '', `Todas (${todas.length})`, 'accion', `aria-pressed="${!x.causa}"`)}${[...causas].sort((a, b) => b[1] - a[1]).map(([c, n]) => boton('causa', c, `${esc(c)} (${n})`, 'accion', `aria-pressed="${x.causa === c}"`)).join('')}</div>` : ''}
+  ${l.length ? `<section class="panel"><div id="carrete"></div><div class="cab"><p class="pie">Cada una empieza 15 segundos antes. Teclas: espacio, N (siguiente) y P (anterior).</p><div class="grupo">${boton('tomaClip', '', 'Guardar este clip')}${boton('tomaAbrir', '', 'Abrir la partida')}</div></div>
+  <ul class="tomas">${l.map((t, i) => `<li>${boton('toma', i, reloj(t.t), 'accion hora', `data-globo="${esc(`${t.cab}. ${t.texto}`)}" aria-label="${esc(`${t.cab}, minuto ${reloj(t.t)}`)}"`)}</li>`).join('')}</ul></section>` : vacio('No hay ninguna con vídeo.')}`;
+}
+const marcarToma = (i: number) => document.querySelectorAll('.tomas button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+carrete.alCambiar = marcarToma;
+
+/** Tú contra los que te ponen delante, en las mismas partidas */
+function panelElo(l: Partida[], r: MiRol) {
+  const x = contraMiElo(l), ult = (e.rangos[e.puuid] ?? []).at(-1);
+  if (!x) return `<section class="panel"><h2>Tú contra tu elo</h2>${vacio(`Hacen falta ${BASTAN} partidas con los datos de tu rival. Las que ya tenías se vuelven a leer solas al abrir el cliente del LoL.`)}</section>`;
+  const peor = x.filas[0], mejor = x.filas.at(-1)!, M = (c: typeof peor) => METRICAS[c.metrica];
+  return `<section class="panel"><div class="cab"><div><h2>Tú contra tu elo${ult ? `: ${esc(nombreTotal(ult.total))}` : ''}</h2><p>Tus rivales de línea en tus últimas ${x.n} partidas de ${ROLES[r]}, que son los que hay a tu nivel.</p></div>${x.filas.some(f => f.gana != null) ? boton('metasElo', r, 'Ponerme sus medias de meta', 'accion', 'data-globo="Las que hacen cuando te ganan. Cambia tus metas de este rol"') : ''}</div>
+  <table><thead><tr><th>Media</th><th>Tú</th><th>Ellos</th><th>Ellos cuando te ganan</th></tr></thead><tbody>${x.filas.map(f => `<tr><td>${M(f).corto}</td><td><b class="${f.dist > .3 ? 'gana' : ''}">${formato(f.metrica, f.yo)}</b></td><td><b class="${f.dist < -.3 ? 'gana' : ''}">${formato(f.metrica, f.ellos)}</b></td><td>${formato(f.metrica, f.gana)}</td></tr>`).join('')}</tbody></table>
+  <p class="consejo">${peor.dist < -.3 ? `<b>Donde más te sacan: ${M(peor).nombre}.</b> ${CONSEJOS[r][peor.metrica]}` : '<b>No te sacan en nada.</b> Sube tus metas.'}${mejor.dist > .3 ? ` Donde más les sacas: ${M(mejor).nombre}.` : ''}</p></section>`;
+}
+/** Quién es el de delante. Solo en partida */
+function panelFicha() {
+  const f = e.ficha;
+  if (!f) return '';
+  return `<section class="panel ficha"><h2>Tu rival: ${esc(campeon(f.campeon))}${f.rango ? `, ${esc(f.rango)}` : ''}</h2>${f.oculto ? '<p>Tiene el perfil oculto, así que no lo miro.</p>' : f.frases.map(t => `<p>${esc(t)}</p>`).join('') || '<p>No hay partidas suyas para sacar nada.</p>'}<p class="pie">Sale de su historial en el cliente. No se guarda.</p></section>`;
+}
+const vozEs = () => speechSynthesis.getVoices().filter(v => /^es/i.test(v.lang)).sort((a, b) => Number(/ES$/i.test(b.lang)) - Number(/ES$/i.test(a.lang)))[0];
+speechSynthesis.getVoices(); // la primera vez viene vacía: así ya están cuando haga falta
+function decir(t: string, volumen: number) {
+  const x = new SpeechSynthesisUtterance(t), v = vozEs();
+  x.lang = 'es-ES'; x.volume = volumen / 100; x.rate = 1.1; if (v) x.voice = v;
+  // si va con retraso, lo que quedaba por decir ya no vale
+  if (speechSynthesis.pending) speechSynthesis.cancel();
+  speechSynthesis.speak(x);
+}
+function panelVoz() {
+  const a = e.ajustes;
+  return `<section class="panel"><div class="cab"><div><h2>Avisos por voz</h2><p>Te los dice en partida para que no tengas que mirar. Marca los que quieras.</p></div>${boton('probarVoz', '', 'Probar la voz')}</div>
+  <form data-auto="voz">${Object.entries(AVISOS).map(([k, t]) => `<label class="marca"><input type="checkbox" name="${k}" ${a.voz.includes(k) ? 'checked' : ''}><span>${t}</span></label>`).join('')}
+  <label>Volumen (%)<input name="vozVol" type="number" min="0" max="100" required value="${a.vozVol}"></label></form>
+  <p class="pie">Solo dice lo que ya enseña el juego o el overlay.</p></section>`;
+}
+
 function partidas() {
+  if (muertes) return detalleMuertes();
   const l = recientes(e.partidas.filter(enCola)).slice(0, 100);
   if (suelto && e.videos[suelto]) return detalleSuelto(suelto);
   if (abierta != null) { const p = e.partidas.find(x => x.id === abierta); if (p) return detalle(p); abierta = null; }
-  return titulo('Partidas') + filtros().replace(/<div class="grupo" role="group" aria-label="Rol">.*?<\/div>/s, '') + (l.length ? `<ul class="lista">${l.map(p => `<li>${boton('abrir', p.id,
+  return titulo('Partidas') + filtros().replace(/<div class="grupo" role="group" aria-label="Rol">.*?<\/div>/s, '') + ((b => b && `<p class="expres">${b}</p>`)(botonMuertes({}, 'Ver tus últimas muertes seguidas'))) + (l.length ? `<ul class="lista">${l.map(p => `<li>${boton('abrir', p.id,
     `${cara(p.campeon)}<span class="res ${p.gana ? 'inv' : ''}">${p.gana ? 'Victoria' : 'Derrota'}</span><span><b>${esc(campeon(p.campeon))}</b> contra ${esc(campeon(p.rival))}</span><span>${p.rol ? ROLES[p.rol] : '–'}</span><span>${p.k}/${p.d}/${p.a}</span><span>${formato('csMin', p.metricas.csMin)} CS/min</span><span>${fecha(p.fecha)}</span><span>${[e.videos[p.id] && 'Vídeo', e.diario[p.id] && 'Anotada'].filter(Boolean).join(', ')}</span>`, 'filaPartida')}</li>`).join('')}</ul>` : sinPartidas()) + sueltos();
 }
 
@@ -137,7 +194,7 @@ function panelVideo(k: string) {
   const v = e.videos[k];
   if (!v) return `<section class="panel"><div class="cab"><div><h2>Vídeo</h2><p>${e.ajustes.grabar ? 'Esta partida no está grabada. Las siguientes sí se verán aquí.' : 'Graba tus partidas y míralas aquí, con tus fallos marcados. Se guardan en tu PC y ocupan alrededor de 1 GB cada una.'}</p></div>${e.ajustes.grabar ? '' : boton('grabar', '', 'Activar grabación')}</div></section>`;
   return `<section class="panel"><div id="visor"></div><div class="cab"><p class="pie">■ a mejorar &nbsp; □ bien hecho &nbsp; × muerte &nbsp; ◆ tu nota. Teclas: espacio, A (apuntar), flechas (5 s), N y P (momentos), coma y punto (imagen a imagen), F.</p>
-  <div class="grupo">${e.player ? boton('videoPlayer', k, 'Ver en Player') : ''}${boton('videoFijo', k, v.fijo ? 'Conservar: sí' : 'Conservar: no', 'accion', `aria-pressed="${!!v.fijo}" data-globo="Si dices que sí, no se borra al llenarse el espacio"`)}${boton('videoBorrar', k, `Borrar (${gigas(tamano(v))})`)}</div></div></section>`;
+  <div class="grupo">${e.player ? boton('videoPlayer', k, 'Ver en Player') : ''}${!v.recortado && e.partidas.some(p => String(p.id) === k && p.muertes.length) ? boton('videoMuertes', k, 'Dejar solo mis muertes', 'accion', 'data-globo="Borra el resto del vídeo para que ocupe mucho menos"') : ''}${boton('videoFijo', k, v.fijo ? 'Conservar: sí' : 'Conservar: no', 'accion', `aria-pressed="${!!v.fijo}" data-globo="Si dices que sí, no se borra al llenarse el espacio"`)}${boton('videoBorrar', k, `Borrar (${gigas(tamano(v))})`)}</div></div></section>`;
 }
 const textoNota = (m: Marca) => [m.tema, m.texto].filter(Boolean).join('. ');
 /** Tus notas de una partida. Si se borra el vídeo, se quedan */
@@ -268,7 +325,7 @@ function detalle(p: Partida) {
   ${p.oro.length > 1 ? `<section class="panel"><h2>Oro contra ${esc(campeon(p.rival))}</h2>${grafica('Diferencia de oro por minuto', el => linea(el, { cero: true, fmt: n => formato('oro15', n), puntos: p.oro.map((y, m) => ({ y, eje: `min ${m}`, globo: `Minuto ${m}: ${formato('oro15', y)} de oro` })) }),
     p.oro.map((y, m) => [String(m), formato('oro15', y)]), ['Minuto', 'Diferencia'])}</section>` : ''}
   ${mio ? panelFases(p, mio) : ''}
-  <div class="dos"><section class="panel"><h2>Tus muertes</h2>${p.muertes.length ? `<p>${solas ? `${plural(solas, 'fue', 'fueron')} en 1 contra 1. ` : ''}Pulsa una para verla en ${e.videos[p.id] ? 'el vídeo' : 'la repetición'}.</p><ul class="muertes">${p.muertes.map(m => `<li>${botonVer(p, m.t, m.solo ? ' 1c1' : '')}</li>`).join('')}</ul>` : vacio(p.d ? 'El cliente no ha dado los minutos.' : 'Ninguna. Así sí.')}</section>
+  <div class="dos"><section class="panel"><div class="cab"><h2>Tus muertes</h2>${botonMuertes({ partida: p.id }, 'Verlas seguidas')}</div>${p.muertes.length ? `<p>${solas ? `${plural(solas, 'fue', 'fueron')} en 1 contra 1. ` : ''}Pulsa una para verla en ${e.videos[p.id] ? 'el vídeo' : 'la repetición'}.</p><ul class="muertes">${p.muertes.map(m => `<li>${botonVer(p, m.t, m.solo ? ' 1c1' : '')}</li>`).join('')}</ul>` : vacio(p.d ? 'El cliente no ha dado los minutos.' : 'Ninguna. Así sí.')}</section>
   <section class="panel"><h2>Diario</h2><form data-auto="diario" data-id="${p.id}">
     <label>¿Cómo estabas?<select name="animo">${opciones(ANIMOS.map((a, i) => [String(i), a || 'Sin apuntar']), String(d.animo))}</select></label>
     <label>Error principal<select name="error">${opciones([['', 'Sin apuntar'], ...TEMAS.map(x => [x, x] as [string, string])], d.error)}</select></label>
@@ -453,7 +510,7 @@ function draft() {
   const nombres = listaCampeones(e.campeones).map(([k, n]) => [String(k), n] as [string, string]);
   const mio = dMio || d?.mio || 0, rival = rivalDe(d, d?.rol ?? r, dRival);
   const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
-  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${!d?.rol || d.rol === r ? panelObjetivo(r, true) : ''}${!d || d.banea ? panelBaneos(e.baneos, mio, !!d) : ''}${panelPicks(mio, d?.rol ?? r)}${panelLecciones(e.lecciones, mio, rival)}${panelPlan(e.plan)}${panelDespues(e.despues)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
+  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${panelFicha()}${rival ? (b => b && `<p class="expres">${b}</p>`)(botonMuertes({ rival }, `Cómo mueres contra ${esc(campeon(rival))}`)) : ''}${d?.rol ? '' : filtros()}${!d?.rol || d.rol === r ? panelObjetivo(r, true) : ''}${!d || d.banea ? panelBaneos(e.baneos, mio, !!d) : ''}${panelPicks(mio, d?.rol ?? r)}${panelLecciones(e.lecciones, mio, rival)}${panelPlan(e.plan)}${panelDespues(e.despues)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
   <div class="dos"><section class="panel"><h2>Tus campeones de ${ROLES[r]}</h2>${pool.length ? `<table class="pool"><thead><tr><th>Campeón</th><th>Ganadas</th><th>Partidas</th><th>${rival ? 'Contra ' + esc(campeon(rival)) : ''}</th></tr></thead><tbody>${pool.map(c => {
     const x = contra.filter(p => p.campeon === c.campeon), no = d?.fuera.includes(c.campeon);
     return `<tr class="${no ? 'fuera' : ''}"><td>${boton('mio', c.campeon, `${cara(c.campeon)}<span>${esc(campeon(c.campeon))}</span>`, 'enlace', `aria-pressed="${mio === c.campeon}"`)}${no ? ' <span>fuera</span>' : ''}</td><td>${pct(c.wr)}</td><td>${c.n}</td><td>${rival ? x.length ? `${x.filter(p => p.gana).length} de ${x.length}` : 'nunca' : ''}</td></tr>`;
@@ -559,6 +616,7 @@ function ajustes() {
     <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}${e.cifras ? `<p class="pie">Los cruces y parejas son del parche ${esc(e.cifras.parche)}, con datos del ${dia(Date.parse(e.cifras.fecha))}. Se actualizan solos.</p>` : ''}
     <h3>¿Algo va mal?</h3><p>Guarda un archivo con lo último que ha hecho la app y lo que ha contestado el cliente. No lleva tu nombre, ni tus notas, ni sale de tu PC si no lo mandas tú.</p>${boton('informe', '', 'Guardar informe')}</section></div>
     ${panelOverlays()}
+    ${panelVoz()}
     <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
 }
 
@@ -575,6 +633,8 @@ function pintar() {
   $('vista').innerHTML = (e.novedad ? `<div class="novedad"><p>Versión ${esc(e.novedad)} lista. Se instala al cerrar la app.</p>${boton('instalarVersion', '', 'Reiniciar ahora')}</div>` : '') + PANTALLAS[vista]() + (e.aviso ? `<p class="racha">${esc(e.aviso)}</p>` : '');
   const k = vista === 'partidas' ? suelto || String(abierta ?? '') : '', v = e.videos[k];
   visor.poner(document.getElementById('visor'), v ? { clave: k, clips: v.clips, momentos: momentos(k) } : null);
+  carrete.poner(document.getElementById('carrete'), muertes ? tomas(muertes) : []);
+  marcarToma(carrete.actual);
   document.querySelectorAll<HTMLElement>('.grafica').forEach((el, i) => dibujos[i](el));
   quitarRotas();
   $('globo').hidden = true;
@@ -608,7 +668,7 @@ async function traer(forzar = false) {
   if (e.mando.accion !== orden) buscaM = '';
   if (e.fase === 'ChampSelect' && antes !== 'ChampSelect') { dMio = dRival = dSocio = dSop = 0; if (!e.demo && !escribiendo()) vista = 'draft'; }
   if (e.draft && e.draft.mio !== marcado) dMio = 0; // has marcado otro en el cliente: manda ese
-  if (e.repasada && e.repasada !== repasada) { repasada = e.repasada; if (e.fase !== 'ChampSelect' && !escribiendo()) { vista = 'partidas'; suelto = ''; abierta = repasada; scrollTo(0, 0); } }
+  if (e.repasada && e.repasada !== repasada) { repasada = e.repasada; if (e.fase !== 'ChampSelect' && !escribiendo()) { vista = 'partidas'; muertes = null; suelto = ''; abierta = repasada; scrollTo(0, 0); } }
   if (forzar || !escribiendo()) { pintar(); return; }
   pendiente = true;
   pintarMando();
@@ -625,8 +685,8 @@ document.addEventListener('click', async ev => {
   if (!b) return;
   const v = b.dataset.v!;
   switch (b.dataset.a) {
-    case 'ir': vista = v as Vista; atras = 0; abierta = null; suelto = ''; pintar(); scrollTo(0, 0); break;
-    case 'expres': vista = 'partidas'; suelto = ''; abierta = Number(v); pintar(); visor.expres(); visor.el.scrollIntoView({ block: 'center' }); break;
+    case 'ir': muertes = null; vista = v as Vista; atras = 0; abierta = null; suelto = ''; pintar(); scrollTo(0, 0); break;
+    case 'expres': muertes = null; vista = 'partidas'; suelto = ''; abierta = Number(v); pintar(); visor.expres(); visor.el.scrollIntoView({ block: 'center' }); break;
     case 'atras': atras = Math.max(0, Number(v)); pintar(); break;
     case 'verSemana': vista = 'semana'; atras = 1; pintar(); scrollTo(0, 0); void hacer('semanaVista'); break;
     case 'ponObjetivo': await hacer('objetivo', { rol: rolActual(), clave: v }); await repintar(); break;
@@ -653,18 +713,26 @@ document.addEventListener('click', async ev => {
     case 'poolDentro': await meter(Number(v)); break;
     case 'verMetrica': metrica = v as Metrica; pintar(); break;
     case 'cola': cola = v; pintar(); break;
-    case 'abrir': vista = 'partidas'; suelto = ''; abierta = Number(v); pintar(); scrollTo(0, 0); break;
+    case 'abrir': muertes = null; vista = 'partidas'; suelto = ''; abierta = Number(v); pintar(); scrollTo(0, 0); break;
     case 'ver': { const [k, s] = v.split(':'), id = Number(k), t = Number(s);
       if (visor.clave === k && visor.tiene(t)) { visor.ver(t); visor.el.scrollIntoView({ block: 'center' }); break; }
       const r = await hacer('repeticion', { id, t }); if (r.valor) avisar(r.valor); break; }
     case 'saltar': { const r = await hacer('saltar'); await repintar(); if (r.ok) avisar(e.ajustes.saltar ? 'Activado. Vale para la próxima repetición que abras.' : 'Desactivado.'); break; }
-    case 'suelto': suelto = v; pintar(); scrollTo(0, 0); break;
+    case 'suelto': muertes = null; suelto = v; pintar(); scrollTo(0, 0); break;
     case 'grabar': { const r = await hacer('grabar'); await repintar(); if (r.ok) avisar('Activado. La próxima partida se graba sola. Pon el juego en ventana sin bordes.'); break; }
     case 'videoFijo': await hacer('videoFijo', { clave: v }); await repintar(); break;
-    case 'videoBorrar': visor.soltar(v); await hacer('videoBorrar', { clave: v }); await repintar(); break;
+    case 'videoBorrar': visor.soltar(v); carrete.soltar(); await hacer('videoBorrar', { clave: v }); await repintar(); break;
+    case 'videoMuertes': { visor.soltar(v); carrete.soltar(); const r = await hacer('videoMuertes', { clave: v }); await repintar(); if (r.valor) avisar('Recortado. Quedan solo tus muertes.'); break; }
+    case 'muertes': muertes = JSON.parse(v); vista = 'partidas'; pintar(); scrollTo(0, 0); break;
+    case 'causa': muertes = { ...muertes, causa: v || undefined }; pintar(); break;
+    case 'toma': carrete.ver(Number(v)); break;
+    case 'tomaClip': { const t = tomas(muertes!)[carrete.actual], r = t && await hacer('videoClip', { clave: t.clave, t: t.t }); if (r?.valor) avisar(r.valor); break; }
+    case 'tomaAbrir': { const t = tomas(muertes!)[carrete.actual]; if (t) { muertes = null; suelto = ''; abierta = Number(t.clave); pintar(); scrollTo(0, 0); } break; }
+    case 'metasElo': { const r = await hacer('metasElo', { rol: v }); await repintar(); if (r.ok) avisar('Metas cambiadas. Las tienes en Ajustes.'); break; }
+    case 'probarVoz': decir('Dragón en un minuto.', e.ajustes.vozVol); if (!vozEs()) avisar('Windows no tiene ninguna voz en español. Añádela en Configuración, Hora e idioma, Voz.'); break;
     case 'videoPlayer': await hacer('videoPlayer', { clave: v }); break;
     case 'videoCarpeta': await hacer('videoCarpeta'); break;
-    case 'volver': abierta = null; suelto = ''; pintar(); break;
+    case 'volver': muertes = null; abierta = null; suelto = ''; pintar(); break;
     case 'mio': dMio = Number(v); pintar(); elegir(); break;
     case 'rival': dRival = Number(v); pintar(); elegir(); break;
     case 'sincronizar': void hacer('sincronizar'); break;
@@ -770,7 +838,8 @@ visor.apuntar = async x => {
 document.addEventListener('fullscreenchange', () => { if (pendiente && !escribiendo()) pintar(); });
 let relojTam: ReturnType<typeof setTimeout>;
 addEventListener('resize', () => { clearTimeout(relojTam); relojTam = setTimeout(() => { if (escribiendo()) pendiente = true; else pintar(); }, 150); });
-window.elo.alAbrir(id => { if (!escribiendo()) { vista = 'partidas'; suelto = ''; abierta = id; pintar(); scrollTo(0, 0); } });
+window.elo.alAbrir(id => { if (!escribiendo()) { vista = 'partidas'; muertes = null; suelto = ''; abierta = id; pintar(); scrollTo(0, 0); } });
+window.elo.alDecir(decir);
 window.elo.alCambiar(async toca => {
   // que un Intro que ibas a dar en otra ventana no pulse nada aquí
   if (toca && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();

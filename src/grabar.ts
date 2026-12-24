@@ -1,11 +1,13 @@
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync, type WriteStream } from 'node:fs';
 import { join } from 'node:path';
 import type { Almacen } from './almacen';
-import { cerrarMp4 } from './mp4';
+import { cerrarMp4, recortarMp4 } from './mp4';
 import { apuntar } from './registro';
 import type { Clip } from './tipos';
 
 // Graba solo la ventana del juego, sin sonido, y lo deja en este PC. La captura y la compresión las hace una ventana escondida (ui/grabar.ts)
+/** Lo que se ve antes y después de una muerte, en segundos */
+export const ANTES = 15, DESPUES = 8;
 const GB = 1024 ** 3, LIBRE = 5 * GB, NOMBRE = /^[\w-]+\.mp4$/;
 
 export interface Camara {
@@ -115,11 +117,47 @@ export class Grabador {
     }
     this.o.almacen.guardar();
   }
-  /** Borra los más viejos hasta caber en lo que has dicho. Los que has marcado para conservar y el último no se tocan */
+  /** Deja solo tus muertes y borra el resto de la partida. False si no hay nada que dejar */
+  recortar(clave: string): boolean {
+    const v = this.d.videos[clave], p = this.d.partidas.find(p => String(p.id) === clave);
+    if (!v || v.recortado || !p?.muertes.length) return false;
+    const ratos: { de: number; a: number }[] = [], nuevos: Clip[] = [];
+    for (const m of p.muertes) { const u = ratos.at(-1), de = m.t - ANTES, a = m.t + DESPUES; if (u && de <= u.a + 2) u.a = Math.max(u.a, a); else ratos.push({ de, a }); }
+    try {
+      for (const r of ratos) for (const c of v.clips) {
+        if (r.a <= c.de + 1 || r.de >= c.de + c.dur - 1) continue;
+        const archivo = `${clave}-muerte-${Math.max(0, Math.round(r.de))}-${nuevos.length}.mp4`, x = recortarMp4(this.ruta(c.archivo), this.ruta(archivo), Math.max(0, r.de - c.de), r.a - c.de);
+        nuevos.push({ archivo, de: c.de + x.de, dur: x.dur, tam: statSync(this.ruta(archivo)).size });
+      }
+    } catch (e) { apuntar(`vídeo: no se puede recortar, ${(e as Error).message}`); for (const c of nuevos) rmSync(this.ruta(c.archivo), { force: true }); return false; }
+    if (!nuevos.length) return false;
+    const viejos = v.clips;
+    v.clips = nuevos.sort((a, b) => a.de - b.de); v.recortado = true;
+    this.o.almacen.guardar(); // antes de borrar nada
+    for (const c of viejos) if (NOMBRE.test(c.archivo)) try { rmSync(this.ruta(c.archivo), { force: true }); } catch (e) { apuntar(`vídeo: ${(e as Error).message}`); }
+    apuntar(`vídeo: recortado a ${nuevos.length} trozos`);
+    return true;
+  }
+  /** Un momento suelto en su propio archivo, para guardarlo o pasarlo. Devuelve la ruta */
+  clip(clave: string, t: number): string {
+    const c = this.d.videos[clave]?.clips.find(c => t >= c.de && t <= c.de + c.dur);
+    if (!c) throw Error('Ese minuto no está en el vídeo.');
+    const carpeta = this.ruta('Clips'), min = `${Math.floor(t / 60)}-${String(Math.floor(t % 60)).padStart(2, '0')}`, f = join(carpeta, `${clave.replace(/[^\w-]/g, '')}-minuto-${min}.mp4`);
+    mkdirSync(carpeta, { recursive: true });
+    recortarMp4(this.ruta(c.archivo), f, Math.max(0, t - ANTES - c.de), t + DESPUES - c.de);
+    return f;
+  }
+  /** Al llenarse, primero deja las partidas viejas en solo tus muertes y, si no basta, borra las más viejas hasta caber en lo que has dicho. Los que has marcado para conservar y el último no se tocan */
   limpiar() {
     const l = Object.entries(this.d.videos).sort((a, b) => a[1].fecha - b[1].fecha), peso = (c: Clip[]) => c.reduce((s, x) => s + x.tam, 0);
     let total = l.reduce((s, [, v]) => s + peso(v.clips), 0);
     for (const [k, v] of l.slice(0, -1)) {
+      if (total <= this.d.ajustes.gigas * GB) return;
+      const antes = peso(v.clips);
+      if (!v.fijo && this.recortar(k)) total += peso(v.clips) - antes;
+    }
+    // los que ya están recortados ocupan poco: van los últimos
+    for (const [k, v] of l.slice(0, -1).sort((a, b) => Number(!!a[1].recortado) - Number(!!b[1].recortado))) {
       if (total <= this.d.ajustes.gigas * GB) return;
       if (v.fijo) continue;
       total -= peso(v.clips);

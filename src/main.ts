@@ -60,6 +60,7 @@ app.whenReady().then(() => {
     pantalla: demo ? undefined : lectorCs(),
     grabar: demo ? undefined : (clave, t) => { if (clave) grabador.paso(clave, t); else grabador.parar(); },
     overlay: v => poner(general, v),
+    decir: t => ventana?.webContents.send('decir', t, aj().vozVol),
     compras: c => poner(objetos, c),
     carga: a => poner(carga, a),
     version: app.getVersion(),
@@ -117,7 +118,7 @@ app.whenReady().then(() => {
     const visible = p && screen.getAllDisplays().some(({ bounds: b }) => p.x >= b.x - 40 && p.y >= b.y && p.x < b.x + b.width - 40 && p.y < b.y + b.height - 40);
     // si ha crecido desde que lo colocaste, que no se salga
     if (visible) { const t = screen.getDisplayNearestPoint(p).bounds; return { ...m, x: Math.min(p.x, Math.max(t.x, t.x + t.width - m.width)), y: Math.max(t.y, Math.min(p.y, t.y + t.height - m.height)) }; }
-    return { ...m, x: c.donde === 'derecha' ? zona.x + zona.width - m.width - 24 : c.donde === 'centro' ? zona.x + Math.round((zona.width - m.width) / 2) : zona.x + 24, y: zona.y + Math.round(zona.height * .3) };
+    return { ...m, x: c.donde === 'derecha' ? zona.x + zona.width - m.width - 24 : c.donde === 'centro' ? zona.x + Math.round((zona.width - m.width) / 2) : zona.x + 24, y: Math.max(zona.y, Math.min(zona.y + Math.round(zona.height * .3), zona.y + zona.height - m.height)) };
   }
   function crearCapa(c: Capa) {
     const w = c.win = new BrowserWindow({ ...sitio(c),
@@ -199,6 +200,13 @@ app.whenReady().then(() => {
         return { ok: true, valor: 'Guardado en Descargas. Pásamelo tal cual.' };
       }
       if (que === 'copiarChequeo') { clipboard.writeText(entrenador.chequeo(String(x.clave))); return { ok: true, valor: 'Copiado. Pégalo donde quieras.' }; }
+      if (que === 'videoClip') { shell.showItemInFolder(grabador.clip(String(x.clave), Number(x.t))); return { ok: true, valor: 'Guardado en la carpeta Clips.' }; }
+      if (que === 'videoMuertes') {
+        const { response } = await dialog.showMessageBox(ventana!, { type: 'none', message: '¿Dejar solo tus muertes?', detail: 'Se borra el resto del vídeo de esta partida. No se puede recuperar.', buttons: ['Dejar solo mis muertes', 'Cancelar'], defaultId: 1, cancelId: 1 });
+        if (response === 0 && !grabador.recortar(String(x.clave))) throw Error('No se ha podido recortar. El vídeo sigue entero.');
+        ventana?.webContents.send('cambia');
+        return { ok: true, valor: response === 0 };
+      }
       if (que === 'videoCarpeta') { mkdirSync(grabador.ruta(''), { recursive: true }); void shell.openPath(grabador.ruta('')); return { ok: true }; }
       if (que === 'videoPlayer') {
         const l = (almacen.datos.videos[String(x.clave)]?.clips ?? []).map(c => grabador.ruta(c.archivo)).filter(f => existsSync(f));
@@ -231,7 +239,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   ventana = new BrowserWindow({ width: 1240, height: 860, minWidth: 820, minHeight: 560, backgroundColor: '#000000', title: 'Atomic Elo',
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#ededed', height: 32 },
-    icon: join(__dirname, 'ui/icono.png'), webPreferences: web });
+    icon: join(__dirname, 'ui/icono.png'), webPreferences: { ...web, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } }); // para que los avisos por voz salgan con el juego delante
   cerrar(ventana);
   void ventana.loadFile(join(__dirname, 'ui/index.html'));
   ventana.on('closed', () => { ventana = null; app.quit(); });

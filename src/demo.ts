@@ -22,6 +22,7 @@ const FICHAS: Record<number, [string, string[], number, number]> = {
 const BAJAR = process.argv.includes('--adc'); // la demo, yendo de ADC
 const TOPS = [266, 164, 24, 58], TOPS_R = [516, 86, 122, 875], ADCS = [222, 145, 202], ADCS_R = [81, 51, 22];
 const YO = 'demo-puuid', CUANTAS = 48;
+const SUYO = '1a2b3c4d-rival-demo';
 
 function azar(semilla: number) {
   return () => { semilla = semilla + 0x6D2B79F5 | 0; let t = Math.imul(semilla ^ semilla >>> 15, 1 | semilla);
@@ -103,7 +104,9 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
     async get(ruta) {
       const id = Number(ruta.split('/').at(-1)), una = todas.find(t => t.juego.gameId === id);
       if (ruta.includes('/games/')) return una!.juego;
+      if (ruta.includes('/game-timelines/') && id >= 9000) return { frames: [{ events: [2, 4, 11].slice(0, 1 + id % 3).map(m => ({ type: 'CHAMPION_KILL', victimId: 6, killerId: 1, timestamp: m * 60000 })) }] };
       if (ruta.includes('/game-timelines/')) return una!.tl;
+      if (ruta.includes(`/${SUYO}/matches?`)) { const q = new URL('http://x' + ruta).searchParams; return { games: { games: Array.from({ length: 40 }, (_, i) => ({ gameId: 9000 + i, queueId: 420, gameDuration: 1800, gameCreation: ahora - i * 3_600_000, participantIdentities: [{ participantId: 6, player: { puuid: SUYO } }], participants: [{ participantId: 6, championId: i % 5 < 3 ? 122 : 86, timeline: { lane: 'TOP', role: 'SOLO' }, stats: { win: i > 2 && i % 2 === 0 } }] })).slice(Number(q.get('begIndex')), Number(q.get('endIndex')) + 1) } }; }
       if (ruta.includes('/matches?')) {
         const q = new URL('http://x' + ruta).searchParams;
         return { games: { games: todas.map(t => t.juego).reverse().slice(Number(q.get('begIndex')), Number(q.get('endIndex')) + 1) } };
@@ -127,6 +130,9 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       }
       if (ruta.endsWith('recommended-champion-positions')) return { 122: { recommendedPositions: ['TOP'] }, 134: { recommendedPositions: ['MIDDLE', 'BOTTOM'] }, 111: { recommendedPositions: ['UTILITY', 'JUNGLE'] } };
       if (ruta.endsWith('current-ranked-stats')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'IV', leaguePoints: 43 } } };
+      if (ruta.endsWith('gameflow/v1/session')) return { map: { id: 11 }, gameData: { gameId: 6000, queue: { id: 420, mapId: 11 }, teamOne: [{ puuid: YO, championId: 266, selectedPosition: 'TOP' }], teamTwo: [{ puuid: SUYO, championId: 122, selectedPosition: 'TOP' }] } };
+      if (ruta.includes('/summoners/puuid/')) return { privacy: 'PUBLIC' };
+      if (ruta.includes('/ranked-stats/')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'II', leaguePoints: 12 } } };
       if (ruta.endsWith('gameflow-phase')) { if (fase === 'Matchmaking' && Date.now() - desde > 4000) fase = 'ReadyCheck'; return fase; }
       if (ruta.endsWith('/v2/lobby')) return { gameConfig: { queueId: cola, showPositionSelector: true }, members: [{}], canStartActivity: true, localMember: { isLeader: true, allowedStartActivity: true, firstPositionPreference: puestos[0], secondPositionPreference: puestos[1] } };
       if (ruta.endsWith('/v1/search')) return { queueId: cola, timeInQueue: (Date.now() - desde) / 1000, estimatedQueueTime: 95 };
@@ -162,9 +168,9 @@ export function vivoLleno(mas = 0) {
   return j;
 }
 /** Lo que se ve al colocar el overlay de objetos fuera de partida */
-export const COMPRA_DEMO: Compra = { id: 3078, nombre: 'Fuerza de trinidad', precio: 3333, oro: 1000, coste: 3333, falta: 2333, lleno: false, comprar: [{ id: 3057, nombre: 'Brillo', precio: 900 }],
+export const COMPRA_DEMO: Compra = { otras: [{ id: 6631, nombre: 'Rompeavances' }, { id: 6610, nombre: 'Cielo hendido' }], id: 3078, nombre: 'Fuerza de trinidad', precio: 3333, oro: 1000, coste: 3333, falta: 2333, lleno: false, comprar: [{ id: 3057, nombre: 'Brillo', precio: 900 }],
   pasos: [{ id: 1001, nombre: 'Botas', precio: 300, falta: 200 }, { id: 3044, nombre: 'Fago', precio: 1100, falta: 1300 }, { id: 3051, nombre: 'Hacha del hogar', precio: 1200, falta: 2500 }, { id: 3078, nombre: 'Fuerza de trinidad', precio: 133, falta: 2633 }] };
-export const AVISO_DEMO: Aviso = { titulo: 'Camille contra Darius', objetivo: { nombre: 'Que no te pille su jungla', regla: 'No empujes sin saber dónde está.' }, peligro: 'En 3 de 4 mueres entre el 3 y el 6. En esos minutos juega más atrás de lo que te pida el cuerpo.', nota: 'No cambiar golpes si ya tiene el sangrado a cuatro.', ultima: 'La última vez perdiste: 3/6/4' };
+export const AVISO_DEMO: Aviso = { rival: { rango: 'Esmeralda II', texto: 'Darius en 24 de sus últimas 40, y gana el 54%. Muere pronto: 2 veces antes del 14, sobre todo antes del 6.' }, titulo: 'Camille contra Darius', objetivo: { nombre: 'Que no te pille su jungla', regla: 'No empujes sin saber dónde está.' }, peligro: 'En 3 de 4 mueres entre el 3 y el 6. En esos minutos juega más atrás de lo que te pida el cuerpo.', nota: 'No cambiar golpes si ya tiene el sangrado a cuatro.', ultima: 'La última vez perdiste: 3/6/4' };
 export const CHEQUEO_DEMO: Apunte = { fecha: Date.now() - 3_600_000, version: '0.1.39', historial: true, fin: 1500, acaba: Date.now() - 1_800_000, visto: 1500, puesto: { runas: true, tienda: true, carga: true, overlay: true, compras: true, leerCs: true, grabar: true },
   draft: { mio: 266, rol: 'TOP', rival: 122, socio: 0, sop: 0, rivales: [[122, 'TOP'], [134, 'MIDDLE'], [111, 'UTILITY']] }, vivo: { mio: 266, rol: 'TOP', real: true, rival: 122, socio: 0, sop: 0, rivales: [[122, 'TOP', true], [134, 'MIDDLE', true], [111, 'UTILITY', true]], build: true, plan: true },
   runas: { ok: true, texto: '', ids: [8010, 9111], hechizos: ['Teleportar', 'Destello'] }, llevas: { runas: [8010, 9111], hechizos: ['Destello', 'Teleportar'] }, tienda: 'Metida en la tienda del juego.', carga: { vista: true, seg: 41 }, general: { toca: 900, vista: 890, oculto: 0 }, objetos: { toca: 900, vista: 0, oculto: 0 }, tocaba14: true, recuerda: true,

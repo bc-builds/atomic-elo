@@ -122,3 +122,67 @@ function hacerMoov(b: Buffer, pistas: Map<number, Pista>): { nuevo: Buffer; dur:
   if (!hechas.length) throw Error('el vídeo está vacío');
   return { nuevo: caja('moov', conDuracion(b, mvhd, Math.round(mayor * escala), 16, 24), ...hechas), dur: mayor };
 }
+
+/** El índice de un MP4 ya cerrado por la app: cada imagen, cuándo va y en qué sitio del archivo */
+function leerIndice(b: Buffer): { id: number; escala: number; muestras: (Muestra & { en: number })[] } {
+  const m = cajas(b)[0];
+  for (const trak of cajas(b, m.dentro, m.a).filter(c => c.tipo === 'trak')) {
+    const tkhd = busca(b, trak, 'tkhd'), mdhd = busca(b, trak, 'mdia', 'mdhd'), stbl = busca(b, trak, 'mdia', 'minf', 'stbl');
+    const u = (c: Caja, i: number) => b.readUInt32BE(c.dentro + 4 + i * 4), stts = busca(b, stbl, 'stts'), stsz = busca(b, stbl, 'stsz'), stsc = busca(b, stbl, 'stsc'), co = busca(b, stbl, 'co64'), stss = cajas(b, stbl.dentro, stbl.a).find(c => c.tipo === 'stss');
+    const n = u(stsz, 1), durs: number[] = [], claves = stss && new Set(Array.from({ length: u(stss, 0) }, (_, i) => u(stss, 1 + i)));
+    for (let i = 0; i < u(stts, 0); i++) for (let k = 0; k < u(stts, 1 + i * 2); k++) durs.push(u(stts, 2 + i * 2));
+    const muestras: (Muestra & { en: number })[] = [];
+    let t = 0;
+    for (let trozo = 0, regla = 0; trozo < u(co, 0) && muestras.length < n; trozo++) {
+      while (regla + 1 < u(stsc, 0) && u(stsc, 1 + (regla + 1) * 3) <= trozo + 1) regla++;
+      let en = Number(b.readBigUInt64BE(co.dentro + 8 + trozo * 8));
+      for (let k = 0; k < u(stsc, 2 + regla * 3) && muestras.length < n; k++) {
+        const i = muestras.length, tam = u(stsz, 2 + i);
+        muestras.push({ t, dur: durs[i] ?? 0, tam, clave: claves ? claves.has(i + 1) : true, en });
+        t += durs[i] ?? 0; en += tam;
+      }
+    }
+    if (muestras.length) return { id: b.readUInt32BE(tkhd.dentro + (b[tkhd.dentro] === 1 ? 20 : 12)), escala: b.readUInt32BE(mdhd.dentro + (b[mdhd.dentro] === 1 ? 20 : 12)), muestras };
+  }
+  throw Error('el vídeo está vacío');
+}
+/** Saca un trozo a otro archivo sin volver a comprimir. Empieza en la imagen entera anterior a «de», así que puede salir un par de segundos más. Devuelve dónde empieza y cuánto dura */
+export function recortarMp4(origen: string, destino: string, de: number, a: number): { de: number; dur: number } {
+  const f = openSync(origen, 'r');
+  try {
+    const total = fstatSync(f).size, lee = (o: number, n: number) => { const b = Buffer.alloc(n); if (readSync(f, b, 0, n, o) < n) throw Error('vídeo cortado'); return b; };
+    let ftyp: Buffer | null = null, moov: Buffer | null = null;
+    for (let o = 0; o + 8 <= total;) {
+      const c = lee(o, Math.min(16, total - o)), tipo = c.toString('latin1', 4, 8);
+      let n = c.readUInt32BE(0);
+      if (n === 1 && c.length === 16) n = Number(c.readBigUInt64BE(8));
+      if (n < 8 || o + n > total) break;
+      if (tipo === 'ftyp') ftyp = lee(o, n);
+      if (tipo === 'moov') moov = lee(o, n);
+      o += n;
+    }
+    if (!ftyp || !moov) throw Error('no es un vídeo de la app');
+    const { id, escala, muestras: s } = leerIndice(moov);
+    let i = s.findLastIndex(x => x.clave && x.t <= de * escala);
+    if (i < 0) i = 0;
+    const k = s.findIndex(x => x.t >= a * escala), l = s.slice(i, k < 0 ? undefined : k);
+    if (!l.length || de * escala >= s.at(-1)!.t + s.at(-1)!.dur) throw Error('ese rato no está en el vídeo');
+    const g = openSync(destino, 'w');
+    try {
+      const datos = l.reduce((n, x) => n + x.tam, 0), cab = Buffer.alloc(16);
+      cab.writeUInt32BE(1); cab.write('mdat', 4, 'latin1'); cab.writeBigUInt64BE(BigInt(16 + datos), 8);
+      let o = 0;
+      const pon = (b: Buffer) => { writeSync(g, b, 0, b.length, o); o += b.length; };
+      pon(ftyp); pon(cab);
+      const inicio = o;
+      for (let n = 0; n < l.length;) { // lo que va seguido se copia de una vez
+        let m = n, tam = 0;
+        do tam += l[m++].tam; while (m < l.length && l[m].en === l[n].en + tam && tam < 4e6);
+        pon(lee(l[n].en, tam)); n = m;
+      }
+      const { nuevo, dur } = hacerMoov(moov, new Map([[id, { id, muestras: l.map(x => ({ ...x, t: x.t - l[0].t })), trozos: [{ en: inicio, n: l.length }], base: { dur: 0, tam: 0, flags: 0 } }]]));
+      pon(nuevo); fsyncSync(g);
+      return { de: l[0].t / escala, dur };
+    } finally { closeSync(g); }
+  } finally { closeSync(f); }
+}

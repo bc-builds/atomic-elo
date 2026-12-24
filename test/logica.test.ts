@@ -34,7 +34,10 @@ import type { Fuente, Partida, Vivo } from '../src/tipos';
 import { lecciones, malRato, miDuelo, misTramos } from '../src/aprender';
 import { recomendarBaneos } from '../src/baneos';
 import { Grabador, medidas, rango, type Camara } from '../src/grabar';
-import { cerrarMp4 } from '../src/mp4';
+import { cerrarMp4, recortarMp4 } from '../src/mp4';
+import { elRival, mirarRival, resumirRival } from '../src/rival';
+import { contraMiElo, metasDeElo } from '../src/elo';
+import { Voz } from '../src/voz';
 import { cambio, otroLunes, resumir } from '../src/semana';
 import { leerMinutos, mediaFases, repartir as porFases } from '../src/fases';
 import { avisar } from '../src/aviso';
@@ -1213,4 +1216,54 @@ test('mando: se pone delante una vez por turno y nunca hace nada solo', async ()
   c.x.fase = 'ChampSelect'; await ent.paso(); await ent.paso(); assert.deepEqual(frente, ['aceptar', 'banear']); c.x.sesion.actions[0][0].completed = true; await ent.paso(); assert.equal(frente.length, 2); c.x.sesion.actions[1][0].isInProgress = true; await ent.paso(); assert.deepEqual(frente, ['aceptar', 'banear', 'elegir']);
   assert.equal(c.hecho.filter(h => /actions|ready-check|search/.test(h[1])).length, 0); // mirar no toca nada
   almacen.datos.ajustes.delante = false; c.x.fase = 'ReadyCheck'; resp = 'None'; await ent.paso(); assert.equal(frente.length, 3);
+});
+
+test('vídeo: recorta un trozo y se puede volver a recortar', () => {
+  const c = mkdtempSync(join(tmpdir(), 'elo-')), f = join(c, 'a.mp4'), g = join(c, 'b.mp4'), h = join(c, 'c.mp4');
+  copyFileSync(FRAGMENTADO, f); const dur = cerrarMp4(f), antes = readFileSync(f), x = recortarMp4(f, g, 2.5, 4);
+  assert.deepEqual(readFileSync(f), antes); assert.equal(cajasDe(g), 'ftyp mdat moov'); assert.ok(x.de <= 2.5 && x.de >= 0); assert.ok(Math.abs(x.de + x.dur - 4) < .2, JSON.stringify(x));
+  const todo = recortarMp4(f, h, 0, 99); assert.ok(Math.abs(todo.dur - dur) < .05); assert.ok(readFileSync(g).length < readFileSync(h).length);
+  const y = recortarMp4(h, g, 0, 1); assert.ok(y.de === 0 && y.dur > .8 && y.dur < 1.2); assert.throws(() => recortarMp4(f, h, 50, 60).dur || assert.fail());
+});
+test('vídeo: al llenarse se quedan tus muertes, y si no hay, se borra', () => {
+  const carpeta = mkdtempSync(join(tmpdir(), 'elo-')), almacen = new Almacen(null), d = almacen.datos, G = 1024 ** 3;
+  copyFileSync(FRAGMENTADO, join(carpeta, 'x.mp4')); const dur = cerrarMp4(join(carpeta, 'x.mp4'));
+  for (const [i, k] of ['1', '2', '3', '4'].entries()) { copyFileSync(join(carpeta, 'x.mp4'), join(carpeta, `${k}.mp4`)); d.videos[k] = { fecha: i, clips: [{ archivo: `${k}.mp4`, de: 100, dur, tam: 20 * G }], ...(k === '3' ? { fijo: true } : {}) }; }
+  d.partidas = [p({ id: 1, muertes: [{ t: 103, solo: true }, { t: 900, solo: false }] }), p({ id: 2 }), p({ id: 4, muertes: [{ t: 103, solo: true }] })]; d.ajustes.gigas = 45;
+  const g = new Grabador({ carpeta, almacen, camara: {} as any, cambia() {}, avisar() {} }); g.limpiar();
+  assert.deepEqual(Object.keys(d.videos), ['1', '3', '4']); assert.ok(d.videos['1'].recortado && d.videos['1'].clips.length === 1); assert.ok(d.videos['1'].clips[0].de >= 100 && d.videos['1'].clips[0].tam < G); assert.ok(!d.videos['4'].recortado);
+  assert.deepEqual(readdirSync(carpeta).filter(a => /^[12]/.test(a)), [d.videos['1'].clips[0].archivo]); assert.equal(g.recortar('1'), false);
+  assert.match(g.clip('3', 102), /3-minuto-1-42\.mp4$/); assert.throws(() => g.clip('3', 500), /no está en el vídeo/);
+});
+test('ficha del rival: quién es, qué juega y nada si está oculto', async () => {
+  const s = (yo: string, l: any[]) => ({ gameData: { teamOne: [{ puuid: 'otro', selectedPosition: 'JUNGLE' }, { puuid: 'yo', selectedPosition: yo }], teamTwo: l } }), dos = [{ puuid: 'a1', championId: 122, selectedPosition: 'TOP' }, { puuid: 'b2', championId: 51, selectedPosition: 'BOTTOM' }];
+  assert.equal(elRival(s('TOP', dos), 'yo', 0)!.puuid, 'a1'); assert.equal(elRival(s('TOP', dos), 'yo', 51)!.puuid, 'b2'); assert.equal(elRival(s('', dos), 'yo', 0), null); assert.equal(elRival(s('TOP', dos), 'nadie', 122), null); assert.equal(elRival(null, 'yo', 1), null);
+  const j = (i: number, campeon: number, gana: boolean, rol: any = 'TOP') => ({ id: i, pid: 1, campeon, gana, rol, fecha: -i }), r = (o: any) => resumirRival({ campeon: 122, rol: 'TOP', rango: '', juegos: [], pronto: [], nombre: c => 'C' + c, ...o }).frases.join(' ');
+  assert.equal(r({ juegos: Array.from({ length: 10 }, (_, i) => j(i, i < 6 ? 122 : 1, i > 2)) }), 'C122 en 6 de sus últimas 10, y gana el 50%. Viene de 3 derrotas seguidas.');
+  assert.match(r({ juegos: Array.from({ length: 10 }, (_, i) => j(i, 1, i % 2 === 0, 'JUNGLE')) }), /No ha jugado C122 en sus últimas 10\. Casi nunca juega top\./);
+  assert.equal(r({ pronto: [[3, 4], [2, 5], [12]] }), 'Muere pronto: 1,7 veces antes del 14, sobre todo antes del 6.'); assert.equal(r({ pronto: [[], [3], []] }), 'Casi no muere en línea.'); assert.equal(r({}), '');
+  const pide: string[] = [], con = (quien: any) => mirarRival({ get: async (x: string) => { pide.push(x); if (x.includes('/summoners/')) return quien; throw Error('no'); } } as any, s('TOP', dos), 'yo', 122, 'TOP', String);
+  assert.equal((await con({ privacy: 'PRIVATE' }))!.oculto, true); assert.equal(pide.length, 1); assert.equal((await con({}))!.oculto, true); await assert.rejects(con({ privacy: 'PUBLIC' }));
+  assert.equal((await mirarRival({ get: async () => assert.fail() } as any, s('TOP', [{ championId: 122, puuid: '00000000-0000-0000-0000-000000000000' }]), 'yo', 122, 'TOP', String))!.oculto, true);
+});
+test('ficha del rival: sale en la carga y al acabar no queda nada', async () => {
+  let fase = 'ChampSelect'; const g = fuenteDemo(Date.now()), cartas: any[] = [], f = { ...g, get: async (r: string) => r.endsWith('gameflow-phase') ? fase : g.get(r) };
+  const { ent, almacen } = montar(f as any, { demo: true, carga: (a: any) => cartas.push(a) });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); fase = 'InProgress'; await ent.paso(); await esperar(() => !!ent.estado().ficha);
+  const x = ent.estado().ficha!; assert.equal(x.campeon, 122); assert.equal(x.rango, 'Esmeralda II'); assert.match(x.frases[0], /^Darius en 24 de sus últimas 40, y gana el/); assert.equal(cartas.at(-1).rival.rango, 'Esmeralda II');
+  fase = 'EndOfGame'; await ent.paso(); assert.equal(ent.estado().ficha, null); assert.ok(!JSON.stringify(almacen.datos).includes('rival-demo'));
+});
+test('tu elo: las métricas del rival y la comparación', async () => {
+  const x = (await leer(5000))!; assert.ok(x.suyo!.csMin! > 3); assert.equal(x.suyo!.oro15, -x.metricas.oro15!); assert.ok(x.suyo!.muertesLinea != null);
+  const m = (o: any) => ({ ...p({}).metricas, ...o }), l = Array.from({ length: 6 }, (_, i) => p({ id: i, gana: i % 2 === 0, metricas: m({ csMin: 6, muertes: 4 }), suyo: m({ csMin: i % 2 ? 8 : 7, muertes: 6 }) })), c = contraMiElo(l)!;
+  assert.equal(c.n, 6); assert.deepEqual([c.filas[0].metrica, c.filas[0].ellos, c.filas[0].gana], ['csMin', 7.5, 8]); assert.equal(c.filas.at(-1)!.metrica, 'muertes'); assert.ok(!c.filas.some(f => f.metrica === 'oro15'));
+  assert.equal(contraMiElo(l.slice(0, 4)), null); const n = metasDeElo(l, METAS.TOP)!; assert.equal(n.csMin, 8); assert.equal(n.oro15, METAS.TOP.oro15); assert.equal(metasDeElo(l.map(q => ({ ...q, gana: true })), METAS.TOP), null);
+});
+test('voz: cada cosa una vez y nada de lo que ya había pasado', () => {
+  const v = (tiempo: number, o: any = {}): any => ({ tiempo, oro: 0, oroAlto: false, visionParada: null, objetivos: [{ nombre: 'Dragón', en: 300 - tiempo }], ...o }), todo = ['objetivos', 'recuerda', 'oro', 'vision'];
+  const z = new Voz(); assert.deepEqual(z.mira(v(10), 'No empujes.', todo), ['Recuerda: No empujes.']); assert.deepEqual(z.mira(v(11), 'No empujes.', todo), []); assert.deepEqual(z.mira(v(239), '', todo), []);
+  assert.deepEqual(z.mira(v(240), '', todo), ['Dragón en un minuto.']); assert.deepEqual(z.mira(v(241), '', todo), []); assert.deepEqual(z.mira(v(250, { oro: 1380, oroAlto: true }), '', todo), ['Tienes 1300 de oro.']);
+  assert.deepEqual(z.mira(v(252), '', todo), []); assert.deepEqual(z.mira(v(254, { oro: 1400, oroAlto: true }), '', todo), []); assert.deepEqual(z.mira(v(400, { visionParada: 3 }), '', todo), ['Llevas 3 minutos sin poner visión.']);
+  const y = new Voz(); assert.deepEqual(y.mira(v(270, { oroAlto: true, visionParada: 4 }), '', todo), []); assert.deepEqual(y.mira(v(271, { oroAlto: true, visionParada: 4 }), '', todo), []);
+  const w = new Voz(); w.mira(v(230), '', ['oro']); assert.deepEqual(w.mira(v(241), '', ['oro']), []); assert.deepEqual(w.mira(v(3), 'Otra', todo), ['Recuerda: Otra.']);
 });

@@ -72,3 +72,5 @@ h2 { display: flex; justify-content: space-between; margin: 12px 0 8px; font-siz
 .consejo .uno div b { font-size: 12px; }
 .consejo p { margin: 6px 0 0; line-height: 1.3; max-height: 2.6em; overflow: hidden; }
 #capa .consejo .uno span { white-space: normal; font-size: 11px; line-height: 1.25; }
+
+.meta .otras { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

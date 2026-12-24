@@ -8,6 +8,8 @@ export interface Partida {
   campeon: number; rival: number | null; rol: Rol | null;
   gana: boolean; k: number; d: number; a: number; cs: number;
   metricas: Record<Metrica, number | null>;
+  /** lo mismo, de tu rival de línea; null si no lo hay */
+  suyo?: Record<Metrica, number | null> | null;
   /** diferencia de oro con el rival de línea, minuto a minuto */
   oro: number[];
   muertes: { t: number; solo: boolean }[];
@@ -47,6 +49,7 @@ export interface Apunte {
   runas?: { ok: boolean; texto: string; ids: number[]; aMano?: boolean; hechizos?: string[]; hechizosAMano?: boolean };
   llevas?: { runas: number[]; hechizos: string[] };
   tienda?: string; carga?: { vacia?: boolean; vista?: boolean; seg: number };
+  /** la ficha del rival: «bien», «oculto» o por qué no */ rival?: string;
   general?: Encima; objetos?: Encima; tocaba14?: boolean; recuerda?: boolean;
   cs?: { n: number; t: number; leidos: number; muestras: number };
   /** la clave del vídeo y, si falló, por qué */ toma?: string; video?: string;
@@ -81,6 +84,9 @@ export interface Ajustes {
   comprasPos: { x: number; y: number } | null;
   /** leer los CS de la pantalla, que el juego los da de 10 en 10 */
   leerCs: boolean;
+  /** lo que se dice en voz alta, vacío es nada, y a qué volumen */
+  voz: string[];
+  vozVol: number;
   /** en tanto por ciento: de normal y mientras se mantiene Tab */
   opacidad: number;
   opacidadTab: number;
@@ -101,7 +107,7 @@ export interface Ajustes {
 }
 /** Un archivo de vídeo: «de» es el minuto de la partida, en segundos, en que empieza. Si te reconectas hay más de uno */
 export interface Clip { archivo: string; de: number; dur: number; tam: number }
-export interface Video { fecha: number; /** no se borra solo */ fijo?: boolean; clips: Clip[] }
+export interface Video { /** solo quedan tus muertes */ recortado?: boolean; fecha: number; /** no se borra solo */ fijo?: boolean; clips: Clip[] }
 export interface Datos {
   puuid: string;
   partidas: Partida[];
@@ -157,7 +163,11 @@ export interface Compra {
   /** las piezas siguientes, con el oro que te falta para llegar a cada una comprando también las de antes */
   pasos: { id: number; nombre: string; precio: number; falta: number }[];
   consejo?: Consejo | null;
+  /** otras piezas que también valen en lugar de la que toca */
+  otras?: { id: number; nombre: string }[];
 }
+/** Lo que se sabe de tu rival de línea. Con el perfil oculto no se mira */
+export interface FichaRival { campeon: number; rango: string; /** partidas miradas */ n: number; frases: string[]; oculto?: boolean }
 /** Un cambio que pide la partida, con el porqué */
 export interface Consejo { de: { id: number; nombre: string }; a: { id: number; nombre: string }; porque: string }
 /** Una build ya jugada: lo que te recomendaba y lo que cambiaste tú, de cuál a cuál */
@@ -174,7 +184,7 @@ export interface Build {
 export interface Baneo { campeon: number; motivos: string[] }
 /** Lo que sale de tus partidas en ese cruce o en los más parecidos */
 /** Lo que sale en la pantalla de carga */
-export interface Aviso { titulo: string; objetivo: { nombre: string; regla: string } | null; peligro: string; /** abajo: cómo jugar con tu support */ con?: string; nota: string; ultima: string }
+export interface Aviso { /** quién es el de delante */ rival?: { rango: string; texto: string }; titulo: string; objetivo: { nombre: string; regla: string } | null; peligro: string; /** abajo: cómo jugar con tu support */ con?: string; nota: string; ultima: string }
 export interface Leccion { que: 'bien' | 'mal' | ''; texto: string; consejo: string }
 export interface Plan {
   mio: number; rival: number; tramos: { cuando: string; que: 'pelea' | 'igual' | 'cuidado'; /** lo que te ha pasado a ti en ese rato */ tuyo?: string; /** lo que diría sin tus partidas, si cambia */ papel?: 'pelea' | 'igual' | 'cuidado' }[];
@@ -193,7 +203,7 @@ export interface Runas {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** tu rival de línea, solo en partida */ ficha?: FichaRival | null; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; /** Está Atomic Player */ player?: boolean; version?: string; novedad?: string;
 }

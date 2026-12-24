@@ -162,7 +162,9 @@ export function comprar(b: Build, llevo: Llevo[], oro: number, tiempo: number, O
     lista.push(...(c?.ids ?? []).map(x => quien(x.id, x.coste)));
     trozos = l.length > 1;
   }
-  const n = nodo(meta);
-  return { ...quien(meta.id, meta.precio), oro, coste: n.coste, falta: Math.max(0, n.coste - oro), comprar: lista, lleno: !lista.length && (llega > 0 || trozos),
+  const n = nodo(meta), van = new Set([...b.core, ...b.variables, ...(b.botas ? [b.botas] : [])].map(p => p.id));
+  // la que toca es una propuesta: al lado, un par que también encajan
+  const otras = meta === b.botas ? [] : [...(b.variables.find(p => p.id === meta.id)?.otras ?? []), ...b.mas].filter((p, i, l) => !van.has(p.id) && !llevo.some(x => x.itemID === p.id) && l.findIndex(q => q.id === p.id) === i).slice(0, 2).map(p => ({ id: p.id, nombre: p.nombre }));
+  return { ...(otras.length ? { otras } : {}), ...quien(meta.id, meta.precio), oro, coste: n.coste, falta: Math.max(0, n.coste - oro), comprar: lista, lleno: !lista.length && (llega > 0 || trozos),
     pasos: pasos.flatMap((p, i) => sumas[i] > oro ? [{ ...quien(p.id, p.precio), falta: sumas[i] - oro }] : []).slice(0, 4) };
 }

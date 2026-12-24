@@ -9,6 +9,7 @@ const capa = document.getElementById('capa')!;
   capa.classList.toggle('mover', mover);
   const parte = (t: string, x: string) => x ? `<h2>${t}</h2>${x}` : '';
   capa.innerHTML = `<h1>${esc(a.titulo)}</h1>
+    ${a.rival && !no('rival') ? parte(a.rival.rango ? `Tu rival: ${esc(a.rival.rango)}` : 'Tu rival', `<div>${esc(a.rival.texto) || 'Sin partidas recientes.'}</div>`) : ''}
     ${a.objetivo && !no('objetivo') ? parte('Tu objetivo', `<div><b class="inv">${esc(a.objetivo.nombre)}</b> ${esc(a.objetivo.regla)}</div>`) : ''}
     ${parte('Ojo con esto', no('peligro') ? '' : a.peligro && `<div>${esc(a.peligro)}</div>`)}
     ${parte('Con tu support', a.con && !no('con') ? `<div>${esc(a.con)}</div>` : '')}

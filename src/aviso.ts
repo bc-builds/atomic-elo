@@ -1,10 +1,11 @@
 import { FALLOS, type Fallo } from './objetivo';
-import type { Aviso, Diario, Leccion, Marca, Objetivo, Partida, Plan } from './tipos';
+import type { Aviso, Diario, FichaRival, Leccion, Marca, Objetivo, Partida, Plan } from './tipos';
 
 // La tarjeta de la pantalla de carga: tres cosas y a jugar
 
 const corta = (t: string, max: number) => { const x = t.replace(/\s+/g, ' ').trim(); return x.length <= max ? x : x.slice(0, max - 1).replace(/\s+\S*$/, '') + '…'; };
 export interface Mesa {
+  /** lo que se sabe de quien tienes delante */ ficha?: FichaRival | null;
   mio: number; rival: number; partidas: Partida[]; objetivo?: Objetivo; plan: Plan | null; lecciones: Leccion[]; ojo: string;
   notas: Record<string, string>; diario: Record<string, Diario>; marcas: Record<string, Marca[]>; nombre: (c: number) => string;
 }
@@ -17,5 +18,6 @@ export function avisar(x: Mesa): Aviso {
   const suyo = (p: Partida) => [x.diario[p.id]?.nota ?? '', ...(x.marcas[p.id] ?? []).map(m => m.texto || m.tema)].map(t => t.trim()).filter(Boolean).join('. ');
   const nota = x.notas[`${x.mio}:${x.rival}`]?.trim() || contra.map(suyo).find(Boolean) || '';
   return { titulo: x.rival ? `${x.nombre(x.mio)}${b?.socio ? ` y ${x.nombre(b.socio)}` : ''} contra ${x.nombre(x.rival)}${b?.sop ? ` y ${x.nombre(b.sop)}` : ''}` : x.nombre(x.mio), objetivo: o ? { nombre: o.nombre, regla: o.regla } : null, peligro: corta(peligro, b ? 150 : 180), nota: corta(nota, b ? 100 : 160), ...(b?.socio && (b.consejo || b.con) ? { con: corta(`Con ${x.nombre(b.socio)}: ${b.consejo || b.con}`, 130) } : {}),
+    ...(x.ficha && x.ficha.campeon === x.rival && (x.ficha.rango || x.ficha.frases.length) ? { rival: { rango: x.ficha.rango, texto: corta(x.ficha.frases.join(' '), 150) } } : {}),
     ultima: ult ? `La última vez ${ult.gana ? 'ganaste' : 'perdiste'}${ult.campeon === x.mio ? '' : ` con ${x.nombre(ult.campeon)}`}: ${ult.k}/${ult.d}/${ult.a}` : '' };
 }

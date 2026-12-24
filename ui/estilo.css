@@ -274,3 +274,9 @@ details table { margin-top: 8px; }
 .dos-botones { gap: 14px; }
 .dos-botones .accion { min-height: 72px; }
 .dos-botones .lleno { flex: 1; font-size: 20px; }
+
+/* tus muertes seguidas y la comparación con tu elo */
+.tomas { list-style: none; margin: 12px 0 0; padding: 0 1px 1px 0; display: flex; flex-wrap: wrap; }
+.tomas > * { margin: 0 -1px -1px 0; }
+.ficha p { margin: 0 0 6px; }
+.gana { background: var(--b); color: var(--n); padding: 0 6px; }

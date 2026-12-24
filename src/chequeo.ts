@@ -52,6 +52,7 @@ export function chequear(x: { a: Apunte; p?: Partida; video?: Video; nombre: (c:
   else if (!a.carga) pon('Tarjeta de carga', 'mal', 'No ha salido.');
   else if (a.carga.vacia) pon('Tarjeta de carga', 'no', 'No tenía nada que decirte, así que no ha salido.');
   else pon('Tarjeta de carga', a.carga.vista ? 'bien' : 'mal', a.carga.vista ? `Puesta ${Math.round(a.carga.seg)} s.` : 'Estaba lista, pero la ventana no ha llegado a salir.');
+  if (a.rival) pon('Ficha del rival', a.rival === 'bien' ? 'bien' : a.rival === 'oculto' ? 'no' : 'mal', a.rival === 'bien' ? 'Leída del cliente.' : a.rival === 'oculto' ? 'Tiene el perfil oculto, así que no se mira.' : a.rival);
   const encima = (que: string, activo: boolean, c: Apunte['general'], extra = '') => {
     if (!activo) pon(que, 'no', 'Quitado en Ajustes.');
     else if (a.visto == null) enPartida(que);
