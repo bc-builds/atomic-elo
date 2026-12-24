@@ -18,12 +18,13 @@ export function pintar(c: Compra, mover: boolean, fuera: string[] = []): string 
     : ya.length ? `<ul class="fila">${ya.slice(0, fuera.includes('luego') ? 4 : 8).map(x => `<li>${icono(x, 1, x.n)}<b>${num(x.precio)}</b><span>${esc(x.nombre)}</span></li>`).join('')}</ul>`
     : c.lleno ? '<p class="uno">Inventario lleno: vende algo.</p>'
     : sig ? grande(sig, 1 - sig.falta / Math.max(1, sig.precio), `Te faltan ${num(Math.ceil(sig.falta))}`) : `<p class="uno">Te faltan ${num(Math.ceil(c.falta))}.</p>`;
-  const luego = fuera.includes('luego') || ya.length > 4 ? [] : ya.length || c.lleno ? c.pasos : c.pasos.slice(1); // con dos filas de compras no cabe más
+  const p = !fuera.includes('consejo') && c.consejo;
+  const luego = p || fuera.includes('luego') || ya.length > 4 ? [] : ya.length || c.lleno ? c.pasos : c.pasos.slice(1); // con dos filas de compras no cabe más
   return `${fuera.includes('meta') ? '' : `<div class="meta">${icono(c, (pagado + Math.min(c.coste, c.oro)) / Math.max(1, c.precio))}<div><b>${esc(c.nombre)}</b>
     <div class="barra"><i style="width:${pct(pagado)}"></i><i class="oro" style="width:${pct(Math.min(c.coste, c.oro))}"></i></div><span>${c.falta ? `Faltan ${num(Math.ceil(c.falta))}` : 'Te llega entero'}</span></div></div>`}
     <h2><span class="${ya.length ? 'inv' : ''}">${ya.length ? `Compra ya${ya.length > 1 ? `: ${num(gasto)}` : ''}` : c.lleno ? 'Sin hueco' : 'Aún no'}</span><span>Oro <b>${num(c.oro)}</b></span></h2>${medio}
     ${luego.length ? '<h2>Después te falta</h2>' : ''}
-    ${luego.length ? `<ul class="fila luego">${luego.slice(0, 4).map(x => `<li>${icono(x, 1 - x.falta / Math.max(1, x.precio))}<b>${num(Math.ceil(x.falta))}</b><span>${esc(x.nombre)}</span></li>`).join('')}</ul>` : ''}${mover ? colocar : ''}`;
+    ${luego.length ? `<ul class="fila luego">${luego.slice(0, 4).map(x => `<li>${icono(x, 1 - x.falta / Math.max(1, x.precio))}<b>${num(Math.ceil(x.falta))}</b><span>${esc(x.nombre)}</span></li>`).join('')}</ul>` : ''}${p ? `<div class="consejo" data-consejo><h2><span class="inv">Cambia</span><span>Tab y clic</span></h2><div class="uno">${icono(p.de, 0)}<b>&gt;</b>${icono(p.a, 1)}<div><b>${esc(p.a.nombre)}</b><span>en vez de ${esc(p.de.nombre)}</span></div></div><p>${esc(p.porque)}</p></div>` : ''}${mover ? colocar : ''}`;
 }
 
 let antes = '';
@@ -41,5 +42,11 @@ elo.alVivo((c: Compra, mover: boolean, sinFiltro: boolean, fuera: string[], tama
     const k = viejos.findIndex(v => v.getAttribute('src') === i.getAttribute('src') && v.className === i.className);
     if (k >= 0) { const [v] = viejos.splice(k, 1); v.alt = i.alt; i.replaceWith(v); } else i.onerror = () => i.closest('.trama')?.remove();
   });
+});
+// con Tab apretado un clic lo acepta; si lo que haces es arrastrar el overlay, no
+let baja = [0, 0];
+capa.addEventListener('mousedown', ev => { baja = [ev.screenX, ev.screenY]; });
+capa.addEventListener('click', ev => {
+  if ((ev.target as Element).closest('[data-consejo]') && !capa.classList.contains('mover') && Math.abs(ev.screenX - baja[0]) + Math.abs(ev.screenY - baja[1]) < 6) void elo.accion('aceptaConsejo');
 });
 elo.alTab((tab: boolean) => capa.classList.toggle('tab', tab));

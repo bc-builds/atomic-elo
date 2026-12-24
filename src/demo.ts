@@ -146,6 +146,12 @@ export const vivoDemo = (t = 754) => ({
   events: { Events: [{ EventName: 'DragonKill', EventTime: 512, KillerName: 'Rival', DragonType: 'Fire' }] },
   gameData: { gameTime: t, gameMode: 'CLASSIC' },
 });
+/** La misma partida con los diez, y su medio muy por delante: es lo que hace falta para que la build pida un cambio */
+export function vivoLleno(mas = 0) {
+  const j = vivoDemo(900 + mas), otro = (n: string, team: string, position: string, alias: string, items: number[], kills: number, deaths: number) => ({ riotId: `${n}#DEMO`, riotIdGameName: n, team, position, rawChampionName: `game_character_displayname_${alias}`, level: 10, items: items.map((itemID, slot) => ({ itemID, count: 1, slot })), scores: { creepScore: 80, wardScore: 5, kills, deaths, assists: 2 } });
+  j.allPlayers.push(...[otro('Selva', 'CHAOS', 'JUNGLE', 'LeeSin', [3133, 1001], 1, 2), otro('Medio', 'CHAOS', 'MIDDLE', 'Syndra', [6655, 3020, 3916, 1058], 7, 0), otro('Tirador', 'CHAOS', 'BOTTOM', 'Caitlyn', [1055, 3133], 0, 3), otro('Apoyo', 'CHAOS', 'UTILITY', 'Nautilus', [1001, 1029], 0, 3)] as any);
+  return j;
+}
 /** Lo que se ve al colocar el overlay de objetos fuera de partida */
 export const COMPRA_DEMO: Compra = { id: 3078, nombre: 'Fuerza de trinidad', precio: 3333, oro: 1000, coste: 3333, falta: 2333, lleno: false, comprar: [{ id: 3057, nombre: 'Brillo', precio: 900 }],
   pasos: [{ id: 1001, nombre: 'Botas', precio: 300, falta: 200 }, { id: 3044, nombre: 'Fago', precio: 1100, falta: 1300 }, { id: 3051, nombre: 'Hacha del hogar', precio: 1200, falta: 2500 }, { id: 3078, nombre: 'Fuerza de trinidad', precio: 133, falta: 2633 }] };

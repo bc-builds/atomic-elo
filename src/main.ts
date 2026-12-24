@@ -5,7 +5,8 @@ import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { Actualizador } from './actualizar';
 import { Almacen } from './almacen';
-import { AVISO_DEMO, COMPRA_DEMO, fuenteDemo, rangosDemo, CHEQUEO_DEMO, vivoDemo } from './demo';
+import { seguirParche } from './parche';
+import { AVISO_DEMO, COMPRA_DEMO, fuenteDemo, rangosDemo, CHEQUEO_DEMO, vivoDemo, vivoLleno } from './demo';
 import { Entrenador } from './entrenador';
 import { Grabador, rango } from './grabar';
 import { buscarCliente, carpetas, enPartida, reproductor } from './lcu';
@@ -40,12 +41,12 @@ app.whenReady().then(() => {
   const almacen = new Almacen(demo ? null : app.getPath('userData'));
   if (demo) { almacen.datos.rangos = rangosDemo(); almacen.datos.chequeos = { 5047: CHEQUEO_DEMO }; }
   const fuente = demo ? fuenteDemo(Date.now(), process.argv.includes('--partida') ? 'InProgress' : 'ChampSelect') : null;
-  const aj = () => almacen.datos.ajustes;
+  const aj = () => almacen.datos.ajustes, arranque = Date.now();
 
   const entrenador = new Entrenador({
     almacen, demo,
     buscar: () => fuente ?? buscarCliente(aj().carpeta),
-    vivo: demo ? async () => { if (!process.argv.includes('--partida')) throw Error('sin partida'); return vivoDemo(); } : enPartida,
+    vivo: demo ? async () => { if (!process.argv.includes('--partida')) throw Error('sin partida'); return vivoLleno((Date.now() - arranque) / 1000 * 4); } : enPartida,
     cambia: () => ventana?.webContents.send('cambia'),
     pantalla: demo ? undefined : lectorCs(),
     grabar: demo ? undefined : (clave, t) => { if (clave) grabador.paso(clave, t); else grabador.parar(); },
@@ -103,7 +104,7 @@ app.whenReady().then(() => {
   }
   /** Dónde va y cuánto mide: donde lo dejaste o, si ahí ya no hay pantalla, en su sitio de serie */
   function sitio(c: Capa) {
-    const zona = screen.getPrimaryDisplay().workArea, p = aj()[CAPAS[c.nombre].pos], m = medida(aj(), c.nombre, moviendo);
+    const zona = screen.getPrimaryDisplay().workArea, p = aj()[CAPAS[c.nombre].pos], m = medida(aj(), c.nombre, moviendo, pide(c));
     const visible = p && screen.getAllDisplays().some(({ bounds: b }) => p.x >= b.x - 40 && p.y >= b.y && p.x < b.x + b.width - 40 && p.y < b.y + b.height - 40);
     // si ha crecido desde que lo colocaste, que no se salga
     if (visible) { const t = screen.getDisplayNearestPoint(p).bounds; return { ...m, x: Math.min(p.x, Math.max(t.x, t.x + t.width - m.width)), y: Math.max(t.y, Math.min(p.y, t.y + t.height - m.height)) }; }
@@ -118,11 +119,12 @@ app.whenReady().then(() => {
     w.webContents.on('did-finish-load', () => pintarCapa(c));
     void w.loadFile(join(__dirname, `ui/${c.pagina}.html`));
   }
+  function pide(c: Capa) { return !!(c.dato as { consejo?: unknown } | null)?.consejo; }
   function pintarCapa(c: Capa) {
     const v = sale(aj(), c.nombre) ? c.dato ?? (moviendo ? c.muestra() : null) : null;
     if (!v || (oculto && !moviendo)) { c.win?.hide(); return; }
     if (!c.win) { crearCapa(c); return; }
-    const b = c.win.getBounds(), m = medida(aj(), c.nombre, moviendo);
+    const b = c.win.getBounds(), m = medida(aj(), c.nombre, moviendo, pide(c));
     if (b.width !== m.width || b.height !== m.height) c.win.setBounds(sitio(c));
     c.win.webContents.send('vivo', v, moviendo, aj().sinFiltro, fueraDe(aj(), c.nombre), aj().tamanos[c.nombre]);
     if (!c.win.isVisible()) c.win.showInactive();
@@ -223,6 +225,7 @@ app.whenReady().then(() => {
   globalShortcut.register('Control+Shift+M', mover);
 
   actualizador.empezar();
+  if (!demo) seguirParche(app.getPath('userData'), u => net.fetch(u, { cache: 'no-cache' }), () => ventana?.webContents.send('cambia'));
   const bucle = (f: () => Promise<number | void>, ms: number) => { const sig = () => void f().catch(() => ms).then(e => setTimeout(sig, e || ms)); sig(); };
   bucle(() => entrenador.paso(), 3000);
   bucle(() => entrenador.pasoVivo(), 1000);
@@ -239,7 +242,7 @@ app.whenReady().then(() => {
         const b = capa.win!.getBounds();
         if (p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) agarre = { capa, x: p.x - b.x, y: p.y - b.y };
       }
-      agarre?.capa.win?.setBounds({ x: p.x - agarre.x, y: p.y - agarre.y, ...medida(aj(), agarre.capa.nombre, false) });
+      agarre?.capa.win?.setBounds({ x: p.x - agarre.x, y: p.y - agarre.y, ...medida(aj(), agarre.capa.nombre, false, pide(agarre.capa)) });
     } else if (agarre) { if (agarre.capa.win) guardarPos(agarre.capa); agarre = null; }
     clicAntes = clic;
   }, 16);

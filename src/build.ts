@@ -1,9 +1,12 @@
+import { enPalabras, type Costumbre } from './costumbre';
+import { modaDe, parcheDe } from './cruces';
+import type { Rival } from './viva';
 import type { Build, Ficha, Objeto, Partida, PiezaBuild, Rol } from './tipos';
 
 // Qué objeto toca según tu campeón, a quién te enfrentas y qué le falta a tu equipo.
 // Los objetos salen del cliente: si un parche quita uno, se salta solo; si mete uno nuevo, entra cuando se vea en tus partidas.
 
-type Necesidad = 'fisico' | 'magico' | 'ataques' | 'curas' | 'escudos' | 'tanques' | 'explosion' | 'cc' | 'aguantar';
+export type Necesidad = 'fisico' | 'magico' | 'ataques' | 'curas' | 'escudos' | 'tanques' | 'explosion' | 'cc' | 'aguantar';
 export type Clase = 'critico' | 'impacto' | 'letal' | 'luchador' | 'tanque' | 'mago' | 'magoLuchador';
 interface Efecto { sirve: Partial<Record<Necesidad, number>>; defensa?: boolean; grupo?: string; corta?: boolean }
 
@@ -91,12 +94,14 @@ export const claseDe = (id: number, f?: Ficha): Clase => BASES[id]?.[0] ?? (!f ?
 export interface Entrada {
   mio: number; rol: Rol; rival: number; /** solo abajo: tu support y el suyo */ socio?: number; sop?: number; rivales: number[]; aliados: number[];
   fichas: Record<number, Ficha>; objetos: Record<number, Objeto>; partidas: Partida[]; puuid?: string; nombre: (id: number) => string;
+  /** cómo van los rivales, ya en partida */ vivo?: Record<number, Rival>; /** lo que cambias siempre */ costumbres?: Costumbre[];
 }
 interface Aprieta { cuanto: number; quien: number[] }
 
 /** Cuánto aprieta cada cosa en esta partida, de 0 a 1, y por culpa de quién */
 export function necesidades(x: Entrada): Record<Necesidad, Aprieta> {
-  const { rivales: r, fichas } = x, peso = (c: number) => c === x.rival ? 1.6 : c && c === x.sop ? 1.3 : 1; // al de tu línea lo sufres más
+  // al de tu línea lo sufres más; en partida cuenta sobre todo cómo va cada uno
+  const { rivales: r, fichas, vivo } = x, peso = (c: number) => vivo ? (vivo[c]?.fuerza ?? 1) * (c === x.rival ? 1.2 : 1) : c === x.rival ? 1.6 : c && c === x.sop ? 1.3 : 1;
   const suma = (de: (c: number, f?: Ficha) => number, tope: number): Aprieta => {
     const l = r.map(c => ({ c, v: de(c, fichas[c]) * peso(c) })).filter(y => y.v > 0).sort((a, b) => b.v - a.v);
     return { cuanto: acotar(l.reduce((s, y) => s + y.v, 0) / tope), quien: l.map(y => y.c) };
@@ -109,7 +114,9 @@ export function necesidades(x: Entrada): Record<Necesidad, Aprieta> {
     return { cuanto: acotar((r.reduce((s, c) => s + v(c) * pega(c), 0) + faltan * .5) / total * 2 - .6), quien: r.filter(c => v(c) === 1) };
   };
   const conocidos = x.aliados.filter(c => fichas[c]), yo = fichas[x.mio];
-  const tanques = suma((_c, f) => aguanta(f), 3);
+  // en partida se ve lo que se están comprando contra lo tuyo; un tanque sin objetos aún no aguanta tanto
+  const defensa = (c: number) => { const v = vivo![c]; return !v ? 0 : yo?.dano === 'magico' ? v.magica : yo?.dano === 'fisico' ? v.armadura : (v.armadura + v.magica) / 2; };
+  const tanques = suma((c, f) => vivo ? (aguanta(f) * .6 + Math.min(1.2, defensa(c) / 3000)) / peso(c) : aguanta(f), 3);
   // si todo tu equipo pega de lo mismo, el rival se hace esa defensa y la penetración vale más
   if (yo && yo.dano !== 'mixto' && conocidos.length >= 3 && conocidos.every(c => fichas[c].dano === yo.dano || fichas[c].roles[0] === 'support')) tanques.cuanto = acotar(tanques.cuanto + .3);
   return {
@@ -144,23 +151,28 @@ const CAMBIO: [Necesidad, string][] = [['magico', 'Si te revienta el daño mági
 export function armar(x: Entrada): Build | null {
   const { objetos: O, mio, rol } = x, ficha = x.fichas[mio];
   if (!mio || rol === 'UTILITY' || !Object.keys(O).length || !BASES[mio] && !ficha) return null;
-  const clase = claseDe(mio, ficha), [, deSiempre, suyas, extra] = BASES[mio] ?? [clase, clase === 'mago' ? [6655, 4645] : []];
+  const clase = claseDe(mio, ficha), [, deSiempre, botasSuyas, extra] = BASES[mio] ?? [clase, clase === 'mago' ? [6655, 4645] : []];
   // Mordekaiser cambia de primer objeto: Creagrietas para pelear cuerpo a cuerpo, Rylai para llegar a los que pegan de lejos
-  const base = mio === 82 && x.rival && !A_DISTANCIA.has(x.rival) && !['marksman', 'mage'].includes(x.fichas[x.rival]?.roles[0] ?? '') ? [4633, 3116, 6653] : rol === 'BOTTOM' && BASES_BOT[mio] || deSiempre;
-  const nec = necesidades(x), v = vistos(x.partidas, mio, rol, O), fe = v.n / (v.n + 5);
+  const manda = (id: number) => x.costumbres?.find(c => !c.mala && c.de === id)?.a ?? id, puestas = new Set(x.costumbres?.filter(c => !c.mala).map(c => c.a));
+  const base = [...new Set((mio === 82 && x.rival && !A_DISTANCIA.has(x.rival) && !['marksman', 'mage'].includes(x.fichas[x.rival]?.roles[0] ?? '') ? [4633, 3116, 6653] : rol === 'BOTTOM' && BASES_BOT[mio] || deSiempre).map(manda))];
+  const moda = modaDe(mio), nec = necesidades(x), v = vistos(x.partidas, mio, rol, O), fe = v.n / (v.n + 5);
   const hay = (id: number) => !!O[id]?.tienda && !(MELES_CRITICO.has(mio) && SOLO_A_DISTANCIA.has(id));
   const quien = (n: Necesidad) => nec[n].quien.slice(0, 3).map(x.nombre).join(', ');
   const aporte = (id: number) => (Object.entries(EFECTOS[id]?.sirve ?? {}) as [Necesidad, number][]).map(([n, w]) => ({ n, v: w * nec[n].cuanto })).sort((a, b) => b.v - a.v);
 
   const fondo = new Map([...FONDO[clase], ...extra ?? []]);
-  const candidatos = [...new Set([...base, ...fondo.keys(), ...v.ids])].filter(hay).map(id => {
+  const candidatos = [...new Set([...base, ...fondo.keys(), ...v.ids, ...puestas, ...Object.keys(moda).map(Number)])].filter(id => hay(id) && !O[id].de?.includes(1001)).map(id => {
     const i = base.indexOf(id), f = v.parte(id), a = aporte(id);
-    let puntos = i >= 0 ? 8.5 - i * .5 - (f < .1 ? 4 * fe : 0) : fondo.get(id) ?? 0;
+    // lo que quitas siempre deja de salir y lo que pones tú entra
+    let puntos = i >= 0 ? 8.5 - i * .5 - (f < .1 && !puestas.has(id) ? 4 * fe : 0) : fondo.get(id) ?? 0;
+    // en un parche nuevo, lo que lleva todo el mundo entra aunque aquí no lo conozca
+    if (i < 0 && moda[id] >= 12) puntos = Math.max(puntos, Math.min(7.5, 4 + moda[id] * .12));
+    if (manda(id) !== id) puntos -= 8; else if (puestas.has(id) && i < 0) puntos += 6;
     puntos += 5 * f * fe + Math.min(5, a.reduce((s, y) => s + y.v, 0));
     // armadura contra un equipo mágico, o al revés: no, aunque sea de su base
     const s = EFECTOS[id]?.sirve;
     if (s?.fisico && !s.magico && nec.fisico.cuanto < .2 || s?.magico && !s.fisico && nec.magico.cuanto < .2) puntos -= 8;
-    const motivo = a[0]?.v >= 1 ? MOTIVO[a[0].n](quien(a[0].n)) : f >= .4 && v.n >= 4 ? `Lo llevan ${Math.round(f * 100)} de cada 100 ${x.nombre(mio)} en tus partidas` : i >= 0 ? `Base de ${x.nombre(mio)}` : 'Encaja con tu campeón';
+    const motivo = puestas.has(id) ? 'Lo pones tú casi siempre' : a[0]?.v >= 1 ? MOTIVO[a[0].n](quien(a[0].n)) : f >= .4 && v.n >= 4 ? `Lo llevan ${Math.round(f * 100)} de cada 100 ${x.nombre(mio)} en tus partidas` : i >= 0 ? `Base de ${x.nombre(mio)}` : moda[id] >= 12 ? `De lo más llevado en el ${parcheDe()}` : 'Encaja con tu campeón';
     return { id, puntos, motivo, f };
   }).sort((a, b) => b.puntos - a.puntos);
 
@@ -185,10 +197,10 @@ export function armar(x: Entrada): Build | null {
 
   // botas
   const acero = nec.fisico.cuanto + nec.ataques.cuanto, mercurio = nec.magico.cuanto + nec.cc.cuanto;
-  const fijas = suyas ?? BOTAS[clase], defensivas = acero >= mercurio ? 3047 : 3111;
+  const deFabrica = botasSuyas ?? BOTAS[clase], fijas = deFabrica && manda(deFabrica), defensivas = acero >= mercurio ? 3047 : 3111;
   const bota = !fijas || !fragil && Math.max(acero, mercurio) > 1.6 ? defensivas : fijas;
   const porque = bota === 3047 ? MOTIVO[nec.ataques.cuanto > nec.fisico.cuanto ? 'ataques' : 'fisico'](quien(nec.ataques.cuanto > nec.fisico.cuanto ? 'ataques' : 'fisico'))
-    : bota === 3111 ? MOTIVO[nec.cc.cuanto > nec.magico.cuanto ? 'cc' : 'magico'](quien(nec.cc.cuanto > nec.magico.cuanto ? 'cc' : 'magico')) : 'Las suyas de siempre';
+    : bota === 3111 ? MOTIVO[nec.cc.cuanto > nec.magico.cuanto ? 'cc' : 'magico'](quien(nec.cc.cuanto > nec.magico.cuanto ? 'cc' : 'magico')) : puestas.has(bota) ? 'Las pones tú casi siempre' : 'Las suyas de siempre';
 
   // cuándo: cada campeón tiene su momento, pero si su equipo no aprieta para tenerlas pueden esperar al tercer objeto, y si aprieta mucho se adelantan
   const conocidos5 = x.rivales.length >= 4, defiende3 = bota === defensivas && (bota === 3047 || bota === 3111), aprieta = Math.max(acero, mercurio);
@@ -233,7 +245,7 @@ export function armar(x: Entrada): Build | null {
   const mas = candidatos.filter(c => cabe(c.id) && c.puntos >= 1).slice(0, 6).map(c => pieza(c.id, c.motivo));
   const pide = (Object.keys(MOTIVO) as Necesidad[]).filter(n => nec[n].cuanto >= .45).sort((a, b) => nec[b].cuanto - nec[a].cuanto).map(n => MOTIVO[n](quien(n)));
   return { mio, rival: x.rival, rol, salida: salida.filter((p): p is PiezaBuild => !!p), botas: O[bota]?.tienda ? pieza(bota, cuando ? `${porque}. ${cuando}` : porque) : null, botasEn, pronto,
-    core: esCore.map(c => pieza(c.id, c.motivo)), variables: huecosVar.map(h => ({ ...pieza(h.id, h.motivo), otras: h.otras })), mas, pide: pide.slice(0, 5), vistas: v.n, conocidos: x.rivales.length };
+    core: esCore.map(c => pieza(c.id, c.motivo)), variables: huecosVar.map(h => ({ ...pieza(h.id, h.motivo), otras: h.otras })), mas, pide: pide.slice(0, 5), ...(x.costumbres?.length ? { aprendido: x.costumbres.map(c => enPalabras(c, id => O[id]?.nombre ?? 'ese objeto')) } : {}), vistas: v.n, conocidos: x.rivales.length };
 }
 
 /** Todo lo que se compra, en orden: el corte de curas va tras el primer objeto y las botas mejoradas, cuando le tocan en esa partida */

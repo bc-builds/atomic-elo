@@ -252,3 +252,6 @@ details table { margin-top: 8px; }
 .overlays legend { padding: 0; font-weight: 700; }
 .overlays .partes { flex: 1; margin: 4px 0 8px; padding-top: 14px; border-top: 1px solid var(--b); }
 @media (max-width: 1000px) { .piezas { grid-template-columns: 1fr; } }
+
+.novedad .grupo { flex: none; flex-wrap: nowrap; padding: 0; align-items: stretch; }
+.novedad .grupo .accion { margin: 0; height: auto; }

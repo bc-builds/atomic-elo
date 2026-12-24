@@ -117,6 +117,7 @@ export interface Datos {
   marcas: Record<string, Marca[]>;
   /** el lunes de la última semana cuyo resumen ya has visto */
   semanaVista: number;
+  hechas: Hecha[];
   /** por partida; las que no salen en el historial llevan una clave propia */
   videos: Record<string, Video>;
   chequeos: Record<string, Apunte>;
@@ -151,13 +152,18 @@ export interface Compra {
   comprar: { id: number; nombre: string; precio: number }[]; lleno: boolean;
   /** las piezas siguientes, con el oro que te falta para llegar a cada una comprando también las de antes */
   pasos: { id: number; nombre: string; precio: number; falta: number }[];
+  consejo?: Consejo | null;
 }
+/** Un cambio que pide la partida, con el porqué */
+export interface Consejo { de: { id: number; nombre: string }; a: { id: number; nombre: string }; porque: string }
+/** Una build ya jugada: lo que te recomendaba y lo que cambiaste tú, de cuál a cuál */
+export interface Hecha { partida: number; fecha: number; mio: number; rol: Rol; puesto: number[]; cambios: [number, number][] }
 export interface Build {
   mio: number; rival: number; rol: Rol;
   salida: PiezaBuild[]; botas: PiezaBuild | null; /** cuántos objetos van antes de las botas mejoradas */ botasEn: number; pronto: PiezaBuild | null; 
   /** los que no se tocan, en orden, y después los que dependen de la partida, con por qué cambiarlos */
   core: PiezaBuild[]; variables: (PiezaBuild & { otras: PiezaBuild[] })[];
-  /** los siguientes que mejor encajan, por si quieres cambiar alguno */ mas: PiezaBuild[]; /** has cambiado algo tú */ cambiada?: boolean;
+  /** los siguientes que mejor encajan, por si quieres cambiar alguno */ mas: PiezaBuild[]; /** has cambiado algo tú */ cambiada?: boolean; /** lo que ha aprendido de tus cambios */ aprendido?: string[];
   pide: string[]; vistas: number; conocidos: number; /** % del matchup contando tus partidas */ duelo?: number | null;
 }
 /** Cómo jugar la línea. Sin «propio» o sin «conocido» falta la mitad y se dice */
@@ -183,7 +189,7 @@ export interface Runas {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; version?: string; novedad?: string;
 }

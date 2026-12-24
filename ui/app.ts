@@ -342,11 +342,13 @@ async function ponObjeto(v: string) {
   avisar(`Cambiado${nombre ? `: ${nombre}` : ''}. Lo que te digo que compres ya cuenta con él.`);
 }
 
+const panelConsejo = () => e.consejo ? `<div class="novedad" role="status"><p><b>Cambia ${esc(e.consejo.de.nombre)} por ${esc(e.consejo.a.nombre)}.</b> ${esc(e.consejo.porque)}.</p><div class="grupo">${boton('aceptaConsejo', '', 'Cambiarlo')}${boton('descartaConsejo', '', 'Dejarlo')}</div></div>` : '';
 function panelBuild(b: Build | null, mio: number, support: boolean) {
   if (!mio) return '';
   if (!b) return `<section class="panel"><h2>Build</h2>${vacio(support ? 'De support no hago builds, solo del resto de roles.' : 'Abre el cliente del LoL para sacarla: los objetos y sus precios vienen de ahí.')}</section>`;
   return `<section class="panel build"><div class="cab"><h2>Build de ${esc(campeon(b.mio))}${b.rival ? ` contra ${esc(campeon(b.rival))}` : ''}</h2><div class="grupo">${b.cambiada ? boton('recomendada', '', 'Volver a la recomendada') : ''}${boton('tienda', '', e.ajustes.tienda ? 'En la tienda: sí' : 'Meter en la tienda', 'accion', `aria-pressed="${e.ajustes.tienda}"`)}</div></div>
   <p>${b.conocidos < 5 ? `Con ${b.conocidos} de 5 rivales. Se afina según eligen.` : 'Con los 5 rivales.'}${e.enTienda ? ' ' + esc(e.enTienda) : ''} Pulsa un objeto para cambiarlo, solo en esta partida.</p>
+  ${panelConsejo()}${b.aprendido ? `<div class="novedad"><p>${b.aprendido.map(esc).join('<br>')}</p>${boton('olvidarCostumbres', '', 'Olvidarlo')}</div>` : ''}
   <h3>Orden de compra</h3><ol class="orden">${ordenDe(b).map((p, i) => `<li>${iconoDe(p)}<span>${i + 1}. ${esc(p.nombre)}</span></li>`).join('')}</ol>
   <div class="columnas"><div><h3>Core de esta partida</h3><ul class="objetos">${b.core.map(hueco).join('')}</ul>${b.botas || b.pronto ? `<h3>Botas y componentes</h3><ul class="objetos">${b.botas ? hueco(b.botas) : ''}${b.pronto ? objeto(b.pronto) : ''}</ul>` : ''}</div>
   <div><h3>Pueden variar</h3><ul class="objetos">${b.variables.map(v => hueco(v.otras.length ? v : { ...v, motivo: `${v.motivo}. Mejor no lo cambies` }) + v.otras.map(o => `<li class="otra">${pieza('ponObjeto', `${v.id}:${o.id}`, o, `aria-label="Poner ${esc(o.nombre)} en vez de ${esc(v.nombre)}"`)}</li>`).join('')).join('')}</ul></div>
@@ -490,7 +492,7 @@ function ajustes() {
     <h3>Vídeos</h3><p>Se graba solo la ventana del juego, sin sonido, y no sale de tu PC. Llevas ${gigas(Object.values(e.videos).reduce((s, v) => s + tamano(v), 0))}. Al llegar al máximo se borran los más viejos, menos los que marques para conservar.</p>${boton('videoCarpeta', '', 'Abrir la carpeta')}
     <h3>Repeticiones</h3><p>Al pulsar un minuto del repaso se abre la repetición. Para que además salte sola a ese minuto hay que permitirlo en el juego: añade la línea «EnableReplayApi=1» a su game.cfg y la quita si lo desactivas.</p>
     ${boton('saltar', '', a.saltar ? 'Saltar al minuto: sí' : 'Saltar al minuto: no', 'accion', `aria-pressed="${a.saltar}"`)}
-    <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}
+    <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}${e.cifras ? `<p class="pie">Los cruces y parejas son del parche ${esc(e.cifras.parche)}, con datos del ${dia(Date.parse(e.cifras.fecha))}. Se actualizan solos.</p>` : ''}
     <h3>¿Algo va mal?</h3><p>Guarda un archivo con lo último que ha hecho la app y lo que ha contestado el cliente. No lleva tu nombre, ni tus notas, ni sale de tu PC si no lo mandas tú.</p>${boton('informe', '', 'Guardar informe')}</section></div>
     ${panelOverlays()}
     <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
@@ -573,6 +575,7 @@ document.addEventListener('click', async ev => {
       break;
     }
     case 'ponObjeto': await ponObjeto(v); break;
+    case 'aceptaConsejo': case 'descartaConsejo': case 'olvidarCostumbres': cambiando = 0; await hacer(b.dataset.a); await repintar(); break;
     case 'recomendada': cambiando = 0; await hacer('recomendada'); await repintar(); break;
     case 'runas': { const r = await hacer('runas'); if (r.ok) avisar(e.enRunas || 'Puestas en el cliente.'); break; }
     case 'runasSolas': await hacer('runasSolas'); break;

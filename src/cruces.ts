@@ -47,6 +47,42 @@ const SALE: Record<string, Record<number, number>> = {
 };
 export const sale = (rol: string, c: number): number => SALE[rol]?.[c] ?? 0;
 
+// ---- las cifras del último parche, que se bajan solas ----
+interface Suyas { cruz: Record<number, number>; topes: [number, number]; media?: number; contra?: Record<number, number>; topesContra?: [number, number]; con?: Record<number, number>; topesCon?: [number, number]; moda?: Record<number, number> }
+/** El parche con el que están revisadas a mano las builds */
+const DE_SERIE = { parche: '26.24', fecha: '2026-12-23' };
+export let cifras = { ...DE_SERIE };
+let moda: Record<number, Record<number, number>> = {};
+const SERIE = structuredClone({ CRUZ, MEDIA, CONTRA, CON });
+const orden = (p: string) => { const [a, b] = p.split('.').map(Number); return a * 100 + b; };
+const entre = (x: unknown, a: number, b: number): x is number => typeof x === 'number' && x >= a && x <= b;
+const tabla = (x: unknown, a: number, b: number) => !!x && typeof x === 'object' && Object.entries(x).every(([k, v]) => Number(k) > 0 && entre(v, a, b));
+const par = (x: unknown, a: number, b: number) => Array.isArray(x) && x.length === 2 && x.every(v => entre(v, a, b)) && x[0] <= x[1];
+
+/** Pone las bajadas encima de las de serie. Solo vienen los extremos: los demás se quedan, sin pasarse de donde acaban las listas. False si no valen o ya estaban */
+export function ponCifras(j: any): boolean {
+  if (j?.v !== 1 || !/^\d+\.\d+$/.test(j.parche) || !/^\d{4}-\d\d-\d\d$/.test(j.fecha) || !j.campeones || typeof j.campeones !== 'object') throw Error('formato raro');
+  if (orden(j.parche) < orden(cifras.parche) || j.fecha <= cifras.fecha && cifras.fecha !== DE_SERIE.fecha) return false;
+  const buenas = (Object.entries(j.campeones) as [string, Suyas][]).filter(([m, x]) => SERIE.CRUZ[+m] && tabla(x?.cruz, 25, 75) && par(x.topes, 25, 75) && (x.media == null || entre(x.media, 40, 60))
+    && (!x.contra || tabla(x.contra, -20, 20) && par(x.topesContra, -20, 20)) && (!x.con || tabla(x.con, -20, 20) && par(x.topesCon, -20, 20)) && (!x.moda || tabla(x.moda, 0, 100)));
+  if (buenas.length < 8) throw Error(`solo valen ${buenas.length} campeones`);
+  const dentro = (v: number, [a, b]: [number, number]) => Math.min(b, Math.max(a, v)), mapa = (t: Record<number, number>, f: (v: number) => number) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, f(v)]));
+  moda = {};
+  for (const [k, x] of buenas) {
+    const m = +k, mueve = (x.media ?? SERIE.MEDIA[m]) - SERIE.MEDIA[m];
+    CRUZ[m] = { ...mapa(SERIE.CRUZ[m], v => dentro(v + mueve, x.topes)), ...x.cruz };
+    MEDIA[m] = x.media ?? SERIE.MEDIA[m];
+    if (x.contra && x.topesContra) CONTRA[m] = { ...mapa(SERIE.CONTRA[m] ?? {}, v => dentro(v, x.topesContra!)), ...x.contra };
+    if (x.con && x.topesCon) CON[m] = { ...mapa(SERIE.CON[m] ?? {}, v => dentro(v, x.topesCon!)), ...x.con };
+    moda[m] = x.moda ?? {};
+  }
+  cifras = { parche: j.parche, fecha: j.fecha };
+  return true;
+}
+/** Lo que más se lleva cada uno, en %. Solo desde que sale un parche nuevo: hasta entonces mandan las builds revisadas a mano */
+export const modaDe = (m: number): Record<number, number> => orden(cifras.parche) > orden(DE_SERIE.parche) ? moda[m] ?? {} : {};
+export const parcheDe = (): string => cifras.parche;
+
 /** % real de a contra b. Null si no hay partidas */
 export const duelo = (a: number, b: number): number | null => CRUZ[a]?.[b] ?? (CRUZ[b]?.[a] != null ? 100 - CRUZ[b][a] : null);
 /** Lo mismo quitando lo que gana cada uno de por sí: 50 es un cruce normal para ti. Es lo que dice cómo jugar la línea */

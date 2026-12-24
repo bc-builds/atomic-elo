@@ -1,0 +1,30 @@
+name: Cifras del parche
+
+on:
+  schedule:
+    - cron: '23 4 * * 2,5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cifras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: node cifras-parche.mjs "$RUNNER_TEMP/cifras.json"
+      # van en su propia rama: así no se monta un instalador cada vez
+      - name: Guardarlas
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch origin cifras; then git switch -f -C cifras FETCH_HEAD; else git switch --orphan cifras; fi
+          cp "$RUNNER_TEMP/cifras.json" cifras.json
+          git add cifras.json
+          git diff --cached --quiet && echo 'Sin cambios' && exit 0
+          git commit -m "Cifras del $(date -u +%F)"
+          git push origin cifras

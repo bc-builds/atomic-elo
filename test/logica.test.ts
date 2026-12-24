@@ -10,7 +10,7 @@ import { armar, BASES, conjuntos, gruposDe, ordenDe, leerFicha, leerObjetos } fr
 import { OBJETOS } from '../src/demo-objetos';
 import { botasGratis, comprar, pendientes } from '../src/compra';
 import { buscarCampeon, evaluar, ganarPerder, listaCampeones, lpTotal, lunes, nombreTotal, ordenarPool, porCampeon, progreso, rachaMala, sesiones } from '../src/analisis';
-import { fuenteDemo, vivoDemo } from '../src/demo';
+import { fuenteDemo, vivoDemo, vivoLleno } from '../src/demo';
 import { Entrenador, leerDraft, leerTurno } from '../src/entrenador';
 import { buscarCliente } from '../src/lcu';
 import { formato, METAS } from '../src/metricas';
@@ -18,6 +18,9 @@ import { leerPartida } from '../src/partida';
 import { duelo, recomendar, situacion, type Mesa } from '../src/picks';
 import { cruceDe, CRUZ } from '../src/cruces';
 import { aplicar, cambiar, opcionesDe, pega } from '../src/cambios';
+import { aconsejar, Consejero, seguir, verRivales } from '../src/viva';
+import { costumbres, enPalabras, hecha } from '../src/costumbre';
+import { conSop, cifras, modaDe, ponCifras } from '../src/cruces';
 import { candidatos, crear, ganadas, medibles, progreso as avance, revisar } from '../src/objetivo';
 import { apuntar, limpiar } from '../src/registro';
 import { foco, repasar } from '../src/repaso';
@@ -1108,4 +1111,64 @@ test('cambios: qué cabe en cada hueco', () => {
   assert.match(pega(build(39, 'TOP', [AD]), objetos, 3153, 3085), /distancia/); assert.equal(pega(build(67, 'BOTTOM', [AD]), objetos, 3153, 3085) === '' || build(67, 'BOTTOM', [AD]).variables.some(p => p.id === 3085), true);
   const l = opcionesDe(b, objetos, otro.id); assert.ok(l[0].sugerido && l.filter(o => o.sugerido).length >= 3 && l.length > 40); assert.equal(new Set(l.map(o => o.nombre)).size, l.length); assert.ok(l.every(o => !o.sugerido || !o.no)); assert.ok(l.some(o => o.id === 3042 || o.id === 3004));
   const z = opcionesDe(b, objetos, 3006); assert.ok(z.length >= 5 && z.every(o => objetos[o.id].de.includes(1001)) && !z.some(o => o.id === 3006)); assert.deepEqual(opcionesDe(b, objetos, 1), []);
+});
+
+const NOMBRES_X = (c: number) => `N${c}`;
+const mesaViva = (mio: number, f: any[], extra: any = {}) => ({ mio, rol: 'TOP' as const, rival: 9001, rivales: f.map((_, i) => 9001 + i), aliados: [], fichas: { [mio]: AD, ...Object.fromEntries(f.map((x, i) => [9001 + i, x])) }, objetos, partidas: [], nombre: NOMBRES_X, ...extra });
+const van = (x: any, cambia: Record<number, any> = {}) => Object.fromEntries(x.rivales.map((c: number) => [c, { fuerza: 1, armadura: 0, magica: 0, k: 1, d: 1, ...cambia[c] }]));
+test('build viva: se calla si va normal y propone lo que pide la partida', () => {
+  const x = mesaViva(39, [AD, AD, AP, TIRADOR, ficha('kMagic', ['tank', 'support'], 3, 3)]), b = armar(x)!, primero = b.core[0].id;
+  assert.equal(aconsejar(b, x, van(x), [primero]), null);
+  const mago = van(x, { 9003: { fuerza: 2, k: 7, d: 0 }, 9004: { fuerza: .6 }, 9001: { fuerza: .8 } }), c = aconsejar(b, x, mago, [primero])!;
+  assert.match(c.porque, /N9003 va 7\/0 y pega mágico/); assert.ok([...b.core, ...b.variables, b.botas!].some(p => p.id === c.de.id)); assert.ok(![...b.core, ...b.variables].some(p => p.id === c.a.id));
+  // ni lo que ya llevas o has empezado, ni lo que has puesto tú, ni lo que has dicho que no
+  assert.notEqual(aconsejar(b, x, mago, [primero, c.de.id])?.de.id, c.de.id); assert.notEqual(aconsejar(b, x, mago, [primero], [c.a.id])?.a.id, c.a.id);
+  const tuyo = aplicar(b, [{ de: c.de.id, a: 3074 }], objetos); assert.notEqual(aconsejar(tuyo, x, mago, [primero])?.de.id, 3074);
+  // aceptado, ya no lo repite
+  const otra = aplicar(b, [{ de: c.de.id, a: c.a.id }], objetos), d = aconsejar(otra, x, mago, [primero]); assert.ok(!d || d.a.id !== c.a.id);
+  assert.match(aconsejar(b, x, van(x, { 9001: { armadura: 3500 }, 9005: { armadura: 4000 }, 9002: { armadura: 2500 } }), [primero])!.porque, /N9005 ya lleva 4\.000 de oro en armadura/);
+});
+test('build viva: lee el marcador, espera a tener datos y no va a saltos', () => {
+  const champs = { 122: { alias: 'Darius' }, 64: { alias: 'LeeSin' }, 134: { alias: 'Syndra' }, 51: { alias: 'Caitlyn' }, 111: { alias: 'Nautilus' }, 266: { alias: 'Aatrox' } }, v = verRivales(vivoLleno(), champs, objetos)!;
+  assert.equal(Object.keys(v).length, 5); assert.equal(v[134].fuerza, 2); assert.ok(v[51].fuerza < 1); assert.ok(v[111].armadura > 0 && !v[134].magica);
+  const pronto = vivoLleno(); pronto.gameData.gameTime = 300; assert.equal(verRivales(pronto, champs, objetos), null); assert.equal(verRivales(vivoDemo(), champs, objetos), null);
+  const q = new Consejero(), c = { de: { id: 1, nombre: 'a' }, a: { id: 2, nombre: 'b' }, porque: 'x' };
+  assert.equal(q.mira(c, 500), false); assert.equal(q.mira(c, 510), false); assert.equal(q.consejo, null); assert.equal(q.mira(c, 520), true); assert.equal(q.consejo, c);
+  assert.equal(q.mira(null, 530), false); assert.equal(q.mira(c, 540), false); assert.equal(q.mira(null, 550), false); assert.ok(q.consejo); assert.equal(q.mira(null, 570), true); assert.equal(q.consejo, null);
+});
+test('build viva: lo que te compras por tu cuenta entra en la build', () => {
+  const b = build(39, 'TOP', [AD]), l = [...b.core, ...b.variables], ultimo = l.at(-1)!.id;
+  assert.deepEqual(seguir(b, [b.core[0].id, 3074], objetos), { de: ultimo, a: 3074 }); assert.equal(seguir(b, [b.core[0].id, 3057, 1055, 3047], objetos), null); assert.equal(seguir(b, l.map(p => p.id).concat(3074), objetos), null);
+  const j = build(222, 'BOTTOM', [AD]); assert.deepEqual(seguir(j, [6694], objetos), { de: 3036, a: 6694 }); // el que choca con él
+  assert.equal(seguir(aplicar(j, [{ de: 3036, a: 6694 }], objetos), [6694], objetos), null);
+});
+test('build viva: en la partida sale en el overlay, se acepta y no se repite', async () => {
+  let t = 0; const compras: any[] = [];
+  const f = fuenteDemo(Date.now(), 'InProgress'), almacen = new Almacen(null), ent = new Entrenador({ almacen, demo: true, buscar: () => f, vivo: async () => vivoLleno(t), cambia() {}, overlay() {}, compras: (c: any) => compras.push(c), rep: {} as any, carpetas: () => [], avisar() {} } as any);
+  await ent.paso(); for (; t < 60; t += 5) await ent.pasoVivo();
+  const c = ent.estado().consejo!; assert.ok(c, 'hay consejo'); assert.match(c.porque, /Syndra va 7\/0/); assert.deepEqual(compras.at(-1).consejo, c);
+  await ent.accion('aceptaConsejo', {}); const b = ent.estado().build!; assert.ok([...b.core, ...b.variables, b.botas!].some(p => p.id === c.a.id)); assert.notEqual(ent.estado().consejo?.a.id, c.a.id);
+  for (const hasta = t + 60; t < hasta; t += 5) await ent.pasoVivo(); assert.notEqual(ent.estado().consejo?.a.id, c.a.id);
+  await ent.accion('recomendada', {}); for (const hasta = t + 60; t < hasta; t += 5) await ent.pasoVivo(); const d = ent.estado().consejo!; await ent.accion('descartaConsejo', {}); for (const hasta = t + 60; t < hasta; t += 5) await ent.pasoVivo(); assert.notEqual(ent.estado().consejo?.a.id, d.a.id);
+  const aj = almacen.datos.ajustes; assert.deepEqual(medida(aj, 'objetos', false, true), medida(aj, 'objetos', false)); assert.deepEqual(medida({ ...aj, fuera: ['objetos.luego'] }, 'objetos', false, true), medida(aj, 'objetos', false));
+});
+test('costumbres: lo que cambias siempre deja de salir, salvo que te vaya peor', () => {
+  const b = build(39, 'TOP', [AD]), quita = b.core[1].id, pone = 3074, ch = (n: number, de = quita, a = pone, extra = {}) => Array.from({ length: n }, (_, i) => hecha(i, i, b, [{ de, a, ...extra }])), sin = (n: number) => Array.from({ length: n }, (_, i) => hecha(100 + i, 100 + i, b, []));
+  const mira = (h: any[], partidas: any[] = []) => costumbres(h, partidas, 'yo', 39, 'TOP', objetos);
+  assert.equal(mira(ch(2)).length, 0); assert.equal(mira([...ch(3), ...sin(3)]).length, 0); assert.equal(mira([...ch(4), ...sin(1)])[0].a, pone); assert.equal(mira(ch(4, quita, pone, { consejo: true })).length, 0); // los que propuso la app no cuentan
+  const c = mira(ch(4)), n = build(39, 'TOP', [AD], { costumbres: c }), ids = [...n.core, ...n.variables].map(p => p.id);
+  assert.ok(ids.includes(pone) && !ids.includes(quita)); assert.match(n.aprendido![0], /lo has cambiado 4 de las últimas 4/); assert.equal([...n.core, ...n.variables].find(p => p.id === pone)!.motivo, 'Lo pones tú casi siempre');
+  const p = (gana: boolean, id: number) => ({ puuid: 'yo', campeon: 39, rol: 'TOP', gana, builds: [[39, 'TOP', gana, [id]]] }) as any, mal = [...Array(5)].map(() => p(false, pone)).concat([...Array(5)].map(() => p(true, quita)));
+  const m = mira(ch(4), mal); assert.ok(m[0].mala); assert.match(enPalabras(m[0], id => objetos[id].nombre), /ganas menos.*0-5.*5-0/); assert.ok([...build(39, 'TOP', [AD], { costumbres: m }).core].some(q => q.id === quita));
+  // lo recuperas tú: deja de ser costumbre. Y con unas botas también vale
+  assert.equal(mira([...ch(3), ...Array.from({ length: 3 }, (_, i) => hecha(50 + i, 50 + i, n, [{ de: pone, a: quita }]))]).filter(q => q.de === quita).length, 0);
+  assert.equal(build(222, 'BOTTOM', [AD], { costumbres: costumbres(Array.from({ length: 3 }, (_, i) => hecha(i, i, build(222, 'BOTTOM', [AD]), [{ de: 3006, a: 3047 }])), [], 'yo', 222, 'BOTTOM', objetos) }).botas!.id, 3047);
+});
+test('cifras del parche: entran las buenas, las raras no, y en uno nuevo lo más llevado', () => {
+  const uno = (m: number) => ({ cruz: { 24: 40 }, topes: [45, 55], media: 51, ...(m === 222 ? { contra: { 9: -4 }, topesContra: [-1, 1], con: { 201: 5 }, topesCon: [-1, 1] } : {}), moda: { 3074: 40, 3047: 50 } }), ids = Object.keys(CRUZ).map(Number);
+  const j = (parche: string, fecha: string, x: any = {}) => ({ v: 1, parche, fecha, campeones: Object.fromEntries(ids.map(m => [m, { ...uno(m), ...x }])) });
+  assert.throws(() => ponCifras({ v: 2 })); assert.throws(() => ponCifras(j('26.24', '2026-12-24', { cruz: { 24: 400 } }))); assert.throws(() => ponCifras(null)); assert.equal(ponCifras(j('26.23', '2026-12-30')), false);
+  const antes = build(39, 'TOP', [AD]); assert.equal(ponCifras(j('26.24', '2026-12-24')), true); assert.equal(ponCifras(j('26.24', '2026-12-24')), false); assert.equal(CRUZ[39][24], 40); assert.ok(Object.values(CRUZ[39]).every(v => v === 40 || v >= 45 && v <= 55)); assert.equal(conSop(222, 201), 5); assert.ok(Math.abs(conSop(222, 350)!) <= 1);
+  assert.deepEqual(modaDe(39), {}); assert.deepEqual(build(39, 'TOP', [AD]), antes); // mismo parche: la build no se toca
+  assert.equal(ponCifras(j('27.1', '2027-01-10')), true); assert.equal(cifras.parche, '27.1'); const n = build(39, 'TOP', [AD]), h = [...n.core, ...n.variables].find(p => p.id === 3074)!; assert.equal(h.motivo, 'De lo más llevado en el 27.1'); assert.ok(![...n.core, ...n.variables].some(p => p.id === 3047));
 });
