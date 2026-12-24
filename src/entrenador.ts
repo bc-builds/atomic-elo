@@ -1,4 +1,5 @@
 import { Almacen } from './almacen';
+import { POOL } from './pool';
 import { leerRango, lunes, ordenarPool, rachaMala } from './analisis';
 import { type Entrada, armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { botasGratis, calzadoMagico, comprar } from './compra';
@@ -708,6 +709,12 @@ export class Entrenador {
         if (this.fase === 'ChampSelect') await this.meterEnTienda();
         this.o.cambia();
         return;
+      case 'poolDeSerie': { // los de siempre, sin tocar los que hayas metido tú
+        const r = rol(x.rol);
+        d.ajustes.pool = { ...d.ajustes.pool, [r]: ordenarPool([...d.ajustes.pool[r], ...POOL[r]], d.campeones) };
+        if (this.draft) await this.calcular();
+        break;
+      }
       case 'pool': {
         const r = rol(x.rol), id = Number(x.id), sin = d.ajustes.pool[r].filter(c => c !== id);
         if (!d.campeones[id]) throw Error('Campeón no válido.');

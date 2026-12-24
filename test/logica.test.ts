@@ -138,14 +138,14 @@ test('draft: rol, rivales y no disponibles', async () => {
 });
 
 test('roles: el flexible va donde dejan hueco, y tus partidas pesan más que Riot cuando hay muchas', () => {
-  const riot: Record<string, any> = { 1: ['MIDDLE', 'TOP'], 2: ['MIDDLE'], 3: ['TOP'] }, e = (campeon: number, real: any = null) => ({ campeon, real });
+  const riot: Record<string, any> = { 9001: ['MIDDLE', 'TOP'], 9002: ['MIDDLE'], 9003: ['TOP'] }, e = (campeon: number, real: any = null) => ({ campeon, real });
   const de = (l: any[], v = new Map()) => Object.fromEntries(repartir(l, v, riot).map(x => [x.campeon, x.rol]));
-  assert.equal(de([e(1)])[1], 'MIDDLE');
-  assert.deepEqual(de([e(1), e(2)]), { 1: 'TOP', 2: 'MIDDLE' });
-  const vistas = contar(Array.from({ length: 30 }, () => p({ roles: [[1, 'UTILITY']] })));
-  assert.equal(de([e(1)], vistas)[1], 'UTILITY');
-  assert.deepEqual(repartir([e(1, 'JUNGLE'), e(2)], new Map(), riot)[0], { campeon: 1, rol: 'JUNGLE', seguro: 100, real: true });
-  assert.equal(repartir([1, 2, 3, 98, 99].map(x => e(x)), new Map(), riot).length, 5);
+  assert.equal(de([e(9001)])[9001], 'MIDDLE');
+  assert.deepEqual(de([e(9001), e(9002)]), { 9001: 'TOP', 9002: 'MIDDLE' });
+  const vistas = contar(Array.from({ length: 30 }, () => p({ roles: [[9001, 'UTILITY']] })));
+  assert.equal(de([e(9001)], vistas)[9001], 'UTILITY');
+  assert.deepEqual(repartir([e(9001, 'JUNGLE'), e(9002)], new Map(), riot)[0], { campeon: 9001, rol: 'JUNGLE', seguro: 100, real: true });
+  assert.equal(repartir([9001, 9002, 9003, 9098, 9099].map(x => e(x)), new Map(), riot).length, 5);
   assert.deepEqual(repartir([], new Map(), riot), []);
 });
 test('las partidas guardadas por versiones viejas se completan sin duplicarse', async () => {
@@ -1266,4 +1266,15 @@ test('voz: cada cosa una vez y nada de lo que ya había pasado', () => {
   assert.deepEqual(z.mira(v(252), '', todo), []); assert.deepEqual(z.mira(v(254, { oro: 1400, oroAlto: true }), '', todo), []); assert.deepEqual(z.mira(v(400, { visionParada: 3 }), '', todo), ['Llevas 3 minutos sin poner visión.']);
   const y = new Voz(); assert.deepEqual(y.mira(v(270, { oroAlto: true, visionParada: 4 }), '', todo), []); assert.deepEqual(y.mira(v(271, { oroAlto: true, visionParada: 4 }), '', todo), []);
   const w = new Voz(); w.mira(v(230), '', ['oro']); assert.deepEqual(w.mira(v(241), '', ['oro']), []); assert.deepEqual(w.mira(v(3), 'Otra', todo), ['Recuerda: Otra.']);
+});
+
+test('roles: sin datos de Riot, el jungla de verdad no acaba en top', () => {
+  const de = (l: number[], riot: any = {}) => Object.fromEntries(repartir(l.map(campeon => ({ campeon, real: null })), new Map(), riot).map(x => [x.rol, x.campeon])), bien = { TOP: 517, JUNGLE: 9, MIDDLE: 238, BOTTOM: 51, UTILITY: 50 };
+  assert.deepEqual(de([9, 517, 238, 51, 50]), bien); assert.deepEqual(de([9, 517, 238, 51, 50], { 517: ['MIDDLE', 'JUNGLE'], 238: ['MIDDLE'], 50: ['UTILITY', 'MIDDLE'], 51: ['BOTTOM'] }), bien);
+  assert.equal(de([64, 122]).JUNGLE, 64);
+});
+test('pool: recuperar los de siempre no quita los tuyos', async () => {
+  const { ent, almacen } = montar(fuenteDemo(Date.now()) as any, { demo: true }); await ent.paso(); await esperar(() => !ent.estado().sincronizando);
+  almacen.datos.ajustes.pool.TOP = [122]; await ent.accion('poolDeSerie', { rol: 'TOP' }); assert.deepEqual([...almacen.datos.ajustes.pool.TOP].sort((a, b) => a - b), [10, 36, 39, 82, 122, 164, 777]);
+  await ent.accion('poolDeSerie', { rol: 'TOP' }); assert.equal(almacen.datos.ajustes.pool.TOP.length, 7);
 });

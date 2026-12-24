@@ -15,6 +15,7 @@ import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
 import type { Baneo, Build, Despues, Estado, Jugada, Leccion, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
+import { POOL } from '../src/pool';
 import { contraMiElo, BASTAN } from '../src/elo';
 import { AVISOS } from '../src/voz';
 import { Carrete, type Toma } from './carrete';
@@ -37,6 +38,7 @@ let cambiando = 0, para: Opcion[] = [], buscaObj = ''; // el objeto de la build 
 let atras = 0; // semanas hacia atrás en el resumen
 let suelto = ''; // vídeo abierto de una partida que no está en el historial
 const abiertos = new Set<string>();
+const quitados: Record<MiRol, number[]> = { TOP: [], BOTTOM: [] }; // los campeones que has quitado, para poder deshacer
 let dibujos: ((el: HTMLElement) => void)[] = [];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -595,8 +597,9 @@ function ajustes() {
     <p>Vienen puestas a ojo para Platino y Esmeralda, no son medias oficiales. Lo suyo es ajustarlas a lo que haces cuando ganas.</p>
     <form data-form="metas" data-rol="${r}">${CLAVES.map(m => `<label class="lado"><span>${METRICAS[m].nombre} ${METRICAS[m].menos ? '(máximo)' : '(mínimo)'}</span><input name="${m}" type="number" step="any" required value="${a.metas[r][m]}"></label>`).join('')}
     <div class="grupo"><button class="accion lleno">Guardar metas</button>${boton('usarMias', r, 'Usar mis medias al ganar')}</div></form>
-    <h3>Mis campeones de ${ROLES[r]}</h3><p>De aquí salen las recomendaciones del draft, además de los que más juegas. Pulsa uno para quitarlo.</p>
-    ${a.pool[r].length ? `<div class="chapas">${a.pool[r].map(c => boton('poolFuera', c, esc(campeon(c)), 'accion', `aria-label="Quitar ${esc(campeon(c))}"`)).join('')}</div>` : ''}
+    <h3>Mis campeones de ${ROLES[r]}</h3><p>De aquí salen las recomendaciones del draft, además de los que más juegas.</p>
+    ${a.pool[r].length ? `<div class="chapas">${a.pool[r].map(c => boton('poolFuera', c, `${esc(campeon(c))} ×`, 'accion', `aria-label="Quitar ${esc(campeon(c))}"`)).join('')}</div>` : vacio('No tienes ninguno en este rol.')}
+    ${quitados[r].length || POOL[r].some(c => !a.pool[r].includes(c)) ? `<div class="chapas">${quitados[r].length ? boton('poolVuelve', '', `Deshacer: vuelve ${esc(campeon(quitados[r].at(-1)!))}`) : ''}${POOL[r].some(c => !a.pool[r].includes(c)) ? boton('poolDeSerie', r, 'Recuperar los de siempre') : ''}</div>` : ''}
     <label>Añadir campeón<input data-c="pool" type="text" value="${esc(busca)}" placeholder="Escribe su nombre" autocomplete="off" spellcheck="false"></label>
     <div id="hallados" aria-live="polite">${hallados()}</div></section>
   <section class="panel"><h2>App</h2><form data-form="ajustes">
@@ -610,7 +613,7 @@ function ajustes() {
     <label>Avisarme de parar tras estas derrotas seguidas<input name="derrotas" type="number" min="1" max="10" required value="${a.derrotas}"></label>
     <label>Carpeta de League of Legends<span class="junto"><input name="carpeta" type="text" value="${esc(a.carpeta)}" placeholder="Se busca sola">${boton('elegirCarpeta', '', 'Elegir')}</span></label>
     <button class="accion">Guardar ajustes</button></form>
-    <h3>Vídeos</h3><p>Se graba solo la ventana del juego, sin sonido, y no sale de tu PC. Llevas ${gigas(Object.values(e.videos).reduce((s, v) => s + tamano(v), 0))}. Al llegar al máximo se borran los más viejos, menos los que marques para conservar.</p>${boton('videoCarpeta', '', 'Abrir la carpeta')}
+    <h3>Vídeos</h3><p>Se graba solo la ventana del juego, sin sonido, y no sale de tu PC. Llevas ${gigas(Object.values(e.videos).reduce((s, v) => s + tamano(v), 0))}. Al llegar al máximo, de los más viejos se quedan solo tus muertes y, si no basta, se borran. Los que marques para conservar no se tocan.</p>${boton('videoCarpeta', '', 'Abrir la carpeta')}
     <h3>Repeticiones</h3><p>Al pulsar un minuto del repaso se abre la repetición. Para que además salte sola a ese minuto hay que permitirlo en el juego: añade la línea «EnableReplayApi=1» a su game.cfg y la quita si lo desactivas.</p>
     ${boton('saltar', '', a.saltar ? 'Saltar al minuto: sí' : 'Saltar al minuto: no', 'accion', `aria-pressed="${a.saltar}"`)}
     <h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}${e.cifras ? `<p class="pie">Los cruces y parejas son del parche ${esc(e.cifras.parche)}, con datos del ${dia(Date.parse(e.cifras.fecha))}. Se actualizan solos.</p>` : ''}
@@ -709,7 +712,9 @@ document.addEventListener('click', async ev => {
     case 'recomendada': cambiando = 0; await hacer('recomendada'); await repintar(); break;
     case 'runas': { const r = await hacer('runas'); if (r.ok) avisar(e.enRunas || 'Puestas en el cliente.'); break; }
     case 'runasSolas': await hacer('runasSolas'); break;
-    case 'poolFuera': await hacer('pool', { rol: rolActual(), id: v }); await repintar(); break;
+    case 'poolFuera': { const r = await hacer('pool', { rol: rolActual(), id: v }); if (r.ok) quitados[rolActual()].push(Number(v)); await repintar(); break; }
+    case 'poolVuelve': { const l = quitados[rolActual()], id = l.at(-1); if (id) { const r = await hacer('pool', { rol: rolActual(), id, dentro: true }); if (r.ok) l.pop(); } await repintar(); break; }
+    case 'poolDeSerie': { const r = await hacer('poolDeSerie', { rol: v }); if (r.ok) quitados[v as MiRol] = []; await repintar(); if (r.ok) avisar('Recuperados.'); break; }
     case 'poolDentro': await meter(Number(v)); break;
     case 'verMetrica': metrica = v as Metrica; pintar(); break;
     case 'cola': cola = v; pintar(); break;
