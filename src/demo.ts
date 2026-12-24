@@ -89,7 +89,7 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
   const mia = (type: 'ban' | 'pick') => ({ id: type === 'ban' ? 1 : 2, type, actorCellId: 0, championId: elige[type].champ, completed: elige[type].hecho, isAllyAction: true, isInProgress: !elige[type].hecho && turno() === type });
   return {
     async borra(ruta) { if (ruta.endsWith('/search')) fase = 'Lobby'; else fase = 'None'; },
-    async patch(ruta, cuerpo: any) { if (ruta.includes('/actions/')) elige[ruta.endsWith('/1') ? 'ban' : 'pick'].champ = cuerpo.championId; if (ruta.endsWith('/my-selection')) hechizos = { ...hechizos, ...cuerpo }; },
+    async patch(ruta, cuerpo: any) { if (ruta.includes('/actions/')) Object.assign(elige[ruta.endsWith('/1') ? 'ban' : 'pick'], { champ: cuerpo.championId, ...(cuerpo.completed ? { hecho: true } : {}) }); if (ruta.endsWith('/my-selection')) hechizos = { ...hechizos, ...cuerpo }; },
     async put(ruta, cuerpo: any) {
       if (ruta.includes('position-preferences')) puestos = [cuerpo.firstPreference, cuerpo.secondPreference];
       else if (ruta.endsWith('currentpage')) actual = cuerpo;

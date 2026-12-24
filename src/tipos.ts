@@ -211,6 +211,6 @@ export interface Mando {
   que: 'nada' | 'fin' | 'jugando' | 'sala' | 'cola' | 'aceptar' | 'banear' | 'elegir' | 'marcar' | 'listo';
   cola?: string; gente?: number; lider?: boolean; puede?: boolean; puestos?: [string, string]; /** segundos de penalización */ pena?: number;
   desde?: number; estimado?: number; respuesta?: 'si' | 'no' | '';
-  accion?: number; marcado?: number; /** cuándo se acaba tu turno */ fin?: number; /** los que deja el cliente */ validos?: number[] | null;
+  accion?: number; marcado?: number; /** cuándo se acaba tu turno */ fin?: number; /** ya baneados o cogidos */ fuera?: number[];
 }
 export interface Fuente { borra(ruta: string): Promise<void>; get(ruta: string): Promise<any>; bin(ruta: string): Promise<Buffer>; put(ruta: string, cuerpo: unknown): Promise<void>; post(ruta: string, cuerpo: unknown): Promise<void>; patch(ruta: string, cuerpo: unknown): Promise<void> }

@@ -13,7 +13,7 @@ import { planDeLinea, RIVALES_TOP, tipoRival } from './linea';
 import { CLAVES } from './metricas';
 import { COLAS, leerPartida } from './partida';
 import { aplicar, cambiar, opcionesDe, pega, type Cambio } from './cambios';
-import { colasAbiertas, leerMando, mandar, PUESTOS, validos } from './mando';
+import { colasAbiertas, leerMando, mandar, PUESTOS } from './mando';
 import { costumbres, hecha } from './costumbre';
 import { aconsejar, Consejero, seguir, verRivales } from './viva';
 import { cifras, cruceDe } from './cruces';
@@ -201,18 +201,15 @@ export class Entrenador {
   /** Mira qué se puede hacer en el cliente y, si te acaba de tocar, trae la app delante una sola vez */
   private async mirarMando(fase: string, sesion: any) {
     const f = this.fuente!, m = await leerMando(f, fase, sesion), antes = this.mando;
-    if (['banear', 'elegir', 'marcar'].includes(m.que)) {
-      const b = sesion.bans ?? {}, van = `${m.que}|${m.accion}|${[b.myTeamBans, b.theirTeamBans].flat().length}|${[...(sesion.myTeam ?? []), ...(sesion.theirTeam ?? [])].filter((p: any) => p.championId > 0).length}`;
-      if (van !== this.vistosEn) { this.libres = await validos(f, m.que); this.vistosEn = van; }
-      m.validos = this.libres;
-    } else this.vistosEn = '';
+    // la hora de acabar baila un poco entre lecturas. Si es la misma, no se toca, que repintar se come los clics
+    for (const k of ['fin', 'desde'] as const) if (m.que === antes.que && m.accion === antes.accion && m[k] && antes[k] && Math.abs(m[k]! - antes[k]!) <= 2000) m[k] = antes[k];
+    if (m.que !== antes.que || m.accion !== antes.accion) apuntar(`mando: toca ${m.que} ${m.accion ?? ''} ${m.fuera ? `fuera ${m.fuera.length}, turno ${sesion?.timer?.phase ?? '?'}` : ''}`);
     this.mando = m;
     if (JSON.stringify(m) !== JSON.stringify(antes)) this.o.cambia();
     const toca = m.que === 'aceptar' && !m.respuesta ? 'aceptar' : m.que === 'banear' || m.que === 'elegir' ? `${m.que}${m.accion}` : '';
     if (toca && toca !== this.avisado && this.d.ajustes.delante) this.o.alFrente?.(m.que);
     if (toca || m.que !== 'aceptar') this.avisado = toca;
   }
-  private libres: number[] | null = null; private vistosEn = '';
 
   private tarjeta() {
     const x = this.draft, rol = x?.rol ?? this.habitual(), rival = rivalDe(x, rol, this.elegido.rival);

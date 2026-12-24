@@ -346,7 +346,7 @@ async function ponObjeto(v: string) {
 // ---- el mando del cliente: va arriba y se ve en todas las pantallas ----
 let buscaM = '', mandoAntes = '', mandando = false;
 const selectPuesto = (n: 'puestoA' | 'puestoB', v: string, t: string) => `<label>${t}<select data-c="${n}">${opciones([...(v in PUESTOS ? [] : [['UNSELECTED', 'Elige'] as [string, string]]), ...Object.entries(PUESTOS)], v)}</select></label>`;
-const libre = (c: number) => !e.mando.validos || e.mando.validos.includes(c);
+const libre = (c: number) => !e.mando.fuera?.includes(c);
 /** Con el buscador vacío, lo que te recomiendo; si no, lo que encaja con lo escrito */
 function chapasMando(): [number, string][] {
   const m = e.mando, r = e.draft?.rol === 'TOP' || e.draft?.rol === 'BOTTOM' ? e.draft.rol : rolActual();
@@ -370,16 +370,20 @@ function panelMando(): string {
       const c = m.marcado ?? 0, l = chapasMando(), ban = m.que === 'banear', si = c > 0 && libre(c), n = c ? esc(campeon(c)) : '';
       return caja(ban ? 'Te toca banear' : m.que === 'elegir' ? 'Te toca elegir' : 'Aún no te toca elegir', `<div class="fila-mando"><label>${ban ? 'Banear a' : m.que === 'elegir' ? 'Elegir a' : 'Enseñar a tu equipo que quieres a'}<input data-c="mando" value="${esc(buscaM)}" placeholder="Escribe un campeón" autocomplete="off" spellcheck="false"></label>
       ${m.que === 'marcar' ? '' : `<div class="grupo grandes">${b('fijar', n ? `${ban ? 'Banear a' : 'Bloquear a'} ${n}` : 'Marca uno', 'accion lleno', si ? '' : 'disabled')}</div>`}</div>
-      <div class="chapas">${l.map(([id, t]) => boton('mandoMarca', id, `${cara(id)}<span>${esc(t)}</span>`, 'accion', `aria-pressed="${id === c}"`)).join('') || '<p class="vacio">No hay ninguno libre con ese nombre.</p>'}</div>
+      <div class="chapas">${l.map(([id, t]) => boton('mandoMarca', id, `${cara(id)}<span>${esc(t)}</span>`, 'accion', `aria-pressed="${id === c}"`)).join('') || `<p class="vacio">${buscaM.trim() ? 'No hay ninguno libre con ese nombre.' : 'Escribe el nombre de un campeón.'}</p>`}</div>
       ${c && !si ? `<p class="pie">${n} ya no está libre.</p>` : ban && c && e.draft?.aliados.includes(c) ? `<p class="pie">Ojo: alguien de tu equipo quiere jugar ${n}.</p>` : ''}`, m.que === 'marcar' ? '' : 'toca');
     }
     default: return '';
   }
 }
 /** Solo se repinta si cambia algo, para no comerse un clic ni lo que estés escribiendo */
+// entre apretar y soltar no se repinta: el botón sería otro y el clic se perdería
+let apretando = false;
+document.addEventListener('pointerdown', ev => { apretando = !!(ev.target as Element).closest('#mando'); }, true);
+for (const x of ['pointerup', 'pointercancel', 'blur']) addEventListener(x, () => { if (apretando) setTimeout(() => { apretando = false; pintarMando(); }); }, true);
 function pintarMando() {
   const h = panelMando();
-  if (h === mandoAntes || document.querySelector('#mando select:open')) return;
+  if (h === mandoAntes || apretando || document.querySelector('#mando select:open')) return;
   mandoAntes = h;
   const f = document.activeElement as HTMLInputElement | null, era = f?.closest('#mando') ? f.dataset.c ?? '' : '', sitio = era === 'mando' ? f!.selectionStart : null;
   $('mando').innerHTML = h;

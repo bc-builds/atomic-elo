@@ -1184,8 +1184,8 @@ const sele = (o: any = {}) => ({ localPlayerCellId: 0, timer: { phase: 'BAN_PICK
   actions: [[{ id: 1, type: 'ban', actorCellId: 0, championId: 0, completed: false, isInProgress: true }, { id: 9, type: 'ban', actorCellId: 1, championId: 0, completed: false, isInProgress: true }], [{ id: 2, type: 'pick', actorCellId: 0, championId: 0, completed: false, isInProgress: false }]], ...o });
 test('mando: sabe qué toca en cada momento', async () => {
   const mira = (fase: string, s?: any, mas?: any) => leerMando(clienteFalso(fase, s, mas).f, fase, s, 1_000_000);
-  assert.deepEqual(await mira('ChampSelect', sele()), { que: 'banear', accion: 1, marcado: 0, fin: 1_020_000 });
-  const s = sele(); s.actions[0][0].completed = true; assert.deepEqual(await mira('ChampSelect', s), { que: 'marcar', accion: 2, marcado: 39 }); // aún no te toca
+  assert.deepEqual(await mira('ChampSelect', sele()), { que: 'banear', accion: 1, fuera: [24, 122, 64], marcado: 0, fin: 1_020_000 });
+  const s = sele(); s.actions[0][0].completed = true; assert.deepEqual(await mira('ChampSelect', s), { que: 'marcar', accion: 2, fuera: [24, 122, 64], marcado: 39 }); // aún no te toca
   s.actions[1][0].isInProgress = true; assert.equal((await mira('ChampSelect', s)).que, 'elegir'); s.actions[1][0].completed = true; assert.equal((await mira('ChampSelect', s)).que, 'listo');
   assert.equal((await mira('ChampSelect', sele({ timer: { phase: 'PLANNING' } }))).que, 'marcar'); assert.equal((await mira('ChampSelect', {})).que, 'listo'); // ARAM y compañía
   assert.deepEqual(await mira('ReadyCheck', null, { '/lol-matchmaking/v1/ready-check': { playerResponse: 'Accepted' } }), { que: 'aceptar', respuesta: 'si' });
@@ -1196,10 +1196,11 @@ test('mando: sabe qué toca en cada momento', async () => {
 });
 test('mando: banea y bloquea solo en tu turno, y vuelve a mirar antes', async () => {
   const a = clienteFalso('ChampSelect', sele()); await mandar(a.f, 'marcar', { accion: 1, campeon: 54 }); assert.deepEqual(a.hecho, [['PATCH', '/lol-champ-select/v1/session/actions/1', { championId: 54 }]]); // marcar no bloquea
-  const b = clienteFalso('ChampSelect', sele()); await mandar(b.f, 'fijar', { accion: 1, campeon: 54 }); assert.deepEqual(b.hecho.map(h => h.slice(0, 2)), [['PATCH', '/lol-champ-select/v1/session/actions/1'], ['POST', '/lol-champ-select/v1/session/actions/1/complete']]);
+  // de una vez, en dos pasos si el cliente dice que vale sin hacerlo, y si no hay manera lo cuenta
+  const pega = async (cae: (h: any[]) => boolean) => { const c = clienteFalso('ChampSelect', sele()), a = c.x.sesion.actions[0][0]; for (const m of ['patch', 'post']) { const o = c.f[m]; c.f[m] = async (r: string, x: any) => { await o(r, x); if (x.championId) a.championId = x.championId; if (cae([r, x])) a.completed = true; }; } const e = await mandar(c.f, 'fijar', { accion: 1, campeon: 54 }).then(() => '', (e: any) => e.message); return [e, c.hecho.map(h => h[0]).join()]; };
+  assert.deepEqual(await Promise.all([pega(([, x]) => x.completed), pega(([r]) => r.endsWith('/complete')), pega(() => false)]), [['', 'PATCH'], ['', 'PATCH,PATCH,POST'], ['El cliente no ha hecho el baneo. Hazlo allí.', 'PATCH,PATCH,POST']]);
   const no = async (s: any, x: any, r: RegExp, mas = {}) => { const c = clienteFalso('ChampSelect', s, mas); await assert.rejects(mandar(c.f, 'fijar', x), r); assert.equal(c.hecho.length, 0); };
   await no(sele(), { accion: 2, campeon: 39 }, /Ya no te toca/); await no(sele(), { accion: 1, campeon: 0 }, /Elige antes/); await no(sele(), { accion: 1, campeon: 24 }, /no está libre/); await no(sele(), { accion: 1, campeon: 122 }, /no está libre/);
-  await no(sele(), { accion: 1, campeon: 54 }, /no se puede banear/, { '/lol-champ-select/v1/bannable-champion-ids': [1, 2] });
   const p = sele(); p.actions[0][0].completed = true; await no(p, { accion: 2, campeon: 39 }, /Ya no te toca/); // fuera de turno solo se puede enseñar
   const c = clienteFalso('None'); await mandar(c.f, 'crear', { cola: 420, a: 'TOP', b: 'BOTTOM' }); assert.deepEqual(c.hecho, [['POST', '/lol-lobby/v2/lobby', { queueId: 420 }], ['PUT', '/lol-lobby/v2/lobby/members/localMember/position-preferences', { firstPreference: 'TOP', secondPreference: 'BOTTOM' }]]);
   await mandar(c.f, 'buscar', {}); assert.equal(c.hecho.at(-1)![1], '/lol-lobby/v2/lobby/matchmaking/search'); await assert.rejects(mandar(c.f, 'aceptar', {}), /ya no está en eso/); await assert.rejects(mandar(c.f, 'crear', { cola: 450, a: 'TOP', b: 'BOTTOM' }), /no la llevo/); await assert.rejects(mandar(c.f, 'puestos', { a: 'TOP', b: 'TOP' }), /distintos/);

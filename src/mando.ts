@@ -1,3 +1,4 @@
+import { apuntar } from './registro';
 import type { Fuente, Mando } from './tipos';
 
 // El mando del cliente: buscar partida, aceptarla, banear y elegir. Solo hace algo cuando lo pulsas tú: nada de aceptar ni bloquear por su cuenta
@@ -46,15 +47,22 @@ export async function leerMando(f: Fuente, fase: string, sesion: any, ahora = Da
     const { toca, elegir } = mias(sesion), a = toca ?? elegir;
     if (!a) return nada('listo');
     const yo = sesion.myTeam?.find((p: any) => p.cellId === sesion.localPlayerCellId), fin = acaba(sesion.timer, ahora);
-    return { que: !toca ? 'marcar' : toca.type === 'ban' ? 'banear' : 'elegir', accion: a.id, marcado: a.championId || (a.type === 'pick' ? yo?.championPickIntent : 0) || 0, ...(toca && fin ? { fin } : {}) };
+    return { que: !toca ? 'marcar' : toca.type === 'ban' ? 'banear' : 'elegir', accion: a.id, fuera: cogidos(sesion), marcado: a.championId || (a.type === 'pick' ? yo?.championPickIntent : 0) || 0, ...(toca && fin ? { fin } : {}) };
   }
   return nada(fase === 'EndOfGame' || fase === 'PreEndOfGame' ? 'fin' : ['None', ''].includes(fase) ? 'nada' : 'jugando');
 }
-/** Los que el cliente te deja banear o elegir ahora mismo. Null si no lo dice */
-export const validos = async (f: Fuente, que: Mando['que']): Promise<number[] | null> => {
-  const l = await f.get(`/lol-champ-select/v1/${que === 'banear' ? 'bannable' : 'pickable'}-champion-ids`).catch(() => null);
-  return Array.isArray(l) && l.length ? l : null;
-};
+/** Los que ya no están libres: baneados o cogidos. Sale de la propia selección; las listas de «puedes elegir» del cliente a veces llegan vacías o a medias, así que no mandan */
+export const cogidos = (j: any): number[] => [...new Set<number>([...(j?.bans?.myTeamBans ?? []), ...(j?.bans?.theirTeamBans ?? []), ...[...(j?.theirTeam ?? []), ...(j?.myTeam ?? []).filter((p: any) => p.cellId !== j.localPlayerCellId)].map((p: any) => p.championId)].filter((x: any) => x > 0))];
+/** El cliente puede decir que vale y no bloquear, así que se mira en la selección. Null si no se ha podido leer */
+async function hecho(f: Fuente, id: number, c: number): Promise<boolean | null> {
+  let v: boolean | null = null;
+  for (const espera of [150, 250, 400, 600]) {
+    await new Promise(r => setTimeout(r, espera));
+    const j = await f.get(SELE).catch(() => null), a = (j?.actions ?? []).flat().find((x: any) => x.id === id);
+    if (a) { v = !!a.completed && a.championId === c; if (v) return v; }
+  }
+  return v;
+}
 
 const puesto = (x: unknown) => { const p = String(x); if (!(p in PUESTOS) && p !== 'UNSELECTED') throw Error('Ese rol no existe.'); return p; };
 const ponPuestos = (f: Fuente, a: unknown, b: unknown) => f.put(`${SALA}/members/localMember/position-preferences`, { firstPreference: puesto(a), secondPreference: a === 'FILL' ? 'UNSELECTED' : puesto(b) });
@@ -88,13 +96,14 @@ export async function mandar(f: Fuente, que: string, x: any): Promise<void> {
       const j = await f.get(SELE).catch(() => { throw Error('Ya no estás en la selección.'); }), { toca, elegir } = mias(j), a = que === 'fijar' ? toca : toca ?? elegir, c = Number(x.campeon);
       if (!a || a.id !== Number(x.accion)) throw Error(que === 'fijar' ? 'Ya no te toca.' : 'Ha cambiado el turno. Vuelve a pulsarlo.');
       if (!(c > 0)) throw Error('Elige antes un campeón.');
-      const ban = a.type === 'ban', cogidos = [...(j.bans?.myTeamBans ?? []), ...(j.bans?.theirTeamBans ?? []), ...[...(j.theirTeam ?? []), ...(j.myTeam ?? []).filter((p: any) => p.cellId !== j.localPlayerCellId)].map((p: any) => p.championId)];
-      if (cogidos.includes(c)) throw Error('Ese campeón ya no está libre.');
-      const puedo = await validos(f, ban ? 'banear' : 'elegir');
-      if (puedo && !puedo.includes(c)) throw Error(ban ? 'Ese no se puede banear.' : 'Ese no lo puedes elegir.');
-      const ruta = `${SELE}/actions/${a.id}`;
-      if (a.championId !== c) await di(f.patch(ruta, { championId: c }), 'El cliente no lo ha cogido.');
-      if (que === 'fijar') await di(f.post(`${ruta}/complete`, {}), ban ? 'El cliente no ha hecho el baneo. Hazlo allí.' : 'El cliente no lo ha bloqueado. Hazlo allí.');
+      const ban = a.type === 'ban', ruta = `${SELE}/actions/${a.id}`;
+      if (cogidos(j).includes(c)) throw Error('Ese campeón ya no está libre.');
+      if (que === 'marcar') { if (a.championId !== c) await di(f.patch(ruta, { championId: c }), ban ? 'El cliente no te deja banear a ese.' : 'El cliente no te deja elegir a ese. ¿Lo tienes?'); return; }
+      const cayo = async (p: Promise<void>, forma: string) => { const m = await p.then(() => '', e => String(e?.message ?? e)), v = await hecho(f, a.id, c); apuntar(`bloquear ${a.type} ${forma}: ${m || 'aceptado'}, ${v ? 'hecho' : v == null ? 'sin poder mirarlo' : 'sin hacer'}`); return v; };
+      // primero todo de una vez y, si no ha caído, en dos pasos: marcar y confirmar
+      let v = await cayo(f.patch(ruta, { championId: c, completed: true, type: a.type }), 'de una');
+      if (!v) v = await cayo(f.patch(ruta, { championId: c }).then(() => f.post(`${ruta}/complete`, {})), 'en dos');
+      if (!v) throw Error(v == null ? 'No sé si ha entrado. Míralo en el cliente.' : ban ? 'El cliente no ha hecho el baneo. Hazlo allí.' : 'El cliente no lo ha bloqueado. Hazlo allí.');
       return;
     }
     default: throw Error('Orden desconocida.');
