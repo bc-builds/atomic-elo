@@ -195,7 +195,7 @@ export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
   sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
-  repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; version?: string; novedad?: string;
+  repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; /** Está Atomic Player */ player?: boolean; version?: string; novedad?: string;
 }
 export interface Vivo {
   tiempo: number; cs: number; /** calculado con el oro, no leído */ aprox?: boolean; csMin: number; metaCs: number; difCs: number;

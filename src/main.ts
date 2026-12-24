@@ -1,4 +1,5 @@
 import { app, clipboard, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, screen, shell } from 'electron';
+import { abrirEnPlayer, hayPlayer } from './player';
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -178,7 +179,7 @@ app.whenReady().then(() => {
       headers: { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': String(a - de + 1), ...(r ? { 'Content-Range': `bytes ${de}-${a}/${tam}` } : {}) } });
   });
 
-  ipcMain.handle('estado', () => ({ ...entrenador.estado(), grabando: grabador.grabando, moviendo, version: app.getVersion(), novedad: actualizador.lista }));
+  ipcMain.handle('estado', () => ({ ...entrenador.estado(), grabando: grabador.grabando, moviendo, player: hayPlayer(), version: app.getVersion(), novedad: actualizador.lista }));
   ipcMain.handle('accion', async (_e, que: string, x: any) => {
     try {
       if (que === 'moverOverlay') {
@@ -199,6 +200,12 @@ app.whenReady().then(() => {
       }
       if (que === 'copiarChequeo') { clipboard.writeText(entrenador.chequeo(String(x.clave))); return { ok: true, valor: 'Copiado. Pégalo donde quieras.' }; }
       if (que === 'videoCarpeta') { mkdirSync(grabador.ruta(''), { recursive: true }); void shell.openPath(grabador.ruta('')); return { ok: true }; }
+      if (que === 'videoPlayer') {
+        const l = (almacen.datos.videos[String(x.clave)]?.clips ?? []).map(c => grabador.ruta(c.archivo)).filter(f => existsSync(f));
+        if (!l.length) throw Error('El vídeo ya no está. Puede que lo hayas movido o borrado.');
+        await abrirEnPlayer(...l).catch(() => { throw Error('No se ha podido abrir Atomic Player. Comprueba que sigue instalado.'); });
+        return { ok: true };
+      }
       if (que === 'videoBorrar') {
         const clave = String(x.clave), { response } = await dialog.showMessageBox(ventana!, { type: 'none', message: '¿Borrar el vídeo de esta partida?', detail: 'No se puede recuperar. El repaso se queda.', buttons: ['Borrar', 'Cancelar'], defaultId: 1, cancelId: 1 });
         if (response === 0) { grabador.borrar(clave); ventana?.webContents.send('cambia'); }

@@ -137,7 +137,7 @@ function panelVideo(k: string) {
   const v = e.videos[k];
   if (!v) return `<section class="panel"><div class="cab"><div><h2>Vídeo</h2><p>${e.ajustes.grabar ? 'Esta partida no está grabada. Las siguientes sí se verán aquí.' : 'Graba tus partidas y míralas aquí, con tus fallos marcados. Se guardan en tu PC y ocupan alrededor de 1 GB cada una.'}</p></div>${e.ajustes.grabar ? '' : boton('grabar', '', 'Activar grabación')}</div></section>`;
   return `<section class="panel"><div id="visor"></div><div class="cab"><p class="pie">■ a mejorar &nbsp; □ bien hecho &nbsp; × muerte &nbsp; ◆ tu nota. Teclas: espacio, A (apuntar), flechas (5 s), N y P (momentos), coma y punto (imagen a imagen), F.</p>
-  <div class="grupo">${boton('videoFijo', k, v.fijo ? 'Conservar: sí' : 'Conservar: no', 'accion', `aria-pressed="${!!v.fijo}" data-globo="Si dices que sí, no se borra al llenarse el espacio"`)}${boton('videoBorrar', k, `Borrar (${gigas(tamano(v))})`)}</div></div></section>`;
+  <div class="grupo">${e.player ? boton('videoPlayer', k, 'Ver en Player') : ''}${boton('videoFijo', k, v.fijo ? 'Conservar: sí' : 'Conservar: no', 'accion', `aria-pressed="${!!v.fijo}" data-globo="Si dices que sí, no se borra al llenarse el espacio"`)}${boton('videoBorrar', k, `Borrar (${gigas(tamano(v))})`)}</div></div></section>`;
 }
 const textoNota = (m: Marca) => [m.tema, m.texto].filter(Boolean).join('. ');
 /** Tus notas de una partida. Si se borra el vídeo, se quedan */
@@ -662,6 +662,7 @@ document.addEventListener('click', async ev => {
     case 'grabar': { const r = await hacer('grabar'); await repintar(); if (r.ok) avisar('Activado. La próxima partida se graba sola. Pon el juego en ventana sin bordes.'); break; }
     case 'videoFijo': await hacer('videoFijo', { clave: v }); await repintar(); break;
     case 'videoBorrar': visor.soltar(v); await hacer('videoBorrar', { clave: v }); await repintar(); break;
+    case 'videoPlayer': await hacer('videoPlayer', { clave: v }); break;
     case 'videoCarpeta': await hacer('videoCarpeta'); break;
     case 'volver': abierta = null; suelto = ''; pintar(); break;
     case 'mio': dMio = Number(v); pintar(); elegir(); break;
