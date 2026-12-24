@@ -40,7 +40,7 @@ const cerrar = (v: BrowserWindow) => {
 app.whenReady().then(() => {
   const almacen = new Almacen(demo ? null : app.getPath('userData'));
   if (demo) { almacen.datos.rangos = rangosDemo(); almacen.datos.chequeos = { 5047: CHEQUEO_DEMO }; }
-  const fuente = demo ? fuenteDemo(Date.now(), process.argv.includes('--partida') ? 'InProgress' : 'ChampSelect') : null;
+  const fuente = demo ? fuenteDemo(Date.now(), process.argv.includes('--partida') ? 'InProgress' : process.argv.includes('--sala') ? 'None' : 'ChampSelect') : null;
   const aj = () => almacen.datos.ajustes, arranque = Date.now();
 
   const entrenador = new Entrenador({
@@ -48,6 +48,14 @@ app.whenReady().then(() => {
     buscar: () => fuente ?? buscarCliente(aj().carpeta),
     vivo: demo ? async () => { if (!process.argv.includes('--partida')) throw Error('sin partida'); return vivoLleno((Date.now() - arranque) / 1000 * 4); } : enPartida,
     cambia: () => ventana?.webContents.send('cambia'),
+    alFrente: () => {
+      if (!ventana) return;
+      if (ventana.isMinimized()) ventana.restore();
+      // Windows no deja robar el foco sin más: ponerla encima un momento sí la enseña
+      ventana.setAlwaysOnTop(true); ventana.show(); ventana.moveTop(); ventana.focus(); ventana.setAlwaysOnTop(false);
+      if (!ventana.isFocused()) { ventana.flashFrame(true); ventana.once('focus', () => ventana?.flashFrame(false)); }
+      ventana.webContents.send('cambia', true);
+    },
     pantalla: demo ? undefined : lectorCs(),
     grabar: demo ? undefined : (clave, t) => { if (clave) grabador.paso(clave, t); else grabador.parar(); },
     overlay: v => poner(general, v),

@@ -18,6 +18,7 @@ import { leerPartida } from '../src/partida';
 import { duelo, recomendar, situacion, type Mesa } from '../src/picks';
 import { cruceDe, CRUZ } from '../src/cruces';
 import { aplicar, cambiar, opcionesDe, pega } from '../src/cambios';
+import { colasAbiertas, leerMando, mandar } from '../src/mando';
 import { aconsejar, Consejero, seguir, verRivales } from '../src/viva';
 import { costumbres, enPalabras, hecha } from '../src/costumbre';
 import { conSop, cifras, modaDe, ponCifras } from '../src/cruces';
@@ -1171,4 +1172,44 @@ test('cifras del parche: entran las buenas, las raras no, y en uno nuevo lo más
   const antes = build(39, 'TOP', [AD]); assert.equal(ponCifras(j('26.24', '2026-12-24')), true); assert.equal(ponCifras(j('26.24', '2026-12-24')), false); assert.equal(CRUZ[39][24], 40); assert.ok(Object.values(CRUZ[39]).every(v => v === 40 || v >= 45 && v <= 55)); assert.equal(conSop(222, 201), 5); assert.ok(Math.abs(conSop(222, 350)!) <= 1);
   assert.deepEqual(modaDe(39), {}); assert.deepEqual(build(39, 'TOP', [AD]), antes); // mismo parche: la build no se toca
   assert.equal(ponCifras(j('27.1', '2027-01-10')), true); assert.equal(cifras.parche, '27.1'); const n = build(39, 'TOP', [AD]), h = [...n.core, ...n.variables].find(p => p.id === 3074)!; assert.equal(h.motivo, 'De lo más llevado en el 27.1'); assert.ok(![...n.core, ...n.variables].some(p => p.id === 3047));
+});
+
+const clienteFalso = (fase: string, sesion: any = {}, mas: Record<string, any> = {}) => {
+  const hecho: [string, string, any?][] = [], x = { fase, sesion };
+  const f: any = { get: async (r: string) => { if (r.endsWith('gameflow-phase')) return x.fase; if (r in mas) return mas[r]; if (r === '/lol-champ-select/v1/session') return x.sesion; throw Error(r); },
+    post: async (r: string, c: any) => { hecho.push(['POST', r, c]); if (r.endsWith('/v2/lobby')) x.fase = 'Lobby'; }, put: async (r: string, c: any) => { hecho.push(['PUT', r, c]); }, patch: async (r: string, c: any) => { hecho.push(['PATCH', r, c]); }, borra: async (r: string) => { hecho.push(['DELETE', r]); } };
+  return { f, hecho, x };
+};
+const sele = (o: any = {}) => ({ localPlayerCellId: 0, timer: { phase: 'BAN_PICK', adjustedTimeLeftInPhase: 20_000, internalNowInEpochMs: 1_000_000 }, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 39 }, { cellId: 1, championId: 64 }], theirTeam: [{ championId: 122 }], bans: { myTeamBans: [24], theirTeamBans: [] },
+  actions: [[{ id: 1, type: 'ban', actorCellId: 0, championId: 0, completed: false, isInProgress: true }, { id: 9, type: 'ban', actorCellId: 1, championId: 0, completed: false, isInProgress: true }], [{ id: 2, type: 'pick', actorCellId: 0, championId: 0, completed: false, isInProgress: false }]], ...o });
+test('mando: sabe qué toca en cada momento', async () => {
+  const mira = (fase: string, s?: any, mas?: any) => leerMando(clienteFalso(fase, s, mas).f, fase, s, 1_000_000);
+  assert.deepEqual(await mira('ChampSelect', sele()), { que: 'banear', accion: 1, marcado: 0, fin: 1_020_000 });
+  const s = sele(); s.actions[0][0].completed = true; assert.deepEqual(await mira('ChampSelect', s), { que: 'marcar', accion: 2, marcado: 39 }); // aún no te toca
+  s.actions[1][0].isInProgress = true; assert.equal((await mira('ChampSelect', s)).que, 'elegir'); s.actions[1][0].completed = true; assert.equal((await mira('ChampSelect', s)).que, 'listo');
+  assert.equal((await mira('ChampSelect', sele({ timer: { phase: 'PLANNING' } }))).que, 'marcar'); assert.equal((await mira('ChampSelect', {})).que, 'listo'); // ARAM y compañía
+  assert.deepEqual(await mira('ReadyCheck', null, { '/lol-matchmaking/v1/ready-check': { playerResponse: 'Accepted' } }), { que: 'aceptar', respuesta: 'si' });
+  const sala = { gameConfig: { queueId: 420, showPositionSelector: true }, members: [1, 2], canStartActivity: true, localMember: { isLeader: false, allowedStartActivity: false, firstPositionPreference: 'TOP', secondPositionPreference: 'BOTTOM' } };
+  const l = await mira('Lobby', null, { '/lol-lobby/v2/lobby': sala, '/lol-lobby/v2/lobby/matchmaking/search-state': { errors: [{ penaltyTimeRemaining: 300 }] } }); assert.equal(l.puede, false); assert.equal(l.pena, 300); assert.deepEqual(l.puestos, ['TOP', 'BOTTOM']);
+  assert.equal((await mira('None')).que, 'nada'); assert.equal((await mira('InProgress')).que, 'jugando'); assert.equal((await mira('EndOfGame')).que, 'fin');
+  assert.deepEqual(await colasAbiertas(clienteFalso('None', null, { '/lol-game-queues/v1/queues': [{ id: 420, queueAvailability: 'Available' }, { id: 440, queueAvailability: 'PlatformDisabled' }] }).f), [420]);
+});
+test('mando: banea y bloquea solo en tu turno, y vuelve a mirar antes', async () => {
+  const a = clienteFalso('ChampSelect', sele()); await mandar(a.f, 'marcar', { accion: 1, campeon: 54 }); assert.deepEqual(a.hecho, [['PATCH', '/lol-champ-select/v1/session/actions/1', { championId: 54 }]]); // marcar no bloquea
+  const b = clienteFalso('ChampSelect', sele()); await mandar(b.f, 'fijar', { accion: 1, campeon: 54 }); assert.deepEqual(b.hecho.map(h => h.slice(0, 2)), [['PATCH', '/lol-champ-select/v1/session/actions/1'], ['POST', '/lol-champ-select/v1/session/actions/1/complete']]);
+  const no = async (s: any, x: any, r: RegExp, mas = {}) => { const c = clienteFalso('ChampSelect', s, mas); await assert.rejects(mandar(c.f, 'fijar', x), r); assert.equal(c.hecho.length, 0); };
+  await no(sele(), { accion: 2, campeon: 39 }, /Ya no te toca/); await no(sele(), { accion: 1, campeon: 0 }, /Elige antes/); await no(sele(), { accion: 1, campeon: 24 }, /no está libre/); await no(sele(), { accion: 1, campeon: 122 }, /no está libre/);
+  await no(sele(), { accion: 1, campeon: 54 }, /no se puede banear/, { '/lol-champ-select/v1/bannable-champion-ids': [1, 2] });
+  const p = sele(); p.actions[0][0].completed = true; await no(p, { accion: 2, campeon: 39 }, /Ya no te toca/); // fuera de turno solo se puede enseñar
+  const c = clienteFalso('None'); await mandar(c.f, 'crear', { cola: 420, a: 'TOP', b: 'BOTTOM' }); assert.deepEqual(c.hecho, [['POST', '/lol-lobby/v2/lobby', { queueId: 420 }], ['PUT', '/lol-lobby/v2/lobby/members/localMember/position-preferences', { firstPreference: 'TOP', secondPreference: 'BOTTOM' }]]);
+  await mandar(c.f, 'buscar', {}); assert.equal(c.hecho.at(-1)![1], '/lol-lobby/v2/lobby/matchmaking/search'); await assert.rejects(mandar(c.f, 'aceptar', {}), /ya no está en eso/); await assert.rejects(mandar(c.f, 'crear', { cola: 450, a: 'TOP', b: 'BOTTOM' }), /no la llevo/); await assert.rejects(mandar(c.f, 'puestos', { a: 'TOP', b: 'TOP' }), /distintos/);
+});
+test('mando: se pone delante una vez por turno y nunca hace nada solo', async () => {
+  const frente: string[] = [], c = clienteFalso('ReadyCheck', sele()), g = fuenteDemo(), base = g.get.bind(g); let resp = 'None';
+  const f: any = { ...c.f, get: async (r: string) => r === '/lol-matchmaking/v1/ready-check' ? { playerResponse: resp } : r.endsWith('gameflow-phase') || r === '/lol-champ-select/v1/session' ? c.f.get(r) : base(r) };
+  const almacen = new Almacen(null), ent = new Entrenador({ almacen, demo: true, buscar: () => f, vivo: async () => null, cambia() {}, alFrente: (q: string) => frente.push(q), overlay() {}, compras() {}, rep: {} as any, carpetas: () => [], avisar() {} } as any);
+  await ent.paso(); await ent.paso(); assert.deepEqual(frente, ['aceptar']); resp = 'Accepted'; await ent.paso(); assert.deepEqual(frente, ['aceptar']);
+  c.x.fase = 'ChampSelect'; await ent.paso(); await ent.paso(); assert.deepEqual(frente, ['aceptar', 'banear']); c.x.sesion.actions[0][0].completed = true; await ent.paso(); assert.equal(frente.length, 2); c.x.sesion.actions[1][0].isInProgress = true; await ent.paso(); assert.deepEqual(frente, ['aceptar', 'banear', 'elegir']);
+  assert.equal(c.hecho.filter(h => /actions|ready-check|search/.test(h[1])).length, 0); // mirar no toca nada
+  almacen.datos.ajustes.delante = false; c.x.fase = 'ReadyCheck'; resp = 'None'; await ent.paso(); assert.equal(frente.length, 3);
 });

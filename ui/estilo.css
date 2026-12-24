@@ -255,3 +255,22 @@ details table { margin-top: 8px; }
 
 .novedad .grupo, .panel .novedad .grupo { flex: none; margin: 0; flex-wrap: nowrap; padding: 0; align-items: stretch; }
 .novedad .grupo .accion { margin: 0; height: auto; }
+
+/* el mando del cliente. Cuando te toca, el borde se nota */
+.mando { box-shadow: 0 0 0 6px var(--n); }
+.mando.toca { border-width: 3px; }
+.mando h2 { margin-bottom: 10px; }
+.mando .cuenta { font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
+.fila-mando { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; }
+.fila-mando > label { flex: 1 1 180px; margin: 0; }
+.fila-mando > p { flex: 1 1 260px; margin: 0; align-self: center; }
+.panel .fila-mando .grupo, .mando .grandes { margin: 0; }
+.fila-mando select, .fila-mando input { height: 58px; }
+.fila-mando .grupo .accion { min-height: 58px; }
+.mando .chapas { margin: 14px 0 0; }
+.mando .chapas .accion { display: flex; align-items: center; gap: 10px; }
+.mando .chapas .vacio { margin: 0; }
+.mando .pie { margin-top: 12px; }
+.dos-botones { gap: 14px; }
+.dos-botones .accion { min-height: 72px; }
+.dos-botones .lleno { flex: 1; font-size: 20px; }

@@ -72,6 +72,10 @@ export interface Ajustes {
   /** en qué tecla va el Destello; vacío, donde ya lo tengas */
   flash: '' | 'D' | 'F';
   overlayPos: { x: number; y: number } | null;
+  /** ponerse en primer plano cuando toca aceptar, banear o elegir */
+  delante: boolean;
+  /** tus dos roles al abrir una sala */
+  puestos: [string, string];
   /** el overlay de objetos */
   compras: boolean;
   comprasPos: { x: number; y: number } | null;
@@ -189,7 +193,7 @@ export interface Runas {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; version?: string; novedad?: string;
 }
@@ -202,4 +206,11 @@ export interface Vivo {
   /** tu objetivo, solo al empezar */
   recuerda?: string;
 }
-export interface Fuente { get(ruta: string): Promise<any>; bin(ruta: string): Promise<Buffer>; put(ruta: string, cuerpo: unknown): Promise<void>; post(ruta: string, cuerpo: unknown): Promise<void>; patch(ruta: string, cuerpo: unknown): Promise<void> }
+/** En qué está el cliente y qué puedes hacer desde aquí. «marcar» es que aún no te toca, pero puedes enseñar qué quieres */
+export interface Mando {
+  que: 'nada' | 'fin' | 'jugando' | 'sala' | 'cola' | 'aceptar' | 'banear' | 'elegir' | 'marcar' | 'listo';
+  cola?: string; gente?: number; lider?: boolean; puede?: boolean; puestos?: [string, string]; /** segundos de penalización */ pena?: number;
+  desde?: number; estimado?: number; respuesta?: 'si' | 'no' | '';
+  accion?: number; marcado?: number; /** cuándo se acaba tu turno */ fin?: number; /** los que deja el cliente */ validos?: number[] | null;
+}
+export interface Fuente { borra(ruta: string): Promise<void>; get(ruta: string): Promise<any>; bin(ruta: string): Promise<Buffer>; put(ruta: string, cuerpo: unknown): Promise<void>; post(ruta: string, cuerpo: unknown): Promise<void>; patch(ruta: string, cuerpo: unknown): Promise<void> }

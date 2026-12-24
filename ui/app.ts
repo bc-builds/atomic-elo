@@ -8,6 +8,7 @@ import { FASES, mediaFases, repartir, type Fase } from '../src/fases';
 import { csEsperados } from '../src/vivo';
 import { socioDe, sopDe } from '../src/bot';
 import { CAPAS, NOMBRES, TAMANOS } from '../src/capas';
+import { COLAS_DRAFT, PUESTOS } from '../src/mando';
 import { mediaBot, repasarBot } from '../src/repasobot';
 import { chequear, resumen } from '../src/chequeo';
 import { rivalDe } from '../src/roles';
@@ -17,7 +18,7 @@ import { columnas, esc, linea } from './graficas';
 import { peores, Visor, type Momento } from './visor';
 
 declare const window: Window & { elo: {
-  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: () => void): void; alAbrir(f: (id: number) => void): void } };
+  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: (toca: boolean) => void): void; alAbrir(f: (id: number) => void): void } };
 
 type Vista = 'inicio' | 'partidas' | 'draft' | 'semana' | 'ajustes';
 const VISTAS: Record<Vista, string> = { inicio: 'Inicio', partidas: 'Partidas', draft: 'Draft', semana: 'Semana', ajustes: 'Ajustes' };
@@ -342,6 +343,64 @@ async function ponObjeto(v: string) {
   avisar(`Cambiado${nombre ? `: ${nombre}` : ''}. Lo que te digo que compres ya cuenta con él.`);
 }
 
+// ---- el mando del cliente: va arriba y se ve en todas las pantallas ----
+let buscaM = '', mandoAntes = '', mandando = false;
+const selectPuesto = (n: 'puestoA' | 'puestoB', v: string, t: string) => `<label>${t}<select data-c="${n}">${opciones([...(v in PUESTOS ? [] : [['UNSELECTED', 'Elige'] as [string, string]]), ...Object.entries(PUESTOS)], v)}</select></label>`;
+const libre = (c: number) => !e.mando.validos || e.mando.validos.includes(c);
+/** Con el buscador vacío, lo que te recomiendo; si no, lo que encaja con lo escrito */
+function chapasMando(): [number, string][] {
+  const m = e.mando, r = e.draft?.rol === 'TOP' || e.draft?.rol === 'BOTTOM' ? e.draft.rol : rolActual();
+  if (buscaM.trim()) return buscarCampeon(buscaM, e.campeones).filter(([id]) => libre(id)).slice(0, 6);
+  const l = m.que === 'banear' ? e.baneos.map(x => x.campeon) : e.picks.length ? e.picks.map(x => x.campeon) : e.ajustes.pool[r];
+  return l.filter(libre).slice(0, 6).map(c => [c, campeon(c)]);
+}
+function panelMando(): string {
+  const m = e.mando, b = (q: string, t: string, clase = 'accion', extra = '') => boton('mando', q, t, clase, extra), caja = (t: string, x: string, clase = '') => `<section class="panel mando ${clase}" aria-label="Cliente del LoL"><div class="cab"><h2>${t}</h2>${m.fin ? `<b class="cuenta" data-fin="${m.fin}"></b>` : m.que === 'cola' ? `<b class="cuenta" data-desde="${m.desde}"></b>` : ''}</div>${x}</section>`;
+  if (!e.conectado) return '';
+  switch (m.que) {
+    case 'nada': case 'fin': {
+      if (vista !== 'inicio' && vista !== 'draft') return '';
+      const [a, z] = e.ajustes.puestos;
+      return caja('Buscar partida', `<div class="fila-mando">${selectPuesto('puestoA', a, 'Primer rol')}${a === 'FILL' ? '' : selectPuesto('puestoB', z, 'Segundo rol')}<div class="grupo">${m.que === 'fin' ? b('otra', 'Volver a la sala') : ''}${[420, 440, 400].filter(c => e.colas.includes(c)).map((c, i) => boton('mandoCola', c, COLAS_DRAFT[c], i ? 'accion' : 'accion lleno')).join('')}</div></div>${e.colas.length ? '' : '<p>Ahora mismo no hay ninguna cola con draft abierta.</p>'}`);
+    }
+    case 'sala': return caja(`Sala${m.cola ? ` de ${esc(m.cola)}` : ''}${(m.gente ?? 1) > 1 ? `, sois ${m.gente}` : ''}`, `<div class="fila-mando">${m.puestos ? selectPuesto('puestoA', m.puestos[0], 'Primer rol') + (m.puestos[0] === 'FILL' ? '' : selectPuesto('puestoB', m.puestos[1], 'Segundo rol')) : ''}<div class="grupo">${b('salir', 'Salir')}${b('buscar', 'Buscar partida', 'accion lleno', m.puede ? '' : 'disabled')}</div></div>${m.pena ? `<p class="pie">Tienes una penalización de ${reloj(m.pena)}.</p>` : m.puede ? '' : `<p class="pie">${m.cola === 'Personalizada' ? 'Las personalizadas se empiezan en el cliente.' : m.lider ? 'Aún no se puede buscar: mira en el cliente si falta algo.' : 'Busca quien lleva la sala.'}</p>`}`);
+    case 'cola': return caja(`Buscando${m.cola ? ` ${esc(m.cola)}` : ''}`, `<div class="fila-mando"><p>${m.estimado ? `El cliente calcula ${reloj(m.estimado)}. ` : ''}${e.ajustes.delante ? 'Haz lo que quieras: cuando salga, me pongo delante.' : ''}</p><div class="grupo">${b('cancelar', 'Cancelar')}</div></div>`);
+    case 'aceptar': return caja(m.respuesta === 'si' ? 'Aceptada. Faltan los demás' : m.respuesta === 'no' ? 'Rechazada' : 'Partida encontrada', m.respuesta ? '' : `<div class="grupo grandes dos-botones">${b('aceptar', 'Aceptar', 'accion lleno')}${b('rechazar', 'Rechazar')}</div>`, m.respuesta ? '' : 'toca');
+    case 'banear': case 'elegir': case 'marcar': {
+      const c = m.marcado ?? 0, l = chapasMando(), ban = m.que === 'banear', si = c > 0 && libre(c), n = c ? esc(campeon(c)) : '';
+      return caja(ban ? 'Te toca banear' : m.que === 'elegir' ? 'Te toca elegir' : 'Aún no te toca elegir', `<div class="fila-mando"><label>${ban ? 'Banear a' : m.que === 'elegir' ? 'Elegir a' : 'Enseñar a tu equipo que quieres a'}<input data-c="mando" value="${esc(buscaM)}" placeholder="Escribe un campeón" autocomplete="off" spellcheck="false"></label>
+      ${m.que === 'marcar' ? '' : `<div class="grupo grandes">${b('fijar', n ? `${ban ? 'Banear a' : 'Bloquear a'} ${n}` : 'Marca uno', 'accion lleno', si ? '' : 'disabled')}</div>`}</div>
+      <div class="chapas">${l.map(([id, t]) => boton('mandoMarca', id, `${cara(id)}<span>${esc(t)}</span>`, 'accion', `aria-pressed="${id === c}"`)).join('') || '<p class="vacio">No hay ninguno libre con ese nombre.</p>'}</div>
+      ${c && !si ? `<p class="pie">${n} ya no está libre.</p>` : ban && c && e.draft?.aliados.includes(c) ? `<p class="pie">Ojo: alguien de tu equipo quiere jugar ${n}.</p>` : ''}`, m.que === 'marcar' ? '' : 'toca');
+    }
+    default: return '';
+  }
+}
+/** Solo se repinta si cambia algo, para no comerse un clic ni lo que estés escribiendo */
+function pintarMando() {
+  const h = panelMando();
+  if (h === mandoAntes || document.querySelector('#mando select:open')) return;
+  mandoAntes = h;
+  const f = document.activeElement as HTMLInputElement | null, era = f?.closest('#mando') ? f.dataset.c ?? '' : '', sitio = era === 'mando' ? f!.selectionStart : null;
+  $('mando').innerHTML = h;
+  if (era) { const n = document.querySelector<HTMLInputElement>(`#mando [data-c="${era}"]`); n?.focus({ preventScroll: true }); if (sitio != null) n?.setSelectionRange(sitio, sitio); }
+  quitarRotas(); contarMando();
+}
+function contarMando() {
+  document.querySelectorAll<HTMLElement>('.cuenta').forEach(x => { const s = x.dataset.fin ? (Number(x.dataset.fin) - Date.now()) / 1000 : (Date.now() - Number(x.dataset.desde)) / 1000; x.textContent = reloj(Math.max(0, Math.round(s))); });
+}
+setInterval(contarMando, 250);
+async function mandar(que: string, x: Record<string, unknown> = {}) {
+  if (mandando) return; // un doble clic no manda dos veces
+  mandando = true;
+  try {
+    const r = await hacer('mando', { que, ...x });
+    if (r.ok && (que === 'marcar' || que === 'fijar')) buscaM = '';
+    if (r.ok && que === 'crear') { mandando = false; await mandar('buscar'); }
+  } finally { mandando = false; }
+  await traer();
+}
+
 const panelConsejo = () => e.consejo ? `<div class="novedad" role="status"><p><b>Cambia ${esc(e.consejo.de.nombre)} por ${esc(e.consejo.a.nombre)}.</b> ${esc(e.consejo.porque)}.</p><div class="grupo">${boton('aceptaConsejo', '', 'Cambiarlo')}${boton('descartaConsejo', '', 'Dejarlo')}</div></div>` : '';
 function panelBuild(b: Build | null, mio: number, support: boolean) {
   if (!mio) return '';
@@ -480,6 +539,7 @@ function ajustes() {
     <label>Añadir campeón<input data-c="pool" type="text" value="${esc(busca)}" placeholder="Escribe su nombre" autocomplete="off" spellcheck="false"></label>
     <div id="hallados" aria-live="polite">${hallados()}</div></section>
   <section class="panel"><h2>App</h2><form data-form="ajustes">
+    <label class="marca"><input type="checkbox" name="delante" ${a.delante ? 'checked' : ''}><span>Ponerme la app delante cuando sale partida y cuando me toca banear o elegir</span></label>
     <label class="marca"><input type="checkbox" name="leerCs" ${a.leerCs ? 'checked' : ''}><span>Leer los CS de la pantalla para que salgan exactos. Pon el juego en ventana sin bordes</span></label>
     <label class="marca"><input type="checkbox" name="sinFiltro" ${a.sinFiltro ? 'checked' : ''}><span>Imágenes a color, sin la trama de puntos</span></label>
     <label class="marca"><input type="checkbox" name="grabar" ${a.grabar ? 'checked' : ''}><span>Grabar mis partidas para verlas en la app</span></label>
@@ -507,6 +567,7 @@ function pintar() {
   document.body.classList.toggle('sinfiltro', e.ajustes.sinFiltro);
   $('nav').innerHTML = (Object.keys(VISTAS) as Vista[]).map(v => boton('ir', v, VISTAS[v], 'accion', v === vista ? 'aria-current="page"' : '')).join('');
   $('conexion').innerHTML = `<span class="banda">${e.demo ? 'Demo con datos inventados' : e.conectado ? esc(e.nombre) : 'Cliente del LoL cerrado'}${e.grabando ? '. Grabando' : ''}</span>${e.conectado ? boton('sincronizar', '', e.sincronizando ? 'Leyendo…' : 'Actualizar', 'accion', e.sincronizando ? 'disabled' : '') : ''}`;
+  pintarMando();
   $('vista').innerHTML = (e.novedad ? `<div class="novedad"><p>Versión ${esc(e.novedad)} lista. Se instala al cerrar la app.</p>${boton('instalarVersion', '', 'Reiniciar ahora')}</div>` : '') + PANTALLAS[vista]() + (e.aviso ? `<p class="racha">${esc(e.aviso)}</p>` : '');
   const k = vista === 'partidas' ? suelto || String(abierta ?? '') : '', v = e.videos[k];
   visor.poner(document.getElementById('visor'), v ? { clave: k, clips: v.clips, momentos: momentos(k) } : null);
@@ -538,13 +599,15 @@ async function hacer(q: string, x?: unknown) {
 }
 const elegir = () => { if (vista === 'draft') void hacer('elegir', { mio: dMio, rival: dRival, rol: e.draft?.rol ?? rolActual(), socio: dSocio, sop: dSop }); };
 async function traer(forzar = false) {
-  const antes = e?.fase, marcado = e?.draft?.mio;
+  const antes = e?.fase, marcado = e?.draft?.mio, orden = e?.mando?.accion;
   e = await window.elo.estado();
+  if (e.mando.accion !== orden) buscaM = '';
   if (e.fase === 'ChampSelect' && antes !== 'ChampSelect') { dMio = dRival = dSocio = dSop = 0; if (!e.demo && !escribiendo()) vista = 'draft'; }
   if (e.draft && e.draft.mio !== marcado) dMio = 0; // has marcado otro en el cliente: manda ese
   if (e.repasada && e.repasada !== repasada) { repasada = e.repasada; if (e.fase !== 'ChampSelect' && !escribiendo()) { vista = 'partidas'; suelto = ''; abierta = repasada; scrollTo(0, 0); } }
   if (forzar || !escribiendo()) { pintar(); return; }
   pendiente = true;
+  pintarMando();
   // los overlays se pueden quitar desde fuera: sus casillas van al día aunque estés con otro formulario
   const o = document.querySelector('.overlays'), foco = document.activeElement as HTMLInputElement;
   if (!o || (o.contains(foco) && foco.matches('[type=number], select:open'))) return;
@@ -565,6 +628,9 @@ document.addEventListener('click', async ev => {
     case 'ponObjetivo': await hacer('objetivo', { rol: rolActual(), clave: v }); await repintar(); break;
     case 'marcaFuera': { const i = v.indexOf(':'); await hacer('marcaFuera', { clave: v.slice(0, i), id: v.slice(i + 1) }); await repintar(); break; }
     case 'abrirEn': { const [id, t] = v.split(':').map(Number); vista = 'partidas'; suelto = ''; abierta = id; pintar(); scrollTo(0, 0); if (visor.clave === String(id) && visor.tiene(t)) { visor.ver(t); visor.el.scrollIntoView({ block: 'center' }); } break; }
+    case 'mando': await mandar(v, v === 'fijar' ? { accion: e.mando.accion, campeon: e.mando.marcado } : {}); break;
+    case 'mandoCola': await mandar('crear', { cola: v, a: e.ajustes.puestos[0], b: e.ajustes.puestos[1] }); break;
+    case 'mandoMarca': await mandar('marcar', { accion: e.mando.accion, campeon: v }); break;
     case 'rol': rol = v as MiRol; pintar(); elegir(); break;
     case 'tienda': await hacer('tienda'); break;
     case 'cambiando': {
@@ -623,7 +689,15 @@ document.addEventListener('click', async ev => {
 document.addEventListener('input', ev => {
   const t = ev.target as HTMLInputElement;
   if (t.dataset.c === 'pool') { busca = t.value; $('hallados').innerHTML = hallados(); }
+  if (t.dataset.c === 'mando') { buscaM = t.value; pintarMando(); }
   if (t.dataset.c === 'objeto') { buscaObj = t.value; $('otros').innerHTML = otrosObjetos(); quitarRotas(); }
+});
+// Intro marca al primero, no lo bloquea: para eso está el botón
+document.addEventListener('keydown', ev => {
+  if ((ev.target as HTMLElement).dataset?.c !== 'mando' || ev.isComposing) return;
+  const x = buscaM.trim() ? chapasMando()[0] : null;
+  if (ev.key === 'Enter' && x) void mandar('marcar', { accion: e.mando.accion, campeon: x[0] });
+  if (ev.key === 'Escape') { buscaM = ''; pintarMando(); }
 });
 document.addEventListener('keydown', ev => {
   if ((ev.target as HTMLElement).dataset?.c !== 'objeto' || ev.isComposing) return;
@@ -646,6 +720,14 @@ document.addEventListener('change', async ev => {
     f.querySelector<HTMLInputElement>('[name=valor]')!.value = String(e.ajustes.metas[x.get('rol') as MiRol][x.get('metrica') as Metrica]);
   }
   switch (t.dataset.c) {
+    case 'puestoA': case 'puestoB': {
+      const l = [...(e.mando.puestos ?? e.ajustes.puestos)], i = t.dataset.c === 'puestoA' ? 0 : 1;
+      if (l[1 - i] === t.value) l[1 - i] = l[i]; // el mismo en los dos: se intercambian
+      l[i] = t.value; t.blur();
+      if (l[1] === 'UNSELECTED' || l[0] === 'UNSELECTED') l[l[0] === 'UNSELECTED' ? 0 : 1] = 'FILL';
+      if (e.mando.que === 'sala') await mandar('puestos', { a: l[0], b: l[1] }); else { await hacer('misPuestos', { a: l[0], b: l[1] }); await traer(); }
+      break;
+    }
     case 'metrica': metrica = t.value as Metrica; pintar(); break;
     case 'dMio': dMio = Number(t.value); pintar(); elegir(); break;
     case 'dRival': dRival = Number(t.value); pintar(); elegir(); break;
@@ -684,5 +766,10 @@ document.addEventListener('fullscreenchange', () => { if (pendiente && !escribie
 let relojTam: ReturnType<typeof setTimeout>;
 addEventListener('resize', () => { clearTimeout(relojTam); relojTam = setTimeout(() => { if (escribiendo()) pendiente = true; else pintar(); }, 150); });
 window.elo.alAbrir(id => { if (!escribiendo()) { vista = 'partidas'; suelto = ''; abierta = id; pintar(); scrollTo(0, 0); } });
-window.elo.alCambiar(() => void traer());
+window.elo.alCambiar(async toca => {
+  // que un Intro que ibas a dar en otra ventana no pulse nada aquí
+  if (toca && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+  await traer();
+  if (toca) scrollTo(0, 0);
+});
 void traer();

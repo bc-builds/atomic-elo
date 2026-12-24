@@ -39,6 +39,7 @@ export function buscarCliente(elegida: string): Fuente | null {
       put: async (ruta, cuerpo) => { await pedir(Number(puerto), ruta, clave, 8000, JSON.stringify(cuerpo)); },
       post: async (ruta, cuerpo) => { await pedir(Number(puerto), ruta, clave, 8000, JSON.stringify(cuerpo), 'POST'); },
       patch: async (ruta, cuerpo) => { await pedir(Number(puerto), ruta, clave, 8000, JSON.stringify(cuerpo), 'PATCH'); },
+      borra: async ruta => { await pedir(Number(puerto), ruta, clave, 8000, '', 'DELETE'); },
       bin: ruta => pedir(Number(puerto), ruta, clave),
     };
   }

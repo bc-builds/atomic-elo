@@ -84,15 +84,21 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
   const todas = fechas.reverse().map((f, i) => crear(i, f));
   let tienda: any = { accountId: 1, timestamp: 0, itemSets: [{ uid: 'mio', title: 'El mío', blocks: [] }] };
   const paginas: any[] = [{ id: 7, name: 'La mía', isEditable: true, isValid: true, selectedPerkIds: [1] }];
-  let actual = 7, hechizos = { spell1Id: 12, spell2Id: 4 };
+  let actual = 7, hechizos = { spell1Id: 12, spell2Id: 4 }, puestos = ['TOP', 'BOTTOM'], cola = 420, desde = 0;
+  const elige = { ban: { champ: 0, hecho: BAJAR }, pick: { champ: 0, hecho: false } }, turno = () => elige.ban.hecho ? 'pick' : 'ban', limite = ahora + 27_000;
+  const mia = (type: 'ban' | 'pick') => ({ id: type === 'ban' ? 1 : 2, type, actorCellId: 0, championId: elige[type].champ, completed: elige[type].hecho, isAllyAction: true, isInProgress: !elige[type].hecho && turno() === type });
   return {
-    async patch(ruta, cuerpo: any) { if (ruta.endsWith('/my-selection')) hechizos = { ...hechizos, ...cuerpo }; },
+    async borra(ruta) { if (ruta.endsWith('/search')) fase = 'Lobby'; else fase = 'None'; },
+    async patch(ruta, cuerpo: any) { if (ruta.includes('/actions/')) elige[ruta.endsWith('/1') ? 'ban' : 'pick'].champ = cuerpo.championId; if (ruta.endsWith('/my-selection')) hechizos = { ...hechizos, ...cuerpo }; },
     async put(ruta, cuerpo: any) {
-      if (ruta.endsWith('currentpage')) actual = cuerpo;
+      if (ruta.includes('position-preferences')) puestos = [cuerpo.firstPreference, cuerpo.secondPreference];
+      else if (ruta.endsWith('currentpage')) actual = cuerpo;
       else if (ruta.includes('/lol-perks/')) { const i = paginas.findIndex(p => p.id === Number(ruta.split('/').at(-1))); paginas[i] = cuerpo; if (cuerpo.current) actual = cuerpo.id; }
       else tienda = cuerpo;
     },
-    async post(ruta, cuerpo: any) { if (ruta.endsWith('/pages')) { paginas.push({ ...cuerpo, id: 90 + paginas.length, isEditable: true, isValid: true }); actual = paginas.at(-1).id; } },
+    async post(ruta, cuerpo: any) {
+      if (ruta.endsWith('/v2/lobby')) { cola = cuerpo.queueId; fase = 'Lobby'; } else if (ruta.endsWith('/matchmaking/search')) { fase = 'Matchmaking'; desde = Date.now(); }
+      else if (ruta.endsWith('/accept')) fase = 'ChampSelect'; else if (ruta.endsWith('/decline')) fase = 'Lobby'; else if (ruta.endsWith('/complete')) elige[ruta.includes('/1/') ? 'ban' : 'pick'].hecho = true; if (ruta.endsWith('/pages')) { paginas.push({ ...cuerpo, id: 90 + paginas.length, isEditable: true, isValid: true }); actual = paginas.at(-1).id; } },
     async bin() { throw Error('la demo no lleva iconos'); },
     async get(ruta) {
       const id = Number(ruta.split('/').at(-1)), una = todas.find(t => t.juego.gameId === id);
@@ -121,12 +127,15 @@ export function fuenteDemo(ahora = Date.now(), fase = 'ChampSelect'): Fuente {
       }
       if (ruta.endsWith('recommended-champion-positions')) return { 122: { recommendedPositions: ['TOP'] }, 134: { recommendedPositions: ['MIDDLE', 'BOTTOM'] }, 111: { recommendedPositions: ['UTILITY', 'JUNGLE'] } };
       if (ruta.endsWith('current-ranked-stats')) return { queueMap: { RANKED_SOLO_5x5: { tier: 'EMERALD', division: 'IV', leaguePoints: 43 } } };
-      if (ruta.endsWith('gameflow-phase')) return fase;
+      if (ruta.endsWith('gameflow-phase')) { if (fase === 'Matchmaking' && Date.now() - desde > 4000) fase = 'ReadyCheck'; return fase; }
+      if (ruta.endsWith('/v2/lobby')) return { gameConfig: { queueId: cola, showPositionSelector: true }, members: [{}], canStartActivity: true, localMember: { isLeader: true, allowedStartActivity: true, firstPositionPreference: puestos[0], secondPositionPreference: puestos[1] } };
+      if (ruta.endsWith('/v1/search')) return { queueId: cola, timeInQueue: (Date.now() - desde) / 1000, estimatedQueueTime: 95 };
+      if (ruta.endsWith('/ready-check')) return { state: 'InProgress', playerResponse: 'None' };
       if (ruta.includes('champ-select') && BAJAR) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 222, assignedPosition: 'bottom', ...hechizos }, { cellId: 1, championId: 412, assignedPosition: 'utility' }, { cellId: 2, championId: 103, assignedPosition: 'middle' }],
-        theirTeam: [{ championId: 51 }, { championId: 111 }, { championId: 134 }], actions: [[{ type: 'pick', actorCellId: 0, championId: 0, completed: false, isAllyAction: true }]], bans: { myTeamBans: [24], theirTeamBans: [] } };
+        theirTeam: [{ championId: 51 }, { championId: 111 }, { championId: 134 }], timer: { phase: 'BAN_PICK', adjustedTimeLeftInPhase: Math.max(1, limite - Date.now()), internalNowInEpochMs: Date.now() }, actions: [[mia('pick')]], bans: { myTeamBans: [24], theirTeamBans: [] } };
       if (ruta.includes('champ-select')) return { localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 266, assignedPosition: 'top', ...hechizos }, { cellId: 1, championId: 64 }, { cellId: 2, championId: 103 }, { cellId: 3, championId: 222 }],
-        theirTeam: [{ championId: 122 }, { championId: 134 }, { championId: 111 }], actions: [[{ type: 'ban', actorCellId: 0, championId: 0, completed: false }], [5, 6].map(actorCellId => ({ type: 'pick', actorCellId, completed: true })), [{ type: 'pick', actorCellId: 7, completed: true }], [{ type: 'pick', actorCellId: 0, championId: 0, completed: false, isAllyAction: true }], [8, 9].map(actorCellId => ({ type: 'pick', actorCellId, completed: false }))],
-        bans: { myTeamBans: [24], theirTeamBans: [164] } };
+        theirTeam: [{ championId: 122 }, { championId: 134 }, { championId: 111 }], timer: { phase: 'BAN_PICK', adjustedTimeLeftInPhase: Math.max(1, limite - Date.now()), internalNowInEpochMs: Date.now() }, actions: [[mia('ban')], [5, 6].map(actorCellId => ({ type: 'pick', actorCellId, completed: true })), [{ type: 'pick', actorCellId: 7, completed: true }], [mia('pick')], [8, 9].map(actorCellId => ({ type: 'pick', actorCellId, completed: false }))],
+        bans: { myTeamBans: elige.ban.hecho && elige.ban.champ ? [24, elige.ban.champ] : [24], theirTeamBans: [164] } };
       throw Error('demo: ' + ruta);
     },
   };
