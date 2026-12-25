@@ -37,6 +37,7 @@ import { Grabador, medidas, rango, type Camara } from '../src/grabar';
 import { cerrarMp4, recortarMp4 } from '../src/mp4';
 import { elRival, mirarRival, mirarTodos, resumirRival } from '../src/rival';
 import { habilidadesDe, leerSubidas, ordenEntero, siguiente, subirAhora } from '../src/habilidades';
+import { conQuien, cuantas, enSesion, resumirSesion } from '../src/sesion';
 import { corte, fuerza, loQueGana } from '../src/ganar';
 import { POOL as SERIE_POOL } from '../src/pool';
 import { contraMiElo, metasDeElo } from '../src/elo';
@@ -1352,4 +1353,33 @@ test('ganadas y perdidas: fallos del repaso y seguir jugando tras dos perdidas',
 test('ganadas y perdidas: el corte parte por la mitad sin mirar quién gana', () => {
   assert.equal(corte([0, 0, 1, 1, 2, 3], true), 1); assert.equal(corte([0, 0, 0, 0, 1, 2], true), 1); assert.equal(corte([60, 65, 70, 75], false), 70); assert.equal(corte([2, 2, 2], true), null); assert.equal(corte([], true), null);
   assert.ok(fuerza(5, 20, 15, 20) > 2.5); assert.ok(fuerza(3, 8, 5, 8) < 1.28); assert.equal(fuerza(5, 10, 5, 10), 0); assert.ok(Number.isFinite(fuerza(0, 8, 8, 8)));
+});
+
+const HORA = 3_600_000, hoy0 = 1e12, tanda = (s: string, ini = hoy0, mas: any = {}) => [...s].map((c, i) => p({ id: ini / 1000 + i, fecha: ini + i * .75 * HORA, dur: 1800, gana: c === 'g', cola: 420, ...mas })), nada = { tope: 0, puesta: 0, cerrada: 0 };
+test('sesión: antes, dentro, parar y acabada', () => {
+  const que = (s: string, h: number, d: any = nada, tope = 4) => { const x = enSesion(tanda(s), hoy0 + h * HORA, d, 2, tope); return [x.que, x.motivo, x.tope]; };
+  assert.deepEqual(que('gpg', 2.5), ['dentro', '', 4]); assert.deepEqual(que('gpp', 2.5), ['parar', 'racha', 4]); assert.deepEqual(que('ggpg', 3), ['parar', 'tope', 4]); assert.deepEqual(que('gpg', 6), ['acabada', '', 4]); assert.deepEqual(que('gpg', 20), ['antes', '', 4]); assert.equal(enSesion([], hoy0, nada, 2, 4).que, 'antes');
+  // acabar a mano, y volver a jugar después sigue la misma
+  assert.deepEqual(que('gpg', 2.5, { ...nada, cerrada: hoy0 + 2.2 * HORA }), ['acabada', '', 4]); assert.deepEqual(que('gpg', 2.5, { ...nada, cerrada: hoy0 + 1.2 * HORA }), ['dentro', '', 4]);
+  // las que te pones valen para esa sesión; al día siguiente, las recomendadas
+  assert.deepEqual(que('gpgg', 3, { tope: 6, puesta: hoy0 - HORA, cerrada: 0 }), ['dentro', '', 6]); assert.deepEqual(que('gpgg', 3, { tope: 6, puesta: hoy0 - 20 * HORA, cerrada: 0 }), ['parar', 'tope', 4]);
+  assert.deepEqual(que('gp', 6, { tope: 3, puesta: hoy0 + 5.5 * HORA, cerrada: 0 }), ['antes', '', 3]); assert.deepEqual(que('gp', 12, { tope: 3, puesta: hoy0 + 5.5 * HORA, cerrada: 0 }), ['antes', '', 4]);
+});
+test('sesión: cuántas y con quién salen de tus partidas', () => {
+  const dias = (s: string, n: number) => Array.from({ length: n }, (_, i) => tanda(i % 2 ? s : s.replace(/x/g, 'p'), hoy0 - (n - i) * 24 * HORA)).flat();
+  const mal = cuantas(dias('gggppp', 8)); assert.equal(mal.n, 3); assert.deepEqual(mal.datos, { antes: 100, despues: 0, nDespues: 24 }); assert.deepEqual(cuantas([...dias('gpgpgp', 10), ...tanda('pgpgpg', hoy0 + 24 * HORA), ...Array.from({ length: 9 }, (_, i) => tanda('pgpgpg', hoy0 + (i + 2) * 24 * HORA)).flat()]), { n: 4, datos: null }); assert.deepEqual(cuantas([]), { n: 4, datos: null });
+  const c = (campeon: number, s: string, atras = 5) => tanda(s, hoy0 - atras * 24 * HORA, { campeon }), l = [...c(164, 'ggggpg'), ...c(39, 'ggpgp', 6), ...c(777, 'pppgpp', 7), ...c(10, 'gggggggg', 90), ...c(5, 'ggggg', 8)], x = conQuien(l, [164, 39, 777, 10], hoy0);
+  assert.deepEqual([x.bueno, x.reserva?.campeon, x.deja?.campeon], [{ campeon: 164, n: 6, ganadas: 5 }, 39, 777]); assert.deepEqual(conQuien([], [164], hoy0), { bueno: null, reserva: null, deja: null });
+});
+test('sesión: el resumen compara contigo y no se inventa los LP', () => {
+  const m = (x: any) => mets(x), rep = (total: any) => ({ v: 1, hay: true, mal: [], bien: [], total }), antes = muchas(20, i => ({ fecha: hoy0 - (30 - i) * 24 * HORA, gana: i % 2 > 0, metricas: m({}) }));
+  const s = tanda('gpg', hoy0, { metricas: m({ csMin: 8.5, vision: .3 }), repaso: rep({ duelo: { n: 1, peso: 1 } }) }), rg = (fecha: number, total: number): any => ({ fecha, total, tier: '', division: '', lp: 0 }), o: any = { TOP: { clave: 'gank', desde: hoy0 - 1, meta: 4, antes: { falla: 5, de: 10 } } };
+  const x = resumirSesion(s, [...antes, ...s], [rg(hoy0 - HORA, 2000), rg(hoy0 + HORA, 2020), rg(hoy0 + 2.4 * HORA, 2018)], o);
+  assert.deepEqual([x.n, x.ganadas, x.lp, x.mejor?.metrica, x.peor?.metrica, x.repite], [3, 2, 18, 'csMin', 'vision', { fallo: 'duelo', en: 3, de: 3 }]); assert.deepEqual(x.objetivo, { nombre: 'Que no te pille su jungla', bien: 3, de: 3 });
+  assert.equal(resumirSesion(s, s, [rg(hoy0 - 90 * HORA, 1500), rg(hoy0 + HORA, 2020)], {}).lp, null); assert.equal(resumirSesion(s, s, [], {}).lp, null); assert.deepEqual([resumirSesion(s, s, [], {}).mejor, resumirSesion(s, s, [], {}).objetivo], [null, null]);
+});
+test('sesión: se elige, se acaba y avisa una sola vez', async () => {
+  const { ent, almacen, avisos } = montar(f); await ent.accion('sesion', { tope: 3 }); assert.equal(almacen.datos.sesion.tope, 3); assert.ok(almacen.datos.sesion.puesta > 0); await assert.rejects(ent.accion('sesion', { tope: 0 })); await assert.rejects(ent.accion('sesion', { tope: 99 }));
+  const ya = Date.now(); almacen.datos.puuid = 'yo'; almacen.datos.partidas = tanda('ggg', ya - 2.2 * HORA, { puuid: 'yo' }); (ent as any).mirarRacha(); (ent as any).mirarRacha(); assert.equal(avisos.length, 1);
+  await ent.accion('sesionFuera', {}); assert.equal(almacen.datos.sesion.tope, 0); assert.ok(almacen.datos.sesion.cerrada >= ya);
 });

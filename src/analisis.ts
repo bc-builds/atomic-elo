@@ -34,8 +34,8 @@ export function ventajas(partidas: Partida[]) {
   return { delante: grupo(o => o >= 500), igual: grupo(o => Math.abs(o) < 500), detras: grupo(o => o <= -500) };
 }
 
-const DESCANSO = 90 * 60_000;
-const fin = (p: Partida) => p.fecha + p.dur * 1000;
+export const DESCANSO = 90 * 60_000;
+export const fin = (p: Partida) => p.fecha + p.dur * 1000;
 export function sesiones(partidas: Partida[]): Partida[][] {
   const r: Partida[][] = [];
   for (const p of recientes(partidas).reverse()) {

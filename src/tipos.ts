@@ -131,6 +131,8 @@ export interface Datos {
   logros: Logro[];
   /** tus notas en el vídeo, por partida */
   marcas: Record<string, Marca[]>;
+  /** el plan de hoy: cuántas te has puesto y cuándo, y cuándo diste la sesión por acabada */
+  sesion: { tope: number; puesta: number; cerrada: number };
   /** el lunes de la última semana cuyo resumen ya has visto */
   semanaVista: number;
   hechas: Hecha[];

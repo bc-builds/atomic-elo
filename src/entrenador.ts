@@ -1,6 +1,6 @@
 import { Almacen } from './almacen';
 import { POOL } from './pool';
-import { leerRango, lunes, ordenarPool, rachaMala } from './analisis';
+import { leerRango, lunes, ordenarPool } from './analisis';
 import { type Entrada, armar, conjuntos, leerFicha, leerObjetos } from './build';
 import { botasGratis, calzadoMagico, comprar } from './compra';
 import { lecciones, malRato, mias, miDuelo } from './aprender';
@@ -23,6 +23,7 @@ import { AVISOS, Voz } from './voz';
 import { aconsejar, Consejero, seguir, verRivales } from './viva';
 import { cifras, cruceDe } from './cruces';
 import { candidatos, recomendar, situacion } from './picks';
+import { cuantas, enSesion } from './sesion';
 import { crear, esFallo, FALLOS, progreso, revisar, veces, type Fallo } from './objetivo';
 import { apuntar, limpiar, registro } from './registro';
 import { foco, VERSION } from './repaso';
@@ -626,12 +627,13 @@ export class Entrenador {
     } finally { this.abriendo = false; di(''); }
   }
 
+  /** Avisa una vez de que toca parar, por racha o porque ya están las que tocaban */
   private mirarRacha() {
-    const mias = this.estado().partidas, ultima = Math.max(0, ...mias.map(p => p.id));
-    const n = rachaMala(mias, Date.now());
-    if (n < this.d.ajustes.derrotas || ultima === this.avisada) return;
+    const mias = this.mias(), ultima = Math.max(0, ...mias.map(p => p.id)), x = enSesion(mias, Date.now(), this.d.sesion, this.d.ajustes.derrotas, cuantas(mias).n);
+    if (x.que !== 'parar' || ultima === this.avisada) return;
     this.avisada = ultima;
-    this.o.avisar(`${n} derrotas seguidas`, 'Levántate 15 minutos antes de la siguiente. La cola sigue ahí.');
+    if (x.motivo === 'racha') this.o.avisar(`${x.seguidas} derrotas seguidas`, 'Para aquí o descansa un rato largo. La cola sigue ahí.');
+    else if (x.juegos.length === x.tope) this.o.avisar(`Ya van ${x.tope}, las de hoy`, `Has ganado ${x.juegos.filter(p => p.gana).length}. Mira el resumen antes de meterte en otra.`);
   }
 
   /** Lo que hace falta para saber qué ha fallado, sin decir quién eres ni lo que has escrito */
@@ -783,6 +785,8 @@ export class Entrenador {
         if (l.length) d.marcas[k] = l; else delete d.marcas[k];
         break;
       }
+      case 'sesion': d.sesion = { ...d.sesion, tope: Math.round(num(x.tope, 1, 12)), puesta: Date.now() }; break;
+      case 'sesionFuera': d.sesion = { tope: 0, puesta: 0, cerrada: Date.now() }; break;
       case 'semanaVista': d.semanaVista = lunes(Date.now()); break;
       case 'metaNueva': {
         const m: Meta = { id: crypto.randomUUID(), rol: rol(x.rol), metrica: metrica(x.metrica), valor: num(x.valor, -20000, 20000), veces: Math.round(num(x.veces, 1, 100)) };

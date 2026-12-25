@@ -29,6 +29,7 @@ cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar tus datos fuera (s
 - **Tu rival de línea:** al cargar la partida te dice cuánto juega ese campeón, cómo viene y si muere pronto. Con el perfil oculto no se mira, y no se guarda nada suyo.
 - **Los diez de la partida:** rango, cuántas llevan con su campeón, si es su main, si van fuera de rol o en racha. Los perfiles ocultos no se miran.
 - **Qué habilidad subir:** el orden de los 18 niveles en el draft, y en partida la que toca, adaptándose a lo que lleves.
+- **Plan de sesión:** con qué campeón te va mejor ahora, qué practicar y cuántas jugar según tus propias partidas. Avisa cuando toca parar y al acabar te resume la sesión.
 - **Qué te hace ganar:** qué separa tus ganadas de tus perdidas en lo que decides tú, cuántas partidas hay detrás y si es claro o solo una pista. También cuenta para elegir tu objetivo.
 - **Todo plegado:** en cada pantalla se abre lo que toca en ese momento y el resto queda en una línea.
 - **Tú contra tu elo:** tus números al lado de los de tus rivales de línea, que son los que hay a tu nivel.

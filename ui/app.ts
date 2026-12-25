@@ -1,4 +1,4 @@
-import { buscarCampeon, errores, evaluar, ganarPerder, listaCampeones, llano, lunes, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, rachaMala, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
+import { buscarCampeon, errores, evaluar, ganarPerder, listaCampeones, llano, lunes, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
 import { CLAVES, CONSEJOS, distancia, formato, METRICAS } from '../src/metricas';
 import { COLAS } from '../src/partida';
 import { ordenDe } from '../src/build';
@@ -19,6 +19,7 @@ import { POOL } from '../src/pool';
 import { enCorto } from '../src/aviso';
 import { contraMiElo, BASTAN } from '../src/elo';
 import { AVISOS } from '../src/voz';
+import { conQuien, cuantas, enSesion, resumirSesion, type Con } from '../src/sesion';
 import { loQueGana, type Clave } from '../src/ganar';
 import { Carrete, type Toma } from './carrete';
 import { peores, Visor, type Momento } from './visor';
@@ -87,9 +88,30 @@ const filtros = () => `<div class="filtros">
 
 const casilla = (n: Nota, elegible = false) => `<li class="${n.dist >= 0 ? 'cumple' : ''} ${elegible && n.metrica === metrica ? 'mira' : ''}">${elegible ? `<button type="button" data-a="verMetrica" data-v="${n.metrica}" aria-pressed="${n.metrica === metrica}" aria-label="Ver ${METRICAS[n.metrica].nombre} partida a partida"></button>` : ''}<span>${METRICAS[n.metrica].corto}</span><b>${formato(n.metrica, n.valor)}</b><span>${n.dist >= 0 ? 'Cumplida' : 'Falta'}, meta ${METRICAS[n.metrica].menos ? '≤' : '≥'} ${formato(n.metrica, n.meta)}</span></li>`;
 
-function avisoRacha() {
-  const n = rachaMala(e.partidas, Date.now());
-  return n >= e.ajustes.derrotas ? `<p class="racha"><b>${plural(n, 'derrota', 'derrotas')} seguidas.</b> Para 15 minutos antes de la siguiente. La cola sigue ahí.</p>` : '';
+const sesionDeHoy = () => { const c = cuantas(e.partidas); return { ...enSesion(e.partidas, Date.now(), e.sesion, e.ajustes.derrotas, c.n), porque: c }; };
+const cuentaDe = (c: Con) => `ganas ${c.ganadas} de ${c.n}`;
+/** Con quién, qué y cuántas */
+function planDeHoy(x: ReturnType<typeof sesionDeHoy>) {
+  const r = rolActual(), c = conQuien(e.partidas.filter(p => p.rol === r && enCola(p)), e.ajustes.pool[r], Date.now()), o = e.objetivos[r], F = o && esFallo(o.clave) ? FALLOS[o.clave] : null, { datos } = x.porque;
+  return `<ul class="casillas tres hoy"><li><span>Juega</span><b>${c.bueno ? esc(campeon(c.bueno.campeon)) : 'Lo tuyo'}</b><span>${c.bueno ? `Últimamente ${cuentaDe(c.bueno)}.` : 'Con ninguno llevas 5 recientes que vayan bien: tira del que más controles.'}${c.reserva ? ` Si no puedes, ${esc(campeon(c.reserva.campeon))}: ${cuentaDe(c.reserva)}.` : ''}${c.deja ? ` Hoy deja a ${esc(campeon(c.deja.campeon))}: ${cuentaDe(c.deja)}.` : ''}</span></li>
+  <li><span>Practica</span><b>${F ? F.nombre : 'Aún nada'}</b><span>${F ? 'Solo eso. Lo demás, como siempre.' : 'El objetivo sale solo cuando haya partidas repasadas.'}</span></li>
+  <li><span>Para en</span><b>${plural(x.tope, 'partida', 'partidas')}</b><span>${x.tuyo ? 'Las que has elegido tú.' : datos ? `Hasta ahí ganas el ${pct(datos.antes)}; las siguientes, el ${pct(datos.despues)} de ${datos.nDespues}.` : 'Tus partidas no dicen que bajes a partir de ninguna. Es por poner un final.'} O antes, si pierdes ${e.ajustes.derrotas === 1 ? 'una' : `${e.ajustes.derrotas} seguidas`}.</span></li></ul>`;
+}
+const elegirTope = (x: ReturnType<typeof sesionDeHoy>) => `<label class="tope">Cuántas hoy<select data-c="tope">${opciones([...new Set([1, 2, 3, 4, 5, 6, 8, x.tope, x.juegos.length + 1])].filter(n => n <= 12 && (x.que === 'antes' || x.que === 'acabada' || n > x.juegos.length || n === x.tope)).sort((a, b) => a - b).map(n => [String(n), String(n)]), String(x.tope))}</select></label>`;
+function resumenSesion(l: Partida[]) {
+  const s = resumirSesion(l, e.partidas, e.rangos[e.puuid] ?? [], e.objetivos), cambio = (t: string, c: NonNullable<typeof s.mejor>) => `<li><b>${t}</b><div><b>${METRICAS[c.metrica].nombre}: ${formato(c.metrica, c.hoy)}</b><span>Lo normal en ti es ${formato(c.metrica, c.antes)}.</span></div></li>`;
+  const filas = [s.objetivo ? `<li><b>${s.objetivo.bien * 2 >= s.objetivo.de ? '+' : '!'}</b><div><b>${s.objetivo.nombre}: ${s.objetivo.bien} de ${s.objetivo.de}</b><span>Es tu objetivo.</span></div></li>` : '', s.mejor ? cambio('+', s.mejor) : '', s.peor ? cambio('!', s.peor) : '',
+    s.repite ? `<li><b>!</b><div><b>Se ha repetido en ${s.repite.en} de ${s.repite.de}: ${s.repite.fallo in FALLOS ? FALLOS[s.repite.fallo].cuenta : ''}</b><span>${FALLOS[s.repite.fallo].regla}</span></div></li>` : ''].join('');
+  return `<ul class="chapas juegos">${l.map((p, i) => `<li>${boton('abrir', p.id, `${cara(p.campeon)}<span class="${p.gana ? 'inv' : ''}">${p.gana ? 'Ganada' : 'Perdida'}</span>`, 'accion', `aria-label="Partida ${i + 1} con ${esc(campeon(p.campeon))}, ${p.gana ? 'ganada' : 'perdida'}. Abrirla"`)}</li>`).join('')}</ul>
+  <p>${s.ganadas} de ${s.n} ganadas${s.lp == null ? '' : `, <b>${s.lp > 0 ? '+' : s.lp < 0 ? '−' : ''}${Math.abs(s.lp)} LP</b>`}.</p>${filas ? `<div class="lecciones"><ul>${filas}</ul></div>` : ''}`;
+}
+/** Lo primero de Inicio: qué hacer hoy, cómo va y cuándo parar */
+function panelSesion() {
+  const x = sesionDeHoy(), van = x.juegos.length, G = x.juegos.filter(p => p.gana).length, acabar = boton('sesionFuera', '', 'Acabar por hoy');
+  if (x.que === 'antes') return `<section class="panel sesion"><div class="cab"><h2>Plan de hoy</h2>${elegirTope(x)}</div>${planDeHoy(x)}</section>`;
+  if (x.que === 'acabada') return `<section class="panel sesion"><h2>Tu última sesión</h2>${resumenSesion(x.juegos)}<h3>Para la siguiente</h3>${planDeHoy(x)}</section>`;
+  if (x.que === 'parar') return `<section class="panel sesion"><div class="cab"><div><h2>${x.motivo === 'racha' ? `<span class="inv">${plural(x.seguidas, 'derrota', 'derrotas')} seguidas</span>: para aquí` : `<span class="inv">Van ${van} de ${x.tope}</span>: hasta aquí por hoy`}</h2><p>${x.motivo === 'racha' ? 'Si quieres seguir, descansa antes un rato largo. La cola sigue ahí.' : 'Es lo que tocaba. Si vas a jugar otra, que sea porque estás bien, no para recuperar.'}</p></div><div class="grupo">${acabar}</div></div>${resumenSesion(x.juegos)}${elegirTope(x)}</section>`;
+  return `<section class="panel sesion"><div class="cab"><div><h2>Sesión: van ${van} de ${x.tope}</h2><p>${G} ${G === 1 ? 'ganada' : 'ganadas'}.${x.seguidas ? ` Vienes de perder ${x.seguidas === 1 ? 'una' : x.seguidas}: a la siguiente, sin prisa.` : ''}</p></div><div class="grupo">${acabar}</div></div>${planDeHoy(x)}${elegirTope(x)}</section>`;
 }
 
 function sinPartidas() {
@@ -100,7 +122,7 @@ function sinPartidas() {
 function inicio() {
   const r = e.rangos[e.puuid] ?? [], ult = r.at(-1), r_ = rolActual(), todas = mias(), p = todas.slice(0, 20), metas = e.ajustes.metas[r_];
   const cab = titulo(ult ? esc(nombreTotal(ult.total)) : 'Sin rango') +
-    `<p class="sub"><span class="banda">${ult && ult.total < 2800 ? `${ult.lp} LP. ` : ''}${p.length ? `${pct(wr(p))} ganadas en ${p.length === 1 ? 'tu última partida' : `tus últimas ${p.length}`} de ${ROLES[r_]}` : ''}</span></p>${avisoRacha()}${filtros()}`;
+    `<p class="sub"><span class="banda">${ult && ult.total < 2800 ? `${ult.lp} LP. ` : ''}${p.length ? `${pct(wr(p))} ganadas en ${p.length === 1 ? 'tu última partida' : `tus últimas ${p.length}`} de ${ROLES[r_]}` : ''}</span></p>${filtros()}`;
   if (!p.length) return cab + sinPartidas();
   const notas = evaluar(p, metas), foco = notas[0];
   const gp = ganarPerder(todas), v = ventajas(todas), orden = porOrden(e.partidas.filter(enCola));
@@ -111,7 +133,7 @@ function inicio() {
   const pasada = resumir(e, r_, otroLunes(lunes(Date.now()), -1));
   const listo = pasada.n >= BASTANTES && e.semanaVista < lunes(Date.now()) ? `<section class="panel"><div class="cab"><div><h2>Tu semana, resumida</h2><p>${plural(pasada.n, 'partida', 'partidas')} de ${ROLES[r_]}, ${pasada.ganadas} ganadas. Mira en qué has mejorado y qué toca ahora.</p></div>${boton('verSemana', '', 'Ver resumen')}</div></section>` : '';
   const claves = loQueGana(todas, e.partidas.filter(enCola), r_), fallan = notas.filter(n => n.dist < 0).length, elo = contraMiElo(todas.slice(0, 40)), fases = mediaFases(todas.slice(0, 40), metas);
-  return cab + `
+  return cab + panelSesion() + `
   ${panelObjetivo(r_) || `<section class="panel foco">${foco.dist < 0 ? `<div><h2>Tu foco: ${METRICAS[foco.metrica].nombre}</h2><p>${CONSEJOS[r_][foco.metrica]}</p></div>
     <p class="actual"><span class="pct">${formato(foco.metrica, foco.valor)}</span>Meta: ${formato(foco.metrica, foco.meta)}</p>` : '<div><h2>Cumples todas tus metas</h2><p>Súbelas un poco en Ajustes para seguir apretando.</p></div>'}</section>`}
   ${panelUltima(todas[0])}
@@ -461,6 +483,8 @@ function chapasMando(): [number, string][] {
   const l = m.que === 'banear' ? e.baneos.map(x => x.campeon) : e.picks.length ? e.picks.map(x => x.campeon) : e.ajustes.pool[r];
   return l.filter(libre).slice(0, 6).map(c => [c, campeon(c)]);
 }
+/** Al ir a buscar otra, lo que te habías dicho */
+const pararYa = () => { const x = sesionDeHoy(); return x.que === 'parar' ? `<p class="parar"><b>${x.motivo === 'racha' ? `Llevas ${x.seguidas} ${x.seguidas === 1 ? 'derrota' : 'derrotas seguidas'}.` : `Llevas ${x.juegos.length} y el plan eran ${x.tope}.`}</b> Mejor para aquí.</p>` : ''; };
 function panelMando(): string {
   const m = e.mando, b = (q: string, t: string, clase = 'accion', extra = '') => boton('mando', q, t, clase, extra), caja = (t: string, x: string, clase = '') => `<section class="panel mando ${clase}" aria-label="Cliente del LoL"><div class="cab"><h2>${t}</h2>${m.fin ? `<b class="cuenta" data-fin="${m.fin}"></b>` : m.que === 'cola' ? `<b class="cuenta" data-desde="${m.desde}"></b>` : ''}</div>${x}</section>`;
   if (!e.conectado) return '';
@@ -468,9 +492,9 @@ function panelMando(): string {
     case 'nada': case 'fin': {
       if (vista !== 'inicio' && vista !== 'draft') return '';
       const [a, z] = e.ajustes.puestos;
-      return caja('Buscar partida', `<div class="fila-mando">${selectPuesto('puestoA', a, 'Primer rol')}${a === 'FILL' ? '' : selectPuesto('puestoB', z, 'Segundo rol')}<div class="grupo">${m.que === 'fin' ? b('otra', 'Volver a la sala') : ''}${[420, 440, 400].filter(c => e.colas.includes(c)).map((c, i) => boton('mandoCola', c, COLAS_DRAFT[c], i ? 'accion' : 'accion lleno')).join('')}</div></div>${e.colas.length ? '' : '<p>Ahora mismo no hay ninguna cola con draft abierta.</p>'}`);
+      return caja('Buscar partida', `${pararYa()}<div class="fila-mando">${selectPuesto('puestoA', a, 'Primer rol')}${a === 'FILL' ? '' : selectPuesto('puestoB', z, 'Segundo rol')}<div class="grupo">${m.que === 'fin' ? b('otra', 'Volver a la sala') : ''}${[420, 440, 400].filter(c => e.colas.includes(c)).map((c, i) => boton('mandoCola', c, COLAS_DRAFT[c], i ? 'accion' : 'accion lleno')).join('')}</div></div>${e.colas.length ? '' : '<p>Ahora mismo no hay ninguna cola con draft abierta.</p>'}`);
     }
-    case 'sala': return caja(`Sala${m.cola ? ` de ${esc(m.cola)}` : ''}${(m.gente ?? 1) > 1 ? `, sois ${m.gente}` : ''}`, `<div class="fila-mando">${m.puestos ? selectPuesto('puestoA', m.puestos[0], 'Primer rol') + (m.puestos[0] === 'FILL' ? '' : selectPuesto('puestoB', m.puestos[1], 'Segundo rol')) : ''}<div class="grupo">${b('salir', 'Salir')}${b('buscar', 'Buscar partida', 'accion lleno', m.puede ? '' : 'disabled')}</div></div>${m.pena ? `<p class="pie">Tienes una penalización de ${reloj(m.pena)}.</p>` : m.puede ? '' : `<p class="pie">${m.cola === 'Personalizada' ? 'Las personalizadas se empiezan en el cliente.' : m.lider ? 'Aún no se puede buscar: mira en el cliente si falta algo.' : 'Busca quien lleva la sala.'}</p>`}`);
+    case 'sala': return caja(`Sala${m.cola ? ` de ${esc(m.cola)}` : ''}${(m.gente ?? 1) > 1 ? `, sois ${m.gente}` : ''}`, `${pararYa()}<div class="fila-mando">${m.puestos ? selectPuesto('puestoA', m.puestos[0], 'Primer rol') + (m.puestos[0] === 'FILL' ? '' : selectPuesto('puestoB', m.puestos[1], 'Segundo rol')) : ''}<div class="grupo">${b('salir', 'Salir')}${b('buscar', 'Buscar partida', 'accion lleno', m.puede ? '' : 'disabled')}</div></div>${m.pena ? `<p class="pie">Tienes una penalización de ${reloj(m.pena)}.</p>` : m.puede ? '' : `<p class="pie">${m.cola === 'Personalizada' ? 'Las personalizadas se empiezan en el cliente.' : m.lider ? 'Aún no se puede buscar: mira en el cliente si falta algo.' : 'Busca quien lleva la sala.'}</p>`}`);
     case 'cola': return caja(`Buscando${m.cola ? ` ${esc(m.cola)}` : ''}`, `<div class="fila-mando"><p>${m.estimado ? `El cliente calcula ${reloj(m.estimado)}. ` : ''}${e.ajustes.delante ? 'Haz lo que quieras: cuando salga, me pongo delante.' : ''}</p><div class="grupo">${b('cancelar', 'Cancelar')}</div></div>`);
     case 'aceptar': return caja(m.respuesta === 'si' ? 'Aceptada. Faltan los demás' : m.respuesta === 'no' ? 'Rechazada' : 'Partida encontrada', m.respuesta ? '' : `<div class="grupo grandes dos-botones">${b('aceptar', 'Aceptar', 'accion lleno')}${b('rechazar', 'Rechazar')}</div>`, m.respuesta ? '' : 'toca');
     case 'banear': case 'elegir': case 'marcar': {
@@ -618,7 +642,7 @@ function resumenSemana(r: MiRol) {
 function semana() {
   const ahora = Date.now(), err = errores(recientes(e.partidas).slice(0, 50), e.diario), r = rolActual(), sug = evaluar(mias().slice(0, 20), e.ajustes.metas[r])[0]?.metrica ?? 'csMin';
   const max = err[0]?.n ?? 1;
-  const arriba = titulo('Semana') + `<p class="sub"><span class="banda">De lunes a domingo, con todo lo que has jugado y apuntado</span></p>${avisoRacha()}` + resumenSemana(r);
+  const arriba = titulo('Semana') + `<p class="sub"><span class="banda">De lunes a domingo, con todo lo que has jugado y apuntado</span></p>` + resumenSemana(r);
   return arriba + `<h2 class="banda">Metas de esta semana</h2>
   ${e.semana.length ? `<ul class="metas">${e.semana.map(m => {
     const x = progreso(m, e.partidas, ahora), listo = x.hechas >= m.veces;
@@ -786,6 +810,7 @@ document.addEventListener('click', async ev => {
     case 'poolVuelve': { const l = quitados[rolActual()], id = l.at(-1); if (id) { const r = await hacer('pool', { rol: rolActual(), id, dentro: true }); if (r.ok) l.pop(); } await repintar(); break; }
     case 'poolDeSerie': { const r = await hacer('poolDeSerie', { rol: v }); if (r.ok) quitados[v as MiRol] = []; await repintar(); if (r.ok) avisar('Recuperados.'); break; }
     case 'poolDentro': await meter(Number(v)); break;
+    case 'sesionFuera': await hacer('sesionFuera'); await traer(true); break;
     case 'verMetrica': metrica = v as Metrica; pintar(); break;
     case 'cola': cola = v; pintar(); break;
     case 'abrir': muertes = null; vista = 'partidas'; suelto = ''; abierta = Number(v); pintar(); scrollTo(0, 0); break;
@@ -882,6 +907,7 @@ document.addEventListener('change', async ev => {
     case 'dRival': dRival = Number(t.value); pintar(); elegir(); break;
     case 'dSocio': dSocio = Number(t.value); pintar(); elegir(); break;
     case 'dSop': dSop = Number(t.value); pintar(); elegir(); break;
+    case 'tope': t.blur(); await hacer('sesion', { tope: Number(t.value) }); await traer(true); break;
     case 'objetivo': await hacer('objetivo', { rol: rolActual(), clave: t.value }); t.blur(); await traer(true); break;
     case 'corregir': await hacer('rol', { id: t.dataset.id, rol: t.value }); await traer(true);
   }
@@ -919,6 +945,8 @@ visor.apuntar = async x => {
 };
 document.addEventListener('fullscreenchange', () => { if (pendiente && !escribiendo()) pintar(); });
 let relojTam: ReturnType<typeof setTimeout>;
+// pasada la hora y media la sesión se da por acabada sola
+setInterval(() => { if (e && vista === 'inicio' && !document.hidden && !escribiendo()) pintar(); }, 300_000);
 addEventListener('resize', () => { clearTimeout(relojTam); relojTam = setTimeout(() => { if (escribiendo()) pendiente = true; else pintar(); }, 150); });
 window.elo.alAbrir(id => { if (!escribiendo()) { vista = 'partidas'; muertes = null; suelto = ''; abierta = id; pintar(); scrollTo(0, 0); } });
 window.elo.alDecir(decir);
