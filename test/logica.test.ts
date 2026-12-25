@@ -29,7 +29,8 @@ import { permitir, ponerLinea, verEn } from '../src/repeticion';
 import { CON_PLAN, planDeLinea } from '../src/linea';
 import { colocar, elegirHechizos, leerHechizos } from '../src/hechizos';
 import { importar, leerRunas, nombrePagina, ordenar, recomendarRunas } from '../src/runas';
-import { contar, repartir, ROLES } from '../src/roles';
+import { contar, ponSitios, probabilidades, repartir, ROLES } from '../src/roles';
+import { SITIOS } from '../src/sitios';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
 import { lecciones, malRato, miDuelo, misTramos } from '../src/aprender';
 import { recomendarBaneos } from '../src/baneos';
@@ -1293,10 +1294,12 @@ test('voz: habla aunque los overlays estén quitados, y no los enseña', async (
   if (process.env.VER) console.log(dichos);   assert.ok(dichos.some(t => t.startsWith('Contra Darius: ')), JSON.stringify(dichos));assert.equal(new Set(dichos).size, dichos.length); assert.ok(capas.every(x => !x) && compras.every(x => !x));
 });
 
-test('roles: sin datos de Riot, el jungla de verdad no acaba en top', () => {
-  const de = (l: number[], riot: any = {}) => Object.fromEntries(repartir(l.map(campeon => ({ campeon, real: null })), new Map(), riot).map(x => [x.rol, x.campeon])), bien = { TOP: 517, JUNGLE: 9, MIDDLE: 238, BOTTOM: 51, UTILITY: 50 };
-  assert.deepEqual(de([9, 517, 238, 51, 50]), bien); assert.deepEqual(de([9, 517, 238, 51, 50], { 517: ['MIDDLE', 'JUNGLE'], 238: ['MIDDLE'], 50: ['UTILITY', 'MIDDLE'], 51: ['BOTTOM'] }), bien);
-  assert.equal(de([64, 122]).JUNGLE, 64);
+test('roles: los de siempre van a su sitio, y un caso dudoso se dice dudoso hasta que lo has visto', () => {
+  const de = (l: number[], v = new Map()) => Object.fromEntries(repartir(l.map(campeon => ({ campeon, real: null })), v, {}).map(x => [x.rol, x])), quien = (l: number[], v?: any) => ROLES.map(r => de(l, v)[r]?.campeon);
+  assert.deepEqual(quien([238, 9, 51, 122, 50]), [122, 9, 238, 51, 50]); assert.equal(de([64, 122]).JUNGLE.campeon, 64);
+  // Fiddlesticks y Sylas: uno arriba y otro en la jungla, casi a cara o cruz
+  const duda = de([9, 517, 238, 51, 50]); assert.ok(duda.TOP.seguro < 55 && duda.JUNGLE.seguro < 55); assert.ok(duda.BOTTOM.seguro > 95);
+  assert.deepEqual(quien([9, 517, 238, 51, 50], contar([p({ campeon: 777, roles: [[517, 'TOP'], [9, 'JUNGLE'], [238, 'MIDDLE'], [51, 'BOTTOM'], [50, 'UTILITY']] })])), [517, 9, 238, 51, 50]);
 });
 test('pool: recuperar los de siempre no quita los tuyos', async () => {
   const { ent, almacen } = montar(fuenteDemo(Date.now()) as any, { demo: true }); await ent.paso(); await esperar(() => !ent.estado().sincronizando);
@@ -1447,4 +1450,16 @@ test('vídeo: si Windows no deja borrar uno, se queda apuntado y no tumba lo dem
   const c = mkdtempSync(join(tmpdir(), 'ae-')), a = new Almacen(null), g = new Grabador({ carpeta: c, almacen: a, camara: {} as any, cambia() {}, avisar() {} });
   mkdirSync(join(c, 'x.mp4')); mkdirSync(join(c, 'x.mp4', 'y')); a.datos.videos.k = { fecha: 1, clips: [{ archivo: 'x.mp4', de: 0, dur: 1, tam: 1 }] }; // borrar una carpeta también falla
   assert.equal(g.borrar('k'), false); assert.equal(a.datos.videos.k.clips.length, 1); rmdirSync(join(c, 'x.mp4', 'y')); rmdirSync(join(c, 'x.mp4')); assert.equal(g.borrar('k'), true); assert.equal(a.datos.videos.k, undefined);
+});
+
+test('roles: cifras de todos, y las que se bajan se miran antes de usarlas', () => {
+  assert.ok(Object.keys(SITIOS).length >= 173); for (const [k, v] of Object.entries(SITIOS)) { assert.equal(v.length, 5, k); assert.equal(v.reduce((a, b) => a + b, 0), 100, k); }
+  for (const c of SERIE_POOL.TOP) assert.ok(probabilidades(c, new Map(), {}).TOP > .3, `${c}`);
+  const mueve = (c: number, v: number[]) => ({ ...SITIOS, [c]: v }), top = () => probabilidades(122, new Map(), {}).TOP;
+  assert.ok(top() > .8); for (const malo of [null, {}, { 122: [0, 100, 0, 0, 0] }, mueve(122, [0, 50, 0, 0, 0]), mueve(122, [0, 100, 0, 0]), mueve(122, [0, 200, -100, 0, 0]), mueve(122, ['x'] as any)]) assert.equal(ponSitios(malo), false);
+  assert.ok(top() > .8); assert.equal(ponSitios(mueve(122, [0, 100, 0, 0, 0])), true); assert.ok(top() < .05); assert.equal(ponSitios(SITIOS), true); assert.ok(top() > .8);
+});
+test('roles: lo que juegas tú no dice dónde va el del rival', () => {
+  const l = Array.from({ length: 60 }, () => p({ campeon: 157, roles: [[157, 'BOTTOM'], [122, 'TOP']] })), v = contar(l);
+  assert.equal(v.get(157), undefined); assert.equal(v.get(122)!.TOP, 60); assert.equal(repartir([{ campeon: 157, real: null }], v, {})[0].rol, 'MIDDLE');
 });

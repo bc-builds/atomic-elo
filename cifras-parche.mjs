@@ -1,4 +1,4 @@
-// Saca las cifras de tus trece campeones de las páginas públicas de RiftMind y las deja en un JSON. Lo ejecuta GitHub dos veces por semana.
+// Saca las cifras de tus trece campeones, y dónde se juega cada uno de los demás, de las páginas públicas de RiftMind y las deja en un JSON. Lo ejecuta GitHub dos veces por semana.
 // Uso: node cifras-parche.mjs salida.json
 import { writeFileSync } from 'node:fs';
 
@@ -73,6 +73,17 @@ for (const [c, id] of Object.entries({ ...TOP, ...BOT })) {
     console.log(c, Object.keys(y.cruz).length, 'cruces', y.con ? `${Object.keys(y.con).length} parejas` : '', `media ${y.media ?? '?'}`);
   } catch (e) { fallos.push(`${c}: ${e.message}`); console.log('FALLA', c, e.message); }
 }
+// dónde se juega cada campeón, los de todo el juego: % de sus partidas en top, jungla, mid, ADC y support
+const SITIO = ['Top', 'Jungle', 'Mid', 'ADC', 'Support'], roles = {};
+for (const c of new Set([...(await pide(`${WEB}/champions`)).matchAll(/riftmind\.gg\/champions\/([A-Za-z]+)"/g)].map(m => m[1]))) {
+  await espera(1000);
+  try {
+    const id = champs.get(llano(c)), t = await pide(`${WEB}/champions/${c}`), n = SITIO.map(r => num(t.match(new RegExp(` ${r} has [\\d.]+% win rate, [\\d.]+% pick rate, and ([\\d,]+) ranked games`))?.[1] ?? '0')), total = n.reduce((a, b) => a + b, 0);
+    if (id && total >= 1000) roles[id] = n.map(x => r1(x / total * 100)); else console.log('sin roles', c, total);
+  } catch (e) { console.log('sin roles', c, e.message); }
+}
+console.log(Object.keys(roles).length, 'campeones con rol');
+
 if (fallos.length > 3 || !parche) throw Error(`Demasiados fallos, no se publica: ${fallos.join('; ')}`);
-writeFileSync(process.argv[2] ?? 'cifras.json', JSON.stringify({ v: 1, parche, fecha, campeones: sale }));
+writeFileSync(process.argv[2] ?? 'cifras.json', JSON.stringify({ v: 1, parche, fecha, campeones: sale, ...(Object.keys(roles).length >= 150 ? { roles } : {}) }));
 console.log(`Parche ${parche}, ${fecha}, ${Object.keys(sale).length} campeones`);

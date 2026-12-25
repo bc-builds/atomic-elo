@@ -1,3 +1,4 @@
+import { SITIOS } from './sitios';
 import type { Draft, Partida, RivalDraft, Rol } from './tipos';
 
 export const ROLES: Rol[] = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
@@ -5,77 +6,36 @@ const NOMBRES: Record<string, Rol> = { top: 'TOP', jungle: 'JUNGLE', middle: 'MI
 export const aRol = (x: unknown): Rol | null => NOMBRES[String(x ?? '').toLowerCase()] ?? null;
 
 type Pesos = Record<Rol, number>;
-/** Lo que dice Riot de cada campeón pesa como este número de partidas: con pocas vistas manda Riot, con muchas mandan ellas */
-const PESO_RIOT = 6;
+/** Lo que se sabe de antes pesa como este número de partidas. Las cifras salen de miles, así que cuesta más moverlas que una lista de Riot */
+const PESO_RIOT = 6, PESO_CIFRAS = 40;
 
-/** Cuánto se juega cada campeón en cada rol, sumando a los diez jugadores de tus partidas */
+/** Cuánto se juega cada campeón en cada rol, sumando a los demás de tus partidas. El tuyo no cuenta: que tú lleves Yasuo de ADC no dice dónde va el del rival */
 export function contar(partidas: Partida[]): Map<number, Pesos> {
   const m = new Map<number, Pesos>();
   for (const p of partidas) for (const [c, r] of p.roles ?? []) {
+    if (c === p.campeon) continue;
     let x = m.get(c);
     if (!x) m.set(c, x = { TOP: 0, JUNGLE: 0, MIDDLE: 0, BOTTOM: 0, UTILITY: 0 });
     x[r]++;
   }
   return m;
 }
-/** Dónde se juega cada campeón, de más a menos (T top, J jungla, M mid, A adc, S support). Riot no siempre lo da, y sin esto un jungla podía acabar en top. Del parche 26.24 */
-const HABITUAL: Record<string, number[]> = {
-  A: [15, 51, 81, 96, 119, 145, 202, 221, 222, 360, 429, 498, 523, 804, 895],
-  AJ: [29],
-  AM: [18, 42, 236, 901],
-  AMT: [110],
-  AS: [21, 22],
-  AT: [67],
-  J: [11, 20, 28, 56, 59, 76, 102, 113, 120, 121, 141, 200, 203, 254, 421, 876],
-  JAM: [30],
-  JM: [91, 131, 163, 234, 950],
-  JS: [9, 32, 33, 35, 60, 427],
-  JT: [5, 19, 48, 62, 64, 77, 104, 107, 233],
-  JTM: [31],
-  JTMS: [14, 79],
-  JTS: [72, 78, 154],
-  M: [38, 61, 103, 246, 268, 711],
-  MA: [4, 55, 112, 136],
-  MAS: [115, 910],
-  MJ: [245],
-  MJT: [105, 238, 517],
-  MS: [1, 7, 90, 134, 142, 800],
-  MSA: [45],
-  MSJ: [518],
-  MST: [3, 34],
-  MT: [8, 84, 127, 166, 777, 893],
-  MTA: [69, 157],
-  S: [12, 16, 37, 40, 44, 53, 89, 111, 117, 201, 267, 350, 412, 432, 497, 526, 555, 888, 902],
-  SA: [147, 235],
-  SJ: [25, 143],
-  SJM: [63],
-  SJT: [57],
-  SJTM: [80],
-  SM: [99, 101],
-  SMA: [50, 161],
-  SMT: [43],
-  ST: [26],
-  T: [2, 6, 114, 150, 240, 420, 516],
-  TJ: [24, 36, 75, 83, 86, 106, 122, 133, 266, 799, 904],
-  TJM: [68, 82, 126, 887],
-  TJMS: [805],
-  TJS: [17, 164],
-  TM: [10, 13, 23, 27, 39, 41, 58, 92],
-  TMS: [85, 897],
-  TS: [98, 875],
-  TSA: [223],
-  TSJM: [54],
-  TSM: [74],
-};
-const LETRA: Record<string, Rol> = { T: 'TOP', J: 'JUNGLE', M: 'MIDDLE', A: 'BOTTOM', S: 'UTILITY' };
-const SITIOS = new Map(Object.entries(HABITUAL).flatMap(([l, c]) => c.map(id => [id, [...l].map(x => LETRA[x])] as [number, Rol[]])));
+const MINIMO = .002;
+let sitios: Record<string, number[]> = SITIOS;
+/** Las del último parche, que se bajan solas. No valen si faltan campeones o las cuentas no salen */
+export function ponSitios(x: unknown): boolean {
+  if (!x || typeof x !== 'object') return false;
+  const l = Object.entries(x);
+  if (l.length < 150 || !l.every(([k, v]) => Number(k) > 0 && Array.isArray(v) && v.length === ROLES.length && v.every(n => typeof n === 'number' && n >= 0 && n <= 100) && Math.abs(v.reduce((a, b) => a + b, 0) - 100) <= 3)) return false;
+  sitios = { ...SITIOS, ...x };
+  return true;
+}
 export function probabilidades(campeon: number, vistas: Map<number, Pesos>, riot: Record<string, Rol[]>): Pesos {
-  const v = vistas.get(campeon), rec = riot[campeon] ?? [], n = v ? ROLES.reduce((s, r) => s + v[r], 0) : 0;
-  const sitios = SITIOS.get(campeon) ?? [];
-  // el primero de la lista pesa más
-  const de = (l: Rol[], r: Rol) => { const i = l.indexOf(r); return .02 + (i < 0 ? 0 : .9 * (l.length - i) / (l.length * (l.length + 1) / 2)); };
-  const fuentes = [rec, sitios].filter(l => l.length), base = (r: Rol) => fuentes.length ? fuentes.reduce((s, l) => s + de(l, r), 0) / fuentes.length : .2;
-  return Object.fromEntries(ROLES.map(r => [r, ((v?.[r] ?? 0) + PESO_RIOT * base(r)) / (n + PESO_RIOT)])) as Pesos;
+  const v = vistas.get(campeon), n = v ? ROLES.reduce((s, r) => s + v[r], 0) : 0, pct = sitios[campeon], rec = riot[campeon] ?? [];
+  // un campeón recién salido aún no tiene cifras: vale lo que diga Riot, y el primero de su lista pesa más
+  const deRiot = (r: Rol) => { const i = rec.indexOf(r); return rec.length ? .02 + (i < 0 ? 0 : .9 * (rec.length - i) / (rec.length * (rec.length + 1) / 2)) : .2; };
+  const peso = pct ? PESO_CIFRAS : PESO_RIOT;
+  return Object.fromEntries(ROLES.map((r, i) => [r, ((v?.[r] ?? 0) + peso * (pct ? Math.max(MINIMO, pct[i] / 100) : deRiot(r))) / (n + peso)])) as Pesos;
 }
 
 /** Reparte los roles entre todo el equipo a la vez: un campeón flexible se coloca donde dejan hueco los demás */
