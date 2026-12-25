@@ -37,7 +37,7 @@ import { Grabador, medidas, rango, type Camara } from '../src/grabar';
 import { cerrarMp4, recortarMp4 } from '../src/mp4';
 import { elRival, mirarRival, resumirRival } from '../src/rival';
 import { contraMiElo, metasDeElo } from '../src/elo';
-import { Voz } from '../src/voz';
+import { AVISOS, frases, Voz } from '../src/voz';
 import { cambio, otroLunes, resumir } from '../src/semana';
 import { leerMinutos, mediaFases, repartir as porFases } from '../src/fases';
 import { avisar } from '../src/aviso';
@@ -1260,12 +1260,36 @@ test('tu elo: las métricas del rival y la comparación', async () => {
   assert.equal(contraMiElo(l.slice(0, 4)), null); const n = metasDeElo(l, METAS.TOP)!; assert.equal(n.csMin, 8); assert.equal(n.oro15, METAS.TOP.oro15); assert.equal(metasDeElo(l.map(q => ({ ...q, gana: true })), METAS.TOP), null);
 });
 test('voz: cada cosa una vez y nada de lo que ya había pasado', () => {
-  const v = (tiempo: number, o: any = {}): any => ({ tiempo, oro: 0, oroAlto: false, visionParada: null, objetivos: [{ nombre: 'Dragón', en: 300 - tiempo }], ...o }), todo = ['objetivos', 'recuerda', 'oro', 'vision'];
-  const z = new Voz(); assert.deepEqual(z.mira(v(10), 'No empujes.', todo), ['Recuerda: No empujes.']); assert.deepEqual(z.mira(v(11), 'No empujes.', todo), []); assert.deepEqual(z.mira(v(239), '', todo), []);
-  assert.deepEqual(z.mira(v(240), '', todo), ['Dragón en un minuto.']); assert.deepEqual(z.mira(v(241), '', todo), []); assert.deepEqual(z.mira(v(250, { oro: 1380, oroAlto: true }), '', todo), ['Tienes 1300 de oro.']);
-  assert.deepEqual(z.mira(v(252), '', todo), []); assert.deepEqual(z.mira(v(254, { oro: 1400, oroAlto: true }), '', todo), []); assert.deepEqual(z.mira(v(400, { visionParada: 3 }), '', todo), ['Llevas 3 minutos sin poner visión.']);
-  const y = new Voz(); assert.deepEqual(y.mira(v(270, { oroAlto: true, visionParada: 4 }), '', todo), []); assert.deepEqual(y.mira(v(271, { oroAlto: true, visionParada: 4 }), '', todo), []);
-  const w = new Voz(); w.mira(v(230), '', ['oro']); assert.deepEqual(w.mira(v(241), '', ['oro']), []); assert.deepEqual(w.mira(v(3), 'Otra', todo), ['Recuerda: Otra.']);
+  const v = (tiempo: number, o: any = {}): any => ({ tiempo, cs: 0, difCs: 0, oro: 0, oroAlto: false, visionParada: null, objetivos: [{ nombre: 'Dragón', en: 300 - tiempo }], ...o }), todo = Object.keys(AVISOS), n = { recuerda: '' };
+  const z = new Voz(), r = { recuerda: 'No empujes.' }; assert.equal(z.mira(v(10), r, todo), 'Recuerda: No empujes.'); assert.equal(z.mira(v(20), r, todo), null); assert.equal(z.mira(v(239), n, todo), null);
+  assert.equal(z.mira(v(240), n, todo), 'Dragón en un minuto.'); assert.equal(z.mira(v(241), n, todo), null); assert.equal(z.mira(v(250, { oro: 1380, oroAlto: true }), n, todo), 'Tienes 1300 de oro.');
+  assert.equal(z.mira(v(256), n, todo), null); assert.equal(z.mira(v(260, { oro: 1400, oroAlto: true }), n, todo), null); z.mira(v(299), n, ['sale']); assert.equal(z.mira(v(300, { objetivos: [{ nombre: 'Dragón', en: 0 }] }), n, ['sale']), 'Ya está el dragón.');
+  assert.equal(z.mira(v(400, { visionParada: 3 }), n, todo), 'Llevas 3 minutos sin poner visión.');
+  const y = new Voz(); assert.equal(y.mira(v(270, { oroAlto: true, visionParada: 4 }), n, todo), null); assert.equal(y.mira(v(271, { oroAlto: true, visionParada: 4 }), n, todo), null);
+  const w = new Voz(); w.mira(v(230), n, ['oro']); assert.equal(w.mira(v(241), n, ['oro']), null); assert.equal(w.mira(v(3), { recuerda: 'Otra' }, todo), 'Recuerda: Otra.');
+});
+test('voz: plan, compra, cambio, cuentas, muerte y sucesos, por turnos', () => {
+  const v = (tiempo: number, o: any = {}): any => ({ tiempo, cs: 71, difCs: -9, oro: 0, oroAlto: false, visionParada: null, objetivos: [{ nombre: 'Dragón', en: 280 }], ...o }), todo = Object.keys(AVISOS);
+  const j = (Events: any[] = [], yo: any = {}): any => ({ activePlayer: { riotId: 'yo' }, allPlayers: [{ riotId: 'yo', team: 'ORDER', ...yo }, { riotId: 'el', team: 'CHAOS' }], events: { Events } }), d = (KillerName: string, DragonType = 'Fire') => ({ EventName: 'DragonKill', KillerName, DragonType });
+  const z = new Voz(), plan = { rival: 'Darius', texto: 'Cambios cortos. Y fuera.' }; assert.equal(z.mira(v(5), { j: j(), plan }, todo), null); assert.equal(z.mira(v(16), { j: j(), plan }, todo), 'Contra Darius: Cambios cortos. Y fuera.'); assert.equal(z.mira(v(60), { j: j(), plan }, todo), null);
+  assert.equal(z.mira(v(596), { j: j() }, todo), null); assert.equal(z.mira(v(600), { j: j(), rival: { nombre: 'Darius', nivel: 8, cs: 80, objetos: 420 } }, todo), 'Minuto 10. Llevas 71 minions, 9 menos que tu meta. En objetos ganas por 400 de oro.');
+  const c = (falta: number, o: any = {}): any => ({ id: 3153, nombre: 'Espada del Rey Arruinado', falta, lleno: false, comprar: [{ id: 1, nombre: 'Brillo', precio: 700 }], ...o });
+  z.mira(v(640), { compra: c(100) }, todo); assert.equal(z.mira(v(641, { oro: 1400, oroAlto: true }), { compra: c(0) }, todo), 'Ya te llega para Espada del Rey Arruinado.'); assert.equal(z.mira(v(660, { oroAlto: true }), { compra: c(0) }, todo), null);
+  const consejo = { de: { id: 1, nombre: 'Botas blindadas' }, a: { id: 2, nombre: 'Botas de mercurio' }, porque: 'Syndra va 7/0 y pega mágico' }; assert.equal(z.mira(v(680), { consejo }, todo), 'Mira la build: Botas de mercurio en vez de Botas blindadas. Syndra va 7 a 0 y pega mágico.'); assert.equal(z.mira(v(710), { consejo }, todo), null);
+  // mueres y a la vez se llevan el dragón: primero lo tuyo y después lo otro
+  const m = { isDead: true, respawnTimer: 27.6 }, ev = [d('el'), d('el')]; z.mira(v(720), { consejo, j: j([d('el')]) }, todo); z.mira(v(730), { consejo, j: j([d('el')]) }, todo);
+  const o = { objetivos: [{ nombre: 'Barón', en: 40 }, { nombre: 'Dragón', en: 299 }] }; assert.equal(z.mira(v(740, o), { consejo, j: j(ev, m), compra: c(300) }, todo), 'Vuelves en 28 segundos. Barón en 40 segundos. Te da para Brillo.'); assert.equal(z.mira(v(741, o), { consejo, j: j(ev, m) }, todo), null);
+  assert.equal(z.mira(v(750, o), { consejo, j: j(ev, m) }, todo), 'Dragón para ellos, llevan 2. El siguiente, en 5 minutos.');
+  assert.equal(z.mira(v(770), { consejo, j: j([...ev, { EventName: 'InhibKilled', InhibKilled: 'Barracks_T1_L1', KillerName: 'el' }]) }, todo), 'Cae vuestro inhibidor. Vuelve en 5 minutos.');
+  const y = new Voz(); assert.equal(y.mira(v(900), { j: j([d('el'), d('yo')], m), consejo, compra: c(0) }, todo), null); assert.equal(y.mira(v(901), { j: j([d('el'), d('yo')], m), consejo, compra: c(0) }, todo), null);
+  assert.equal(frases('Una frase. ' + 'x'.repeat(200) + '. Fin.'), 'Una frase.');
+});
+test('voz: habla aunque los overlays estén quitados, y no los enseña', async () => {
+  const dichos: string[] = [], capas: any[] = [], compras: any[] = []; let j: any = vivoDemo(12);
+  const { ent, almacen } = montar(fuenteDemo(Date.now(), 'InProgress') as any, { demo: true, vivo: async () => j, decir: (t: string) => dichos.push(t), overlay: (x: any) => capas.push(x), compras: (x: any) => compras.push(x) });
+  Object.assign(almacen.datos.ajustes, { voz: Object.keys(AVISOS), overlay: false, compras: false }); await ent.paso(); await esperar(() => !ent.estado().sincronizando);
+  for (let t = 12; t < 90; t += 2) { j = vivoDemo(t); await ent.pasoVivo(); }
+  if (process.env.VER) console.log(dichos);   assert.ok(dichos.some(t => t.startsWith('Contra Darius: ')), JSON.stringify(dichos));assert.equal(new Set(dichos).size, dichos.length); assert.ok(capas.every(x => !x) && compras.every(x => !x));
 });
 
 test('roles: sin datos de Riot, el jungla de verdad no acaba en top', () => {

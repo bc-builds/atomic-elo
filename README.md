@@ -28,7 +28,7 @@ cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar tus datos fuera (s
 - **Chequeo:** al acabar cada partida te dice qué ha funcionado de la app y qué no, y lo copias para mandarlo.
 - **Tu rival de línea:** al cargar la partida te dice cuánto juega ese campeón, cómo viene y si muere pronto. Con el perfil oculto no se mira, y no se guarda nada suyo.
 - **Tú contra tu elo:** tus números al lado de los de tus rivales de línea, que son los que hay a tu nivel.
-- **Avisos por voz:** un minuto antes de cada objetivo, tu objetivo, el oro y la visión. Se eligen en Ajustes; de serie, callados.
+- **Avisos por voz:** objetivos, tu plan contra el rival, tus CS cada cinco minutos, qué comprar, qué cambiar de la build y qué hacer al morir. Los eliges y los escuchas en Ajustes; de serie, callados.
 - **Tus muertes seguidas:** con las partidas grabadas, una detrás de otra, por causa o por rival. Al llenarse el espacio, las viejas se quedan solo en eso.
 - **Overlay:** CS/min contra tu meta, nivel, CS y objetos de tu rival de línea, oro sin gastar, visión y tiempos de dragón, larvas, heraldo y barón.
 

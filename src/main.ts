@@ -60,7 +60,7 @@ app.whenReady().then(() => {
     pantalla: demo ? undefined : lectorCs(),
     grabar: demo ? undefined : (clave, t) => { if (clave) grabador.paso(clave, t); else grabador.parar(); },
     overlay: v => poner(general, v),
-    decir: t => ventana?.webContents.send('decir', t, aj().vozVol),
+    decir: t => ventana?.webContents.send('decir', t, aj().vozVol, aj().vozRitmo),
     compras: c => poner(objetos, c),
     carga: a => poner(carga, a),
     version: app.getVersion(),

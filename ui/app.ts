@@ -22,7 +22,7 @@ import { Carrete, type Toma } from './carrete';
 import { peores, Visor, type Momento } from './visor';
 
 declare const window: Window & { elo: {
-  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: (toca: boolean) => void): void; alAbrir(f: (id: number) => void): void; alDecir(f: (texto: string, volumen: number) => void): void } };
+  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: (toca: boolean) => void): void; alAbrir(f: (id: number) => void): void; alDecir(f: (texto: string, volumen: number, ritmo: number) => void): void } };
 
 type Vista = 'inicio' | 'partidas' | 'draft' | 'semana' | 'ajustes';
 const VISTAS: Record<Vista, string> = { inicio: 'Inicio', partidas: 'Partidas', draft: 'Draft', semana: 'Semana', ajustes: 'Ajustes' };
@@ -161,19 +161,19 @@ function panelFicha() {
 }
 const vozEs = () => speechSynthesis.getVoices().filter(v => /^es/i.test(v.lang)).sort((a, b) => Number(/ES$/i.test(b.lang)) - Number(/ES$/i.test(a.lang)))[0];
 speechSynthesis.getVoices(); // la primera vez viene vacía: así ya están cuando haga falta
-function decir(t: string, volumen: number) {
+function decir(t: string, volumen: number, ritmo: number) {
   const x = new SpeechSynthesisUtterance(t), v = vozEs();
-  x.lang = 'es-ES'; x.volume = volumen / 100; x.rate = 1.1; if (v) x.voice = v;
+  x.lang = 'es-ES'; x.volume = volumen / 100; x.rate = ritmo / 100; if (v) x.voice = v;
   // si va con retraso, lo que quedaba por decir ya no vale
   if (speechSynthesis.pending) speechSynthesis.cancel();
   speechSynthesis.speak(x);
 }
 function panelVoz() {
   const a = e.ajustes;
-  return `<section class="panel"><div class="cab"><div><h2>Avisos por voz</h2><p>Te los dice en partida para que no tengas que mirar. Marca los que quieras.</p></div>${boton('probarVoz', '', 'Probar la voz')}</div>
-  <form data-auto="voz">${Object.entries(AVISOS).map(([k, t]) => `<label class="marca"><input type="checkbox" name="${k}" ${a.voz.includes(k) ? 'checked' : ''}><span>${t}</span></label>`).join('')}
-  <label>Volumen (%)<input name="vozVol" type="number" min="0" max="100" required value="${a.vozVol}"></label></form>
-  <p class="pie">Solo dice lo que ya enseña el juego o el overlay.</p></section>`;
+  return `<section class="panel"><div class="cab"><div><h2>Avisos por voz</h2><p>Te los dice en partida para que no tengas que mirar. Marca los que quieras y pulsa «Oír» para escuchar un ejemplo.</p></div><div class="grupo">${boton('vozTodo', 1, 'Marcar todos')}${boton('vozTodo', 0, 'Ninguno')}</div></div>
+  <form data-auto="voz">${Object.entries(AVISOS).map(([k, [t]]) => `<div class="aviso"><label class="marca"><input type="checkbox" name="${k}" ${a.voz.includes(k) ? 'checked' : ''}><span>${t}</span></label>${boton('probarVoz', k, 'Oír', 'accion', `aria-label="Oír un ejemplo: ${esc(t)}"`)}</div>`).join('')}
+  <div class="mitades"><label>Volumen (%)<input name="vozVol" type="number" min="0" max="100" required value="${a.vozVol}"></label><label>Velocidad<select name="vozRitmo">${opciones([['90', 'Tranquila'], ['110', 'Normal'], ['135', 'Rápida'], ['160', 'Muy rápida']], String(a.vozRitmo))}</select></label></div></form>
+  <p class="pie">Los dice de uno en uno, primero lo que más corre. Todo sale de lo que ya enseña el juego y de tu plan.</p></section>`;
 }
 
 function partidas() {
@@ -734,7 +734,8 @@ document.addEventListener('click', async ev => {
     case 'tomaClip': { const t = tomas(muertes!)[carrete.actual], r = t && await hacer('videoClip', { clave: t.clave, t: t.t }); if (r?.valor) avisar(r.valor); break; }
     case 'tomaAbrir': { const t = tomas(muertes!)[carrete.actual]; if (t) { muertes = null; suelto = ''; abierta = Number(t.clave); pintar(); scrollTo(0, 0); } break; }
     case 'metasElo': { const r = await hacer('metasElo', { rol: v }); await repintar(); if (r.ok) avisar('Metas cambiadas. Las tienes en Ajustes.'); break; }
-    case 'probarVoz': decir('Dragón en un minuto.', e.ajustes.vozVol); if (!vozEs()) avisar('Windows no tiene ninguna voz en español. Añádela en Configuración, Hora e idioma, Voz.'); break;
+    case 'vozTodo': await hacer('voz', { ...Object.fromEntries(Object.keys(AVISOS).map(k => [k, v === '1'])), vozVol: e.ajustes.vozVol, vozRitmo: e.ajustes.vozRitmo }); await repintar(); break;
+    case 'probarVoz': speechSynthesis.cancel(); decir(AVISOS[v][1], e.ajustes.vozVol, e.ajustes.vozRitmo); if (!vozEs()) avisar('Windows no tiene ninguna voz en español. Añádela en Configuración, Hora e idioma, Voz.'); break;
     case 'videoPlayer': await hacer('videoPlayer', { clave: v }); break;
     case 'videoCarpeta': await hacer('videoCarpeta'); break;
     case 'volver': muertes = null; abierta = null; suelto = ''; pintar(); break;

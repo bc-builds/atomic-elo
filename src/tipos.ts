@@ -87,6 +87,9 @@ export interface Ajustes {
   /** lo que se dice en voz alta, vacío es nada, y a qué volumen */
   voz: string[];
   vozVol: number;
+  /** cómo de deprisa, en tanto por ciento, y si ya se han puesto los avisos nuevos */
+  vozRitmo: number;
+  vozMas: boolean;
   /** en tanto por ciento: de normal y mientras se mantiene Tab */
   opacidad: number;
   opacidadTab: number;

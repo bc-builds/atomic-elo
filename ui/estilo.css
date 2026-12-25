@@ -280,3 +280,5 @@ details table { margin-top: 8px; }
 .tomas > * { margin: 0 -1px -1px 0; }
 .ficha p { margin: 0 0 6px; }
 .gana { background: var(--b); color: var(--n); padding: 0 6px; }
+.aviso { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 6px 0; }
+.aviso .marca { margin: 0; flex: 1; }

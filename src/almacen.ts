@@ -7,7 +7,7 @@ import type { Datos } from './tipos';
 const ADC = POOL.BOTTOM; // Vayne, Kai'Sa, Jinx, Ezreal, Yunara, Yasuo y Corki
 export const vacio = (): Datos => ({
   puuid: '', partidas: [], diario: {}, notas: {}, semana: [], rangos: {}, pistas: {}, campeones: {}, rolesRiot: {}, paginaRunas: null, objetivos: {}, logros: [], videos: {}, chequeos: {}, marcas: {}, semanaVista: 0, hechas: [], hondo: [],
-  ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, tienda: false, runasSolas: false, flash: '', leerCs: true, sinFiltro: false, carga: true, avisoPos: null, grabar: false, gigas: 30, overlayPos: null, compras: true, voz: [], vozVol: 80, delante: true, puestos: ['TOP', 'BOTTOM'], comprasPos: null, opacidad: 85, opacidadTab: 100, fuera: [], tamanos: { general: 100, objetos: 100, carga: 100 }, pool: structuredClone(POOL), adcPuestos: true, saltar: false, avisoOro: 1300, derrotas: 2 },
+  ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, tienda: false, runasSolas: false, flash: '', leerCs: true, sinFiltro: false, carga: true, avisoPos: null, grabar: false, gigas: 30, overlayPos: null, compras: true, voz: [], vozVol: 80, vozRitmo: 110, vozMas: true, delante: true, puestos: ['TOP', 'BOTTOM'], comprasPos: null, opacidad: 85, opacidadTab: 100, fuera: [], tamanos: { general: 100, objetos: 100, carga: 100 }, pool: structuredClone(POOL), adcPuestos: true, saltar: false, avisoOro: 1300, derrotas: 2 },
 });
 
 export class Almacen {
@@ -25,6 +25,8 @@ export class Almacen {
       // quien venía de antes y no tenía ninguno de ADC, los recibe una vez
       const a = this.datos.ajustes;
       if (!d.ajustes?.adcPuestos && !a.pool.BOTTOM?.length) a.pool = { ...a.pool, BOTTOM: [...ADC] };
+      // quien ya tenía la voz puesta recibe una vez los avisos nuevos
+      if (!d.ajustes?.vozMas && a.voz.length) a.voz = [...new Set([...a.voz, 'sale', 'sucesos', 'plan', 'cs', 'compra', 'cambio', 'muerte'])];
       if (this.datos.ajustes.opacidad === 55) this.datos.ajustes.opacidad = 85; // el valor de serie antiguo se veía poco
     } catch { // roto: se aparta en vez de machacarlo
       renameSync(this.archivo, `${this.archivo}.roto-${Date.now()}`);

@@ -270,8 +270,8 @@ export class Entrenador {
     const teniaBotas = this.calzado.puestas;
     const con = this.calzado.mira(j, this.objetos, this.dePartida?.botas, this.dePartida?.rol ?? this.draft?.rol);
     if (this.calzado.puestas !== teniaBotas) apuntar(`botas en el hueco de la misión: ${this.calzado.puestas || 'ninguna'} al ${Math.round(j.gameData.gameTime)}`);
-    if (v && habla) { const l = this.voz.mira(v, recuerda || '', this.d.ajustes.voz); if (l.length) this.o.decir!(l.join(' ')); }
-    this.o.overlay(!this.d.ajustes.overlay ? null : v && { ...v, rival: rivalEnVivo(con, this.d.campeones, this.objetos, this.enEsta ? this.build?.rival : 0), ...(recuerda ? { recuerda } : {}) });
+    const rival = rivalEnVivo(con, this.d.campeones, this.objetos, this.enEsta ? this.build?.rival : 0);
+    this.o.overlay(!this.d.ajustes.overlay ? null : v && { ...v, rival, ...(recuerda ? { recuerda } : {}) });
     // una sola vez, al empezar: en partida no se va cambiando sola
     if (this.fuente && EN_JUEGO.includes(this.fase) && !this.enEsta) {
       const x = draftDe(j, this.d.campeones, contar(this.d.partidas), this.d.rolesRiot);
@@ -289,9 +289,14 @@ export class Entrenador {
       }
     }
     this.mirarPartida(j, (yoEnVivo(con)?.items ?? []).map((i: any) => i.itemID));
-    const b = this.d.ajustes.compras ? this.dePartida : null, compra = b && comprar(b, yoEnVivo(con)?.items ?? [], j.activePlayer?.currentGold ?? 0, j.gameData.gameTime, this.objetos, botasGratis(j));
-    this.o.compras(compra && { ...compra, consejo: this.consejero.consejo });
-    this.apuntarVivo(j, this.d.ajustes.overlay ? v : null, compra, !!recuerda && recuerda === this.despues?.recuerda);
+    const b = this.d.ajustes.compras || habla ? this.dePartida : null, compra = b && comprar(b, yoEnVivo(con)?.items ?? [], j.activePlayer?.currentGold ?? 0, j.gameData.gameTime, this.objetos, botasGratis(j));
+    if (v && habla) {
+      const p = this.enEsta && this.plan?.mio === this.draft?.mio ? this.plan : null, texto = p?.bot?.consejo || p?.cruce || p?.golpes || (p?.espera ? `Ojo con su ${p.espera.tecla}. ${p.espera.texto}` : '') || p?.ola || '';
+      const t = this.voz.mira(v, { j, recuerda: recuerda || '', rival, compra, consejo: this.consejero.consejo, plan: p && texto ? { rival: this.d.campeones[p.rival]?.nombre ?? 'tu rival', texto } : null }, this.d.ajustes.voz);
+      if (t) this.o.decir!(t);
+    }
+    this.o.compras(!this.d.ajustes.compras ? null : compra && { ...compra, consejo: this.consejero.consejo });
+    this.apuntarVivo(j, this.d.ajustes.overlay ? v : null, this.d.ajustes.compras ? compra : null, !!recuerda && recuerda === this.despues?.recuerda);
     if (this.partidaActual && !this.d.pistas[this.partidaActual]) {
       const p = pistaDe(j, this.d.campeones);
       if (p) { this.d.pistas[this.partidaActual] = p; this.o.almacen.guardar(); }
@@ -786,7 +791,7 @@ export class Entrenador {
         if (this.fase === 'ChampSelect') await this.runasSolas();
         break;
       case 'voz':
-        Object.assign(d.ajustes, { voz: Object.keys(AVISOS).filter(k => x[k]), vozVol: Math.round(num(x.vozVol, 0, 100)) });
+        Object.assign(d.ajustes, { voz: Object.keys(AVISOS).filter(k => x[k]), vozVol: Math.round(num(x.vozVol, 0, 100)), vozRitmo: Math.round(num(x.vozRitmo, 50, 200)) });
         break;
       case 'metasElo': {
         if (x.rol !== 'TOP' && x.rol !== 'BOTTOM') throw Error('Rol no válido.');
