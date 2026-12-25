@@ -16,6 +16,7 @@ import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/seman
 import type { Baneo, Build, Despues, Estado, Jugada, Leccion, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 import { POOL } from '../src/pool';
+import { enCorto } from '../src/aviso';
 import { contraMiElo, BASTAN } from '../src/elo';
 import { AVISOS } from '../src/voz';
 import { Carrete, type Toma } from './carrete';
@@ -152,6 +153,21 @@ function panelElo(l: Partida[], r: MiRol) {
   return `<section class="panel"><div class="cab"><div><h2>Tú contra tu elo${ult ? `: ${esc(nombreTotal(ult.total))}` : ''}</h2><p>Tus rivales de línea en tus últimas ${x.n} partidas de ${ROLES[r]}, que son los que hay a tu nivel.</p></div>${x.filas.some(f => f.gana != null) ? boton('metasElo', r, 'Ponerme sus medias de meta', 'accion', 'data-globo="Las que hacen cuando te ganan. Cambia tus metas de este rol"') : ''}</div>
   <table><thead><tr><th>Media</th><th>Tú</th><th>Ellos</th><th>Ellos cuando te ganan</th></tr></thead><tbody>${x.filas.map(f => `<tr><td>${M(f).corto}</td><td><b class="${f.dist > .3 ? 'gana' : ''}">${formato(f.metrica, f.yo)}</b></td><td><b class="${f.dist < -.3 ? 'gana' : ''}">${formato(f.metrica, f.ellos)}</b></td><td>${formato(f.metrica, f.gana)}</td></tr>`).join('')}</tbody></table>
   <p class="consejo">${peor.dist < -.3 ? `<b>Donde más te sacan: ${M(peor).nombre}.</b> ${CONSEJOS[r][peor.metrica]}` : '<b>No te sacan en nada.</b> Sube tus metas.'}${mejor.dist > .3 ? ` Donde más les sacas: ${M(mejor).nombre}.` : ''}</p></section>`;
+}
+/** Los diez, el tuyo a la izquierda. Solo en partida */
+function panelDiez() {
+  const l = e.jugadores ?? [];
+  if (!l.length) return '';
+  const lado = (mio: boolean) => `<table class="equipo diez"><thead><tr><th>${mio ? 'Tu equipo' : 'El suyo'}</th><th>Rango</th><th>Con él</th></tr></thead><tbody>${l.filter(j => j.mio === mio).map(j => `<tr><td><div class="quien">${cara(j.campeon)}<span>${esc(campeon(j.campeon))}${j.yo ? ' (tú)' : ''}${j.notas.length ? `<br><b>${esc(j.notas.join(', '))}</b>` : ''}</span></div></td><td>${j.oculto ? 'Oculto' : esc(j.rango) || (j.yo ? '' : 'Sin rango')}</td><td>${j.n ? `${j.con} de ${j.n}${j.gana == null ? '' : `, ${j.gana}%`}` : ''}</td></tr>`).join('')}</tbody></table>`;
+  return `<section class="panel"><h2>Los diez</h2><div class="mitades">${lado(true)}${lado(false)}</div><p class="pie">«Con él» son las que ha jugado con ese campeón de sus últimas 20, y cuántas gana. Los perfiles ocultos no se miran y no se guarda nada.</p></section>`;
+}
+/** Qué habilidad subir en cada nivel */
+function panelHabilidades(mio: number) {
+  const h = e.habilidades;
+  if (!mio || h?.campeon !== mio) return '';
+  return `<section class="panel"><h2>Qué subir: ${[...h.maximo].join(' > ')}</h2><p>Empieza ${[...h.empieza].join(', ')}. La R, siempre que puedas.</p>
+  <table class="subir"><thead><tr><th>Nivel</th>${[...h.orden].map((_, i) => `<th>${i + 1}</th>`).join('')}</tr></thead><tbody>${['Q', 'W', 'E', 'R'].map(t => `<tr><th>${t}</th>${[...h.orden].map(x => `<td>${x === t ? `<b class="gana">${t}</b>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>
+  <p class="pie">${h.vistas ? `Es lo que más sube la gente en ${plural(h.vistas, 'partida tuya', 'partidas tuyas')} con este campeón.` : 'Lo más normal en los últimos parches.'} En partida te lo dice el overlay, y si subes otra cosa se adapta.</p></section>`;
 }
 /** Quién es el de delante. Solo en partida */
 function panelFicha() {
@@ -512,7 +528,7 @@ function draft() {
   const nombres = listaCampeones(e.campeones).map(([k, n]) => [String(k), n] as [string, string]);
   const mio = dMio || d?.mio || 0, rival = rivalDe(d, d?.rol ?? r, dRival);
   const contra = rival ? del.filter(p => p.rival === rival) : [], mu = mio && rival ? contra.filter(p => p.campeon === mio) : [];
-  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${panelFicha()}${rival ? (b => b && `<p class="expres">${b}</p>`)(botonMuertes({ rival }, `Cómo mueres contra ${esc(campeon(rival))}`)) : ''}${d?.rol ? '' : filtros()}${!d?.rol || d.rol === r ? panelObjetivo(r, true) : ''}${!d || d.banea ? panelBaneos(e.baneos, mio, !!d) : ''}${panelPicks(mio, d?.rol ?? r)}${panelLecciones(e.lecciones, mio, rival)}${panelPlan(e.plan)}${panelDespues(e.despues)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}
+  return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${panelFicha()}${panelDiez()}${rival ? (b => b && `<p class="expres">${b}</p>`)(botonMuertes({ rival }, `Cómo mueres contra ${esc(campeon(rival))}`)) : ''}${d?.rol ? '' : filtros()}${!d?.rol || d.rol === r ? panelObjetivo(r, true) : ''}${!d || d.banea ? panelBaneos(e.baneos, mio, !!d) : ''}${panelPicks(mio, d?.rol ?? r)}${panelLecciones(e.lecciones, mio, rival)}${panelPlan(e.plan)}${panelDespues(e.despues)}${panelRunas(e.runas, mio)}${panelBuild(e.build, mio, d?.rol === 'UTILITY')}${panelHabilidades(mio)}
   <div class="dos"><section class="panel"><h2>Tus campeones de ${ROLES[r]}</h2>${pool.length ? `<table class="pool"><thead><tr><th>Campeón</th><th>Ganadas</th><th>Partidas</th><th>${rival ? 'Contra ' + esc(campeon(rival)) : ''}</th></tr></thead><tbody>${pool.map(c => {
     const x = contra.filter(p => p.campeon === c.campeon), no = d?.fuera.includes(c.campeon);
     return `<tr class="${no ? 'fuera' : ''}"><td>${boton('mio', c.campeon, `${cara(c.campeon)}<span>${esc(campeon(c.campeon))}</span>`, 'enlace', `aria-pressed="${mio === c.campeon}"`)}${no ? ' <span>fuera</span>' : ''}</td><td>${pct(c.wr)}</td><td>${c.n}</td><td>${rival ? x.length ? `${x.filter(p => p.gana).length} de ${x.length}` : 'nunca' : ''}</td></tr>`;

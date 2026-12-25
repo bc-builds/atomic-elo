@@ -282,3 +282,9 @@ details table { margin-top: 8px; }
 .gana { background: var(--b); color: var(--n); padding: 0 6px; }
 .aviso { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 6px 0; }
 .aviso .marca { margin: 0; flex: 1; }
+.diez .quien { display: flex; gap: 10px; align-items: center; }
+.diez { height: 100%; }
+.subir { table-layout: fixed; }
+.subir th, .subir td { padding: 5px 0; text-align: center; }
+.subir th:first-child { width: 64px; }
+.subir .gana { padding: 0 5px; }

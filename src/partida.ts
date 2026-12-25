@@ -1,4 +1,5 @@
 import { leerMinutos } from './fases';
+import { leerSubidas } from './habilidades';
 import { repasar } from './repaso';
 import { leerBot } from './repasobot';
 import type { Metrica, Partida, Pista, Rol } from './tipos';
@@ -79,6 +80,7 @@ export function leerPartida(j: any, tl: any, puuid: string, pista?: Pista, extra
   const repaso = repasar({ ...base, nombre: extra.nombre ?? String, csMin: extra.csMin?.(rol) ?? 7 });
 
   return {
+    subidas: leerSubidas(cuadros, new Map(j.participants.flatMap((p: any) => { const r = mapa.get(p.participantId); return r ? [[p.participantId, [p.championId, r, !!p.stats.win]] as [number, [number, Rol, boolean]]] : []; }))),
     repaso, ...(bot ? { bot } : {}),
     id: j.gameId, puuid, fecha: j.gameCreation, dur: j.gameDuration, cola: j.queueId,
     campeon: yo.championId, rival: rival?.championId ?? null, rol,

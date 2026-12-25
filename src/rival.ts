@@ -1,8 +1,8 @@
 import { leerRango, nombreTotal } from './analisis';
 import { COLAS } from './partida';
 import { apuntar } from './registro';
-import { aRol } from './roles';
-import type { FichaRival, Fuente, Rol } from './tipos';
+import { aRol, ROLES } from './roles';
+import type { FichaRival, Fuente, Jugador, Rol } from './tipos';
 
 // Quién es tu rival de línea: cuánto juega ese campeón, cómo viene y si muere pronto. Sale de su historial, que es público en el cliente.
 // Con el perfil oculto no se mira nada, y de lo leído no se guarda nada
@@ -30,6 +30,7 @@ function leerJuego(g: any, puuid: string): Juego | null {
 /** Minutos en que muere antes del 14. Null si no vino la línea de tiempo */
 const muertesDe = (tl: any, pid: number): number[] | null => tl?.frames?.length ? tl.frames.flatMap((f: any) => f.events ?? []).filter((e: any) => e.type === 'CHAMPION_KILL' && e.victimId === pid && e.timestamp < LINEA * 1000).map((e: any) => e.timestamp / 60000) : null;
 
+const rachaDe = (l: Juego[]) => { const i = l.findIndex(j => j.gana !== l[0].gana); return i < 0 ? l.length : i; };
 export function resumirRival(x: { campeon: number; rol: Rol | null; rango: string; juegos: Juego[]; pronto: number[][]; nombre: (c: number) => string }): FichaRival {
   const l = [...x.juegos].sort((a, b) => b.fecha - a.fecha), con = l.filter(j => j.campeon === x.campeon), n = x.nombre(x.campeon), frases: string[] = [];
   const pct = Math.round(con.filter(j => j.gana).length / Math.max(1, con.length) * 100);
@@ -43,7 +44,7 @@ export function resumirRival(x: { campeon: number; rol: Rol | null; rango: strin
     if (media >= 1.5) frases.push(`Muere pronto: ${media.toLocaleString('es-ES', { maximumFractionDigits: 1 })} veces antes del 14${cuando}.`);
     else if (media <= .6) frases.push('Casi no muere en línea.');
   }
-  const igual = l.findIndex(j => j.gana !== l[0].gana), racha = igual < 0 ? l.length : igual;
+  const racha = rachaDe(l);
   if (racha >= 3) frases.push(`Viene de ${racha} ${l[0].gana ? 'victorias' : 'derrotas'} seguidas.`);
   return { campeon: x.campeon, rango: x.rango, n: l.length, frases };
 }
@@ -68,4 +69,41 @@ export async function mirarRival(f: Fuente, s: any, yo: string, campeon: number,
   }
   const rango = leerRango(r, 0);
   return resumirRival({ campeon: el.campeon, rol, rango: rango ? nombreTotal(rango.total) : '', juegos, pronto, nombre });
+}
+
+/** Lo que cabe en una línea de cada uno */
+export function resumirJugador(x: { campeon: number; rol: Rol | null; mio: boolean; rango: string; juegos: Juego[] }): Jugador {
+  const l = [...x.juegos].sort((a, b) => b.fecha - a.fecha), con = l.filter(j => j.campeon === x.campeon), notas: string[] = [], lineas = l.filter(j => j.rol), racha = rachaDe(l);
+  if (con.length >= 8 && con.length / l.length >= .5) notas.push('su main');
+  else if (l.length >= 10 && !con.length) notas.push('no lo juega');
+  if (x.rol && lineas.length >= 10 && lineas.filter(j => j.rol === x.rol).length / lineas.length < .15) notas.push('fuera de rol');
+  if (racha >= 3) notas.push(`${racha} ${l[0].gana ? 'ganadas' : 'perdidas'} seguidas`);
+  return { campeon: x.campeon, rol: x.rol, mio: x.mio, rango: x.rango, n: l.length, con: con.length, gana: con.length >= 5 ? Math.round(con.filter(j => j.gana).length / con.length * 100) : null, notas };
+}
+
+const A_LA_VEZ = 3;
+/** Los otros nueve, de tres en tres. «rolDe» dice el rol si el cliente no lo da. Quien falla se queda con lo que se sepa: su campeón */
+export async function mirarTodos(f: Fuente, s: any, yo: string, rolDe: (campeon: number, mio: boolean) => Rol | null): Promise<{ l: Jugador[]; leidos: number; ocultos: number; mal: number }> {
+  const g = s?.gameData, equipos: any[][] = [g?.teamOne ?? [], g?.teamTwo ?? []], mio = equipos.findIndex(e => e.some(p => p?.puuid === yo)), r = { l: [] as Jugador[], leidos: 0, ocultos: 0, mal: 0 };
+  if (mio < 0) return r;
+  const cola = equipos.flatMap((e, i) => e.filter(p => p?.championId > 0).map(p => ({ p, mio: i === mio })));
+  const uno = async ({ p, mio }: typeof cola[number]): Promise<Jugador> => {
+    const base = { campeon: p.championId, rol: aRol(p.selectedPosition) ?? rolDe(p.championId, mio), mio }, nada = { ...base, rango: '', n: 0, con: 0, gana: null, notas: [] };
+    if (p.puuid === yo) return { ...nada, yo: true };
+    const id = String(p.puuid ?? '');
+    if (!/[1-9a-f]/i.test(id)) { r.ocultos++; return { ...nada, oculto: true }; }
+    try {
+      const q = encodeURIComponent(id);
+      if ((await f.get(`/lol-summoner/v2/summoners/puuid/${q}`))?.privacy !== 'PUBLIC') { r.ocultos++; return { ...nada, oculto: true }; }
+      const [h, k] = await Promise.all([f.get(`/lol-match-history/v1/products/lol/${q}/matches?begIndex=0&endIndex=${PAGINA - 1}`), f.get(`/lol-ranked/v1/ranked-stats/${q}`).catch(() => null)]), rango = leerRango(k, 0);
+      r.leidos++;
+      return resumirJugador({ ...base, rango: rango ? nombreTotal(rango.total) : '', juegos: (h?.games?.games ?? []).map((g: any) => leerJuego(g, id)).filter(Boolean) });
+    } catch { r.mal++; return nada; }
+  };
+  const sale: Jugador[] = [];
+  let n = 0;
+  await Promise.all(Array.from({ length: A_LA_VEZ }, async () => { while (n < cola.length) { const i = n++; sale[i] = await uno(cola[i]); } }));
+  const orden = (x: Jugador) => x.rol ? ROLES.indexOf(x.rol) : 9;
+  r.l = sale.sort((a, b) => Number(b.mio) - Number(a.mio) || orden(a) - orden(b));
+  return r;
 }

@@ -11,7 +11,7 @@ const uno = (n: number) => n.toLocaleString('es-ES', { minimumFractionDigits: 1,
   const fila = (n: string, x: string, inv = false) => `<div><dt>${n}</dt><dd><span class="${inv ? 'inv' : ''}">${x}</span></dd></div>`;
   const si = (k: string, x: string) => fuera.includes(k) ? '' : x;
   talla(tamano);
-  const filas = si('oro', fila('Oro sin gastar', v.oro.toLocaleString('es-ES'), v.oroAlto))
+  const filas = (v.sube ? si('sube', fila(v.sube.ya ? 'Sube ya' : 'Al subir de nivel', v.sube.tecla, v.sube.ya)) : '') + si('oro', fila('Oro sin gastar', v.oro.toLocaleString('es-ES'), v.oroAlto))
     + si('vision', fila('Visión', v.visionParada ? `${v.vision}, igual ${v.visionParada} min` : String(v.vision), v.visionParada != null))
     + (v.rival ? si('rival', fila(v.rival.nombre, `niv. ${v.rival.nivel}, ${v.rival.cs}-${v.rival.cs + 9} CS`)) + si('ventaja', fila('Ventaja en objetos', `${v.rival.objetos > 0 ? '+' : ''}${v.rival.objetos.toLocaleString('es-ES')} oro`)) : '')
     + si('objetivos', v.objetivos.map(o => fila(o.nombre, o.en ? reloj(o.en) : 'en el mapa')).join(''));

@@ -29,18 +29,20 @@ import { permitir, ponerLinea, verEn } from '../src/repeticion';
 import { CON_PLAN, planDeLinea } from '../src/linea';
 import { colocar, elegirHechizos, leerHechizos } from '../src/hechizos';
 import { importar, leerRunas, nombrePagina, ordenar, recomendarRunas } from '../src/runas';
-import { contar, repartir } from '../src/roles';
+import { contar, repartir, ROLES } from '../src/roles';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
 import { lecciones, malRato, miDuelo, misTramos } from '../src/aprender';
 import { recomendarBaneos } from '../src/baneos';
 import { Grabador, medidas, rango, type Camara } from '../src/grabar';
 import { cerrarMp4, recortarMp4 } from '../src/mp4';
-import { elRival, mirarRival, resumirRival } from '../src/rival';
+import { elRival, mirarRival, mirarTodos, resumirRival } from '../src/rival';
+import { habilidadesDe, leerSubidas, ordenEntero, siguiente, subirAhora } from '../src/habilidades';
+import { POOL as SERIE_POOL } from '../src/pool';
 import { contraMiElo, metasDeElo } from '../src/elo';
 import { AVISOS, frases, Voz } from '../src/voz';
 import { cambio, otroLunes, resumir } from '../src/semana';
 import { leerMinutos, mediaFases, repartir as porFases } from '../src/fases';
-import { avisar } from '../src/aviso';
+import { avisar, enCorto } from '../src/aviso';
 import { Calzado } from '../src/calzado';
 import { CAPAS, medida, NOMBRES, sale } from '../src/capas';
 import { leerBot, mediaBot, repasarBot } from '../src/repasobot';
@@ -1013,9 +1015,9 @@ test('overlays: se quitan enteros o por piezas, cambian de tamaño y vuelven a c
   const quita: any[] = [], { ent, almacen } = montar(f, { compras: (c: any) => quita.push(c) }), a = () => almacen.datos.ajustes;
   const todo = { ...Object.fromEntries(NOMBRES.flatMap(c => [[CAPAS[c].ajuste, 'on'], [`tamano.${c}`, '100'], ...CAPAS[c].partes.map(p => [`${c}.${p[0]}`, 'on'])])), opacidad: '40', opacidadTab: '90' };
   const de: any = (sin: string[], mas = {}) => Object.fromEntries(Object.entries({ ...todo, ...mas }).filter(([k]) => !sin.includes(k)));
-  await ent.accion('overlays', todo); assert.deepEqual([a().fuera, a().opacidad], [[], 40]); assert.deepEqual(medida(a(), 'general', false), { width: 272, height: 236 });
+  await ent.accion('overlays', todo); assert.deepEqual([a().fuera, a().opacidad], [[], 40]); assert.deepEqual(medida(a(), 'general', false), { width: 272, height: 256 });
   await ent.accion('overlays', de(['general.vision', 'compras'], { 'tamano.general': '120' })); assert.deepEqual(a().fuera, ['general.vision']); assert.equal(a().compras, false); assert.equal(quita.at(-1), null);
-  assert.deepEqual(medida(a(), 'general', false), { width: 326, height: 259 });
+  assert.deepEqual(medida(a(), 'general', false), { width: 326, height: 283 });
   await ent.accion('overlays', de(CAPAS.general.partes.map(p => 'general.' + p[0]))); assert.equal(sale(a(), 'general'), false); assert.equal(sale(a(), 'objetos'), true);
   await assert.rejects(ent.accion('overlays', { ...todo, 'tamano.carga': '999' })); await assert.rejects(ent.accion('overlays', { ...todo, opacidad: 0 }));
   await ent.accion('capaFuera', { capa: 'carga' }); assert.equal(a().carga, false); await assert.rejects(ent.accion('capaFuera', {}));
@@ -1301,4 +1303,29 @@ test('pool: recuperar los de siempre no quita los tuyos', async () => {
   const { ent, almacen } = montar(fuenteDemo(Date.now()) as any, { demo: true }); await ent.paso(); await esperar(() => !ent.estado().sincronizando);
   almacen.datos.ajustes.pool.TOP = [122]; await ent.accion('poolDeSerie', { rol: 'TOP' }); assert.deepEqual([...almacen.datos.ajustes.pool.TOP].sort((a, b) => a - b), [10, 36, 39, 82, 122, 164, 777]);
   await ent.accion('poolDeSerie', { rol: 'TOP' }); assert.equal(almacen.datos.ajustes.pool.TOP.length, 7);
+});
+
+test('habilidades: el orden sale bien y se adapta a lo que lleves', () => {
+  assert.equal(ordenEntero('QWE', 'QEW'), 'QWEQQRQEQEREEWWRWW'); assert.equal(ordenEntero('QWQE', 'QWE'), 'QWQEQRQWQWRWWEEREE'); assert.equal(ordenEntero('EQW', 'EQW').slice(0, 6), 'EQWEER');
+  for (const c of [...SERIE_POOL.TOP, ...SERIE_POOL.BOTTOM]) { const h = habilidadesDe(c, 'TOP', [])!; assert.equal(h.orden.length, 18); for (const [t, n] of [['Q', 5], ['W', 5], ['E', 5], ['R', 3]] as const) assert.equal([...h.orden].filter(x => x === t).length, n, `${c} ${t}`); }
+  assert.equal(siguiente({ Q: 1, W: 1 }, 3, 'QEW', 'QEW'), 'E'); assert.equal(siguiente({ Q: 2, W: 1, E: 2 }, 6, 'QEW', 'QEW'), 'R'); assert.equal(siguiente({ Q: 5, W: 5, E: 5, R: 3 }, 18, 'QEW', 'QEW'), null);
+  const v = (level: number, Q: number, W: number, E: number, R = 0): any => ({ activePlayer: { level, abilities: { Q: { abilityLevel: Q }, W: { abilityLevel: W }, E: { abilityLevel: E }, R: { abilityLevel: R } } } }), yone = habilidadesDe(777, 'TOP', []);
+  assert.deepEqual(subirAhora(v(4, 1, 1, 1), yone), { tecla: 'Q', ya: true }); assert.deepEqual(subirAhora(v(5, 3, 1, 1), yone), { tecla: 'R', ya: false }); assert.equal(subirAhora(v(18, 5, 5, 5, 3), yone), null); assert.equal(subirAhora({ activePlayer: {} }, yone), null); assert.equal(subirAhora(v(4, 1, 1, 1), null), null);
+  // los que no son tuyos salen de las partidas, y con pocas no se dice nada
+  const con = (n: number, e: string, m: string, rol: any = 'TOP') => Array.from({ length: n }, () => p({ subidas: [[122, rol, true, e, m]] })), h = habilidadesDe(122, 'TOP', [...con(3, 'QWE', 'QEW'), ...con(2, 'EQW', 'EQW')])!;
+  assert.deepEqual([h.maximo, h.empieza, h.vistas], ['QEW', 'QWE', 5]); assert.equal(habilidadesDe(122, 'TOP', con(2, 'QWE', 'QEW')), null); assert.equal(habilidadesDe(77, 'TOP', []), null);
+});
+test('habilidades: se leen de los diez, y sin ellas no pasa nada', async () => {
+  const x = (await leer(5000))!; assert.equal(x.subidas!.length, 10); assert.deepEqual(x.subidas![0].slice(3), ['QWE', 'QEW']); assert.deepEqual(leerSubidas([{ events: [] }], new Map()), []);
+});
+test('los diez: por rol, con lo que se sabe de cada uno, y el oculto sin mirar', async () => {
+  const g = fuenteDemo(Date.now()), pide: string[] = [], s = await g.get('/lol-gameflow/v1/session'), f = { ...g, get: async (r: string) => { pide.push(r); if (r.includes('/b5/')) throw Error('no'); return g.get(r); } };
+  const t = await mirarTodos(f as any, s, 'demo-puuid', () => null), de = (c: number) => t.l.find(j => j.campeon === c)!;
+  assert.deepEqual(t.l.map(j => j.rol), [...ROLES, ...ROLES]); assert.deepEqual(t.l.map(j => j.mio), [true, true, true, true, true, false, false, false, false, false]); assert.deepEqual([t.leidos, t.ocultos, t.mal], [7, 1, 1]);
+  assert.ok(t.l[0].yo); assert.ok(de(111).oculto && !pide.some(r => r.includes('/a5/matches'))); assert.deepEqual(de(254).notas, ['su main']); assert.deepEqual(de(134).notas, ['no lo juega']); assert.ok(de(51).notas.includes('4 perdidas seguidas'));
+  assert.equal(enCorto(de(111)), 'perfil oculto'); assert.match(enCorto(de(254)), /^Esmeralda II, su main, \d+%$/); assert.equal(enCorto(de(89)), 'sin datos'); assert.deepEqual((await mirarTodos(f as any, {}, 'demo-puuid', () => null)).l, []);
+});
+test('voz: la habilidad, una vez por punto', () => {
+  const v = (tiempo: number, tecla: string, ya: boolean): any => ({ tiempo, cs: 0, difCs: 0, oro: 0, oroAlto: false, visionParada: null, objetivos: [], sube: { tecla, ya } }), z = new Voz(), q = ['sube'];
+  assert.equal(z.mira(v(100, 'Q', true), {}, q), null); assert.equal(z.mira(v(101, 'Q', true), {}, q), 'Sube la Q.'); assert.equal(z.mira(v(110, 'Q', true), {}, q), null); assert.equal(z.mira(v(111, 'R', false), {}, q), null); z.mira(v(150, 'R', true), {}, q); assert.equal(z.mira(v(151, 'R', true), {}, q), 'Sube la R.');
 });

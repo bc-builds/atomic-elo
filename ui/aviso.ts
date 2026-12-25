@@ -14,6 +14,7 @@ const capa = document.getElementById('capa')!;
     ${parte('Ojo con esto', no('peligro') ? '' : a.peligro && `<div>${esc(a.peligro)}</div>`)}
     ${parte('Con tu support', a.con && !no('con') ? `<div>${esc(a.con)}</div>` : '')}
     ${parte('Lo que apuntaste', no('nota') ? '' : a.nota && `<div class="cita">${esc(a.nota)}</div>`)}
+    ${a.todos && !no('todos') ? parte('Los diez', `<ul class="diez">${a.todos.flat().map(x => `<li><b class="${x.yo ? 'inv' : ''}">${esc(x.nombre)}</b><span>${esc(x.texto)}</span></li>`).join('')}</ul>`) : ''}
     ${mover ? colocar : `<p>${esc(a.ultima)}</p>`}`;
 });
 (window as any).elo.alTab((tab: boolean) => capa.classList.toggle('tab', tab));

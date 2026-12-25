@@ -17,7 +17,8 @@ import { aplicar, cambiar, opcionesDe, pega, type Cambio } from './cambios';
 import { colasAbiertas, leerMando, mandar, PUESTOS } from './mando';
 import { costumbres, hecha } from './costumbre';
 import { metasDeElo } from './elo';
-import { mirarRival } from './rival';
+import { mirarRival, mirarTodos } from './rival';
+import { habilidadesDe, subirAhora } from './habilidades';
 import { AVISOS, Voz } from './voz';
 import { aconsejar, Consejero, seguir, verRivales } from './viva';
 import { cifras, cruceDe } from './cruces';
@@ -32,7 +33,7 @@ import { colocar, iguales, leerHechizos, ponerHechizos, puestos, type DatosHechi
 import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
 import { TEMAS } from './semana';
 import { aRol, contar, repartir, rivalDe } from './roles';
-import type { FichaRival, Mando, Apunte, Aviso, Baneo, Build, Compra, Despues, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
+import type { FichaRival, Habilidades, Jugador, Mando, Apunte, Aviso, Baneo, Build, Compra, Despues, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
 import { draftDe, enGrieta, pistaDe, Seguidor, rivalEnVivo, yoEnVivo } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
@@ -140,6 +141,7 @@ export class Entrenador {
   private entrada: Entrada | null = null; private entradaPartida: Entrada | null = null; // con qué se han hecho
   private readonly consejero = new Consejero(); private descartados: number[] = []; private mirado = -99;
   private mando: Mando = { que: 'nada' }; private colas: number[] = []; private avisado = '';
+  private habilidades: Habilidades | null = null; private jugadores: Jugador[] = [];
   private ficha: FichaRival | null = null; private mirando = false; private vecesRival = 0;
   private readonly voz = new Voz();
   private enEsta = false;     // la build de esta partida ya está hecha
@@ -149,9 +151,9 @@ export class Entrenador {
 
   estado(): Estado {
     const { pistas, rolesRiot, ...d } = this.d;
-    return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
+    return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, subidas, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
       fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, picks: this.picks,
-      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, plan: this.plan, despues: this.despues, lecciones: this.lecciones, baneos: this.baneos, runas: this.runas, enRunas: this.enRunas, mando: this.mando, colas: this.colas, ficha: this.ficha, consejo: this.dePartida && this.build?.mio === this.dePartida.mio && this.build.rol === this.dePartida.rol ? this.consejero.consejo : null, teclas: this.teclas(), repasada: this.repasada, viendo: this.viendo, cifras };
+      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, plan: this.plan, despues: this.despues, lecciones: this.lecciones, baneos: this.baneos, runas: this.runas, enRunas: this.enRunas, mando: this.mando, colas: this.colas, ficha: this.ficha, jugadores: this.jugadores, habilidades: this.habilidades, consejo: this.dePartida && this.build?.mio === this.dePartida.mio && this.build.rol === this.dePartida.rol ? this.consejero.consejo : null, teclas: this.teclas(), repasada: this.repasada, viendo: this.viendo, cifras };
   }
 
   /** Un paso del bucle. No lanza nunca: sin cliente, simplemente se queda desconectado */
@@ -195,7 +197,7 @@ export class Entrenador {
       if (fase !== 'InProgress' && fase !== 'Reconnect' && this.partidaActual) {
         this.cerrarApunte();
         [this.esperando, this.intentos, this.partidaActual] = [this.partidaActual, 20, 0];
-        this.ficha = null; this.vecesRival = 0; // de los demás no se guarda nada
+        this.ficha = null; this.jugadores = []; this.vecesRival = 0; // de los demás no se guarda nada
       }
       if (this.esperando && this.intentos-- > 0) await this.sincronizar();
       if (['ChampSelect', 'ReadyCheck', 'Matchmaking', 'Lobby'].includes(fase)) return 1000; // la partida encontrada dura diez segundos
@@ -232,6 +234,13 @@ export class Entrenador {
       if (this.partidaActual !== partida) return;
       if (x) { this.ficha = x; if (this.apunte) this.apunte.rival = x.oculto ? 'oculto' : x.n ? 'bien' : 'El cliente no ha dado sus partidas.'; this.tarjeta(); this.o.cambia(); }
       else if (this.apunte) this.apunte.rival = 'No se ha sabido quién era.';
+      // después de tu rival, que es el que más importa, los demás
+      if (!this.jugadores.length) {
+        const t = await mirarTodos(f, s, this.d.puuid, (c, mio) => mio ? c === this.draft?.mio ? rol : null : this.draft?.rivales.find(r => r.campeon === c)?.rol ?? null);
+        if (this.partidaActual !== partida) return;
+        this.jugadores = t.l;
+        if (t.l.length) { if (this.apunte) this.apunte.jugadores = { leidos: t.leidos, ocultos: t.ocultos, mal: t.mal }; this.tarjeta(); this.o.cambia(); }
+      }
     } catch (e) { apuntar(`ficha del rival: ${(e as Error).message}`); if (this.apunte && this.partidaActual === partida) this.apunte.rival = 'El cliente no ha dejado mirarlo.'; }
     finally { this.mirando = false; }
   }
@@ -239,9 +248,9 @@ export class Entrenador {
   private tarjeta() {
     const x = this.draft, rol = x?.rol ?? this.habitual(), rival = rivalDe(x, rol, this.elegido.rival);
     if (!x?.mio || !this.cargando) return;
-    const a = avisar({ ficha: this.ficha, mio: x.mio, rival, partidas: this.mias().filter(p => p.rol === rol), objetivo: this.d.objetivos[rol as MiRol], plan: this.plan, lecciones: this.plan?.mio === x.mio && this.plan.rival === rival ? this.lecciones : [], ojo: this.plan?.mio === x.mio ? this.ojo : '',
+    const a = avisar({ ficha: this.ficha, jugadores: this.jugadores, mio: x.mio, rival, partidas: this.mias().filter(p => p.rol === rol), objetivo: this.d.objetivos[rol as MiRol], plan: this.plan, lecciones: this.plan?.mio === x.mio && this.plan.rival === rival ? this.lecciones : [], ojo: this.plan?.mio === x.mio ? this.ojo : '',
       notas: this.d.notas, diario: this.d.diario, marcas: this.d.marcas, nombre: c => this.d.campeones[c]?.nombre ?? `Campeón ${c}` });
-    const hay = !!(a.objetivo || a.peligro || a.nota || a.rival);
+    const hay = !!(a.objetivo || a.peligro || a.nota || a.rival || a.todos);
     if (this.apunte && !this.apunte.carga?.vista) this.apunte.carga = { seg: 0, ...(hay ? {} : { vacia: true }) };
     if (hay) this.o.carga?.(a); // vacía no pinta nada
   }
@@ -271,6 +280,7 @@ export class Entrenador {
     const con = this.calzado.mira(j, this.objetos, this.dePartida?.botas, this.dePartida?.rol ?? this.draft?.rol);
     if (this.calzado.puestas !== teniaBotas) apuntar(`botas en el hueco de la misión: ${this.calzado.puestas || 'ninguna'} al ${Math.round(j.gameData.gameTime)}`);
     const rival = rivalEnVivo(con, this.d.campeones, this.objetos, this.enEsta ? this.build?.rival : 0);
+    if (v) v.sube = subirAhora(j, this.habilidades?.campeon === this.draft?.mio ? this.habilidades : null);
     this.o.overlay(!this.d.ajustes.overlay ? null : v && { ...v, rival, ...(recuerda ? { recuerda } : {}) });
     // una sola vez, al empezar: en partida no se va cambiando sola
     if (this.fuente && EN_JUEGO.includes(this.fase) && !this.enEsta) {
@@ -424,7 +434,7 @@ export class Entrenador {
     const d = this.draft, e = this.elegido, rol = d?.rol ?? e.rol ?? this.habitual(), mio = e.mio || d?.mio || 0, rival = rivalDe(d, rol, e.rival);
     this.baneos = !d || d.banea ? recomendarBaneos({ rol, mio, pool: rol === 'TOP' || rol === 'BOTTOM' ? this.d.ajustes.pool[rol] : [], rivales: rol === 'BOTTOM' ? RIVALES_BOT : RIVALES_TOP, fuera: [...(d?.fuera ?? []), ...(d?.aliados ?? [])], partidas: this.d.partidas, puuid: this.d.puuid,
       nombre: c => this.d.campeones[c]?.nombre ?? `Campeón ${c}` }) : [];
-    if (!mio) { this.build = this.receta = null; this.runas = null; this.plan = null; this.despues = null; this.lecciones = []; this.ojo = ''; return; }
+    if (!mio) { this.habilidades = null; this.build = this.receta = null; this.runas = null; this.plan = null; this.despues = null; this.lecciones = []; this.ojo = ''; return; }
     const { socio, sop } = this.supports(rol), rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : []), ...(sop ? [sop] : [])])], aliados = [...new Set([...(d?.aliados ?? []), ...(socio ? [socio] : [])])];
     await this.traerFichas([mio, ...rivales, ...aliados]);
     const x = { mio, rol, rival, socio, sop, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas, puuid: this.d.puuid, nombre: (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}` };
@@ -436,6 +446,7 @@ export class Entrenador {
     const rato = rival ? malRato(mias(x).filter(p => p.rival === rival)) : null;
     this.ojo = rato ? `Ojo del ${rato.de} al ${rato.a} contra ${x.nombre(rival)}` : '';
     this.plan = planDeLinea(x);
+    this.habilidades = habilidadesDe(mio, rol, this.d.partidas);
     this.despues = planDespues({ ...x, duelo: this.build?.duelo ?? miDuelo(cruceDe(mio, rival), x), metas: this.d.ajustes.metas[rol as MiRol] });
     this.runas = await recomendarRunas(x, this.datosRunas, () => this.runasDeRiot(mio, rol), this.datosHechizos);
   }
@@ -523,7 +534,7 @@ export class Entrenador {
       const rangos = this.d.rangos[puuid] ??= [];
       if (rango && rango.total !== rangos.at(-1)?.total) rangos.push(rango);
 
-      const tengo = new Set(this.d.partidas.filter(p => p.puuid === puuid && p.builds && p.suyo !== undefined && p.repaso?.v === VERSION && (p.repaso.hay || Date.now() - p.fecha > 86_400_000)).map(p => p.id));
+      const tengo = new Set(this.d.partidas.filter(p => p.puuid === puuid && p.builds && p.suyo !== undefined && p.subidas && p.repaso?.v === VERSION && (p.repaso.hay || Date.now() - p.fecha > 86_400_000)).map(p => p.id));
       const tope = this.esperando ? PAGINA : HISTORIAL; // recién acabada una, basta con mirar lo último
       for (let i = 0; i < tope; i += PAGINA) {
         const r = await f.get(`/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=${i}&endIndex=${i + PAGINA - 1}`).catch(e => { if (i < SIEMPRE) throw e; apuntar(`historial desde ${i}: ${(e as Error).message}`); return null; });
@@ -539,7 +550,7 @@ export class Entrenador {
             // las guardadas por versiones viejas, sin los roles de todos, se sustituyen
             const i = this.d.partidas.findIndex(q => q.id === p.id && q.puuid === puuid);
             if (i < 0) this.d.partidas.push(p);
-            else if (p.repaso!.hay || !this.d.partidas[i].repaso?.hay) this.d.partidas[i] = p; else this.d.partidas[i].suyo = p.suyo; // si ahora no viene la línea de tiempo, mejor lo que había
+            else if (p.repaso!.hay || !this.d.partidas[i].repaso?.hay) this.d.partidas[i] = p; else Object.assign(this.d.partidas[i], { suyo: p.suyo, subidas: this.d.partidas[i].subidas ?? p.subidas }); // si ahora no viene la línea de tiempo, mejor lo que había
             tengo.add(p.id);
             if (p.id === acabada) {
               if (p.repaso!.hay) recien = p; else if (this.intentos > 0) this.esperando = acabada; // la línea de tiempo tarda un poco más

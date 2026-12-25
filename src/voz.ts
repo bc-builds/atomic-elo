@@ -10,6 +10,7 @@ export const AVISOS: Record<string, [string, string]> = {
   sale: ['Cuando sale cada uno', 'Ya está el dragón.'],
   sucesos: ['Quién se lleva el dragón o el barón, cuándo vuelve y los inhibidores que caen', 'Dragón para ellos, llevan 2. El siguiente, en 5 minutos.'],
   plan: ['Al empezar, cómo jugar contra tu rival', 'Contra Darius: cambios cortos y fuera antes de que te acumule el sangrado.'],
+  sube: ['Al subir de nivel, qué habilidad subir', 'Sube la E.'],
   recuerda: ['Tu objetivo y los recordatorios', 'Recuerda: que no te pille su jungla.'],
   cs: ['Cada cinco minutos, tus CS y cómo vas contra tu rival', 'Minuto 10. Llevas 71 minions, 9 menos que tu meta. En objetos ganas por 400 de oro.'],
   oro: ['Cuando juntas oro para volver a base, y qué te da para comprar', 'Tienes 1300 de oro. Te da para Botas y Tuneladora.'],
@@ -23,7 +24,7 @@ export interface Extra { j?: any; recuerda?: string; rival?: Vivo['rival'] | nul
 
 const ANTES = 60, CADA_ORO = 120, CADA_VISION = 240, HASTA_PLAN = 100, SEGUNDOS_PALABRA = .4;
 // si se juntan varias, primero lo que caduca antes
-const ORDEN = ['muerte', 'objetivos', 'sale', 'sucesos', 'recuerda', 'plan', 'cambio', 'compra', 'oro', 'cs', 'vision'], VALE: Record<string, number> = { muerte: 6, sale: 10, objetivos: 10, recuerda: 40, plan: 60 };
+const ORDEN = ['muerte', 'objetivos', 'sale', 'sube', 'sucesos', 'recuerda', 'plan', 'cambio', 'compra', 'oro', 'cs', 'vision'], VALE: Record<string, number> = { muerte: 6, sube: 5, sale: 10, objetivos: 10, recuerda: 40, plan: 60 };
 const minutos = (s: number) => { const m = Math.max(1, Math.round(s / 60)); return m === 1 ? '1 minuto' : `${m} minutos`; };
 const lista = (l: string[]) => l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0] ?? '';
 const EL: Record<string, string> = { 'Dragón ancestral': 'Ya está el dragón ancestral.', Dragón: 'Ya está el dragón.', Larvas: 'Ya están las larvas.', Heraldo: 'Ya está el heraldo.', Barón: 'Ya está el barón.' };
@@ -39,7 +40,7 @@ export function frases(t: string, tope = 170): string {
 export class Voz {
   private t = -1; private antes = new Map<string, number>(); private dicho = new Set<string>(); private alto = false; private oro = -999; private vision = -999;
   private sucesos = 0; private muerto = false; private minuto = 0; private llega = 0; private cambio = ''; private conPlan = false;
-  private cola: { k: string; texto: string; hasta: number }[] = []; private callada = -999;
+  private punto = ''; private cola: { k: string; texto: string; hasta: number }[] = []; private callada = -999;
 
   /** Lo que toca decir ahora, de una en una. Lo que ya había pasado al abrir la app no se dice */
   mira(v: Vivo, x: Extra, quiere: string[]): string | null {
@@ -69,6 +70,10 @@ export class Voz {
       if (!justo || !quiere.includes('compra')) si('oro', `Tienes ${Math.floor(v.oro / 100) * 100} de oro. ${daPara(x.compra)}`.trim());
     }
     this.alto = v.oroAlto;
+
+    // solo si el punto sigue sin gastar un momento después
+    const punto = v.sube?.ya ? v.sube.tecla : '';
+    if (punto && punto === this.punto) { si('sube', `Sube la ${punto}.`); this.punto = 'dicho'; } else if (!punto || this.punto !== 'dicho') this.punto = punto;
 
     const m = Math.floor(v.tiempo / 300);
     if (m > this.minuto) { this.minuto = m; if (!nueva && v.tiempo % 300 < 20) si('cs', this.cuentas(v, m * 5, x.rival)); }

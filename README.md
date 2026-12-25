@@ -27,6 +27,8 @@ cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar tus datos fuera (s
 - **Repaso de bot:** compara tu línea de ADC con el plan, tramo a tramo, y separa las muertes del 2 contra 2 de las del jungla.
 - **Chequeo:** al acabar cada partida te dice qué ha funcionado de la app y qué no, y lo copias para mandarlo.
 - **Tu rival de línea:** al cargar la partida te dice cuánto juega ese campeón, cómo viene y si muere pronto. Con el perfil oculto no se mira, y no se guarda nada suyo.
+- **Los diez de la partida:** rango, cuántas llevan con su campeón, si es su main, si van fuera de rol o en racha. Los perfiles ocultos no se miran.
+- **Qué habilidad subir:** el orden de los 18 niveles en el draft, y en partida la que toca, adaptándose a lo que lleves.
 - **Tú contra tu elo:** tus números al lado de los de tus rivales de línea, que son los que hay a tu nivel.
 - **Avisos por voz:** objetivos, tu plan contra el rival, tus CS cada cinco minutos, qué comprar, qué cambiar de la build y qué hacer al morir. Los eliges y los escuchas en Ajustes; de serie, callados.
 - **Tus muertes seguidas:** con las partidas grabadas, una detrás de otra, por causa o por rival. Al llenarse el espacio, las viejas se quedan solo en eso.

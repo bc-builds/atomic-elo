@@ -17,6 +17,8 @@ export interface Partida {
   roles?: [number, Rol][];
   /** con qué acabó cada uno de los diez: campeón, rol, si ganó y objetos */
   builds?: [number, Rol, boolean, number[]][];
+  /** qué habilidades subió cada uno: campeón, rol, si ganó, las tres primeras y el orden al máximo */
+  subidas?: [number, Rol, boolean, string, string][];
   repaso?: Repaso;
   minutos?: Minutos;
   /** solo de ADC */ bot?: LineaBot;
@@ -49,6 +51,7 @@ export interface Apunte {
   runas?: { ok: boolean; texto: string; ids: number[]; aMano?: boolean; hechizos?: string[]; hechizosAMano?: boolean };
   llevas?: { runas: number[]; hechizos: string[] };
   tienda?: string; carga?: { vacia?: boolean; vista?: boolean; seg: number };
+  /** de los otros nueve: leídos y ocultos */ jugadores?: { leidos: number; ocultos: number; mal: number };
   /** la ficha del rival: «bien», «oculto» o por qué no */ rival?: string;
   general?: Encima; objetos?: Encima; tocaba14?: boolean; recuerda?: boolean;
   cs?: { n: number; t: number; leidos: number; muestras: number };
@@ -170,6 +173,10 @@ export interface Compra {
   otras?: { id: number; nombre: string }[];
 }
 /** Lo que se sabe de tu rival de línea. Con el perfil oculto no se mira */
+/** Uno de los diez, de un vistazo. «con» es cuántas de sus últimas «n» son con ese campeón */
+export interface Jugador { campeon: number; rol: Rol | null; mio: boolean; /** eres tú */ yo?: boolean; rango: string; n: number; con: number; /** % que gana con él, si hay bastantes */ gana: number | null; notas: string[]; oculto?: boolean }
+/** Qué habilidad subir: las primeras, el orden al máximo y los 18 niveles. «vistas» son las partidas de donde sale; 0 si viene de serie */
+export interface Habilidades { campeon: number; empieza: string; maximo: string; orden: string; vistas: number }
 export interface FichaRival { campeon: number; rango: string; /** partidas miradas */ n: number; frases: string[]; oculto?: boolean }
 /** Un cambio que pide la partida, con el porqué */
 export interface Consejo { de: { id: number; nombre: string }; a: { id: number; nombre: string }; porque: string }
@@ -187,7 +194,7 @@ export interface Build {
 export interface Baneo { campeon: number; motivos: string[] }
 /** Lo que sale de tus partidas en ese cruce o en los más parecidos */
 /** Lo que sale en la pantalla de carga */
-export interface Aviso { /** quién es el de delante */ rival?: { rango: string; texto: string }; titulo: string; objetivo: { nombre: string; regla: string } | null; peligro: string; /** abajo: cómo jugar con tu support */ con?: string; nota: string; ultima: string }
+export interface Aviso { /** quién es el de delante */ rival?: { rango: string; texto: string }; /** fila a fila, el tuyo y el suyo */ todos?: { nombre: string; texto: string; yo?: boolean }[][]; titulo: string; objetivo: { nombre: string; regla: string } | null; peligro: string; /** abajo: cómo jugar con tu support */ con?: string; nota: string; ultima: string }
 export interface Leccion { que: 'bien' | 'mal' | ''; texto: string; consejo: string }
 export interface Plan {
   mio: number; rival: number; tramos: { cuando: string; que: 'pelea' | 'igual' | 'cuidado'; /** lo que te ha pasado a ti en ese rato */ tuyo?: string; /** lo que diría sin tus partidas, si cambia */ papel?: 'pelea' | 'igual' | 'cuidado' }[];
@@ -206,7 +213,7 @@ export interface Runas {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** tu rival de línea, solo en partida */ ficha?: FichaRival | null; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** tu rival de línea, solo en partida */ ficha?: FichaRival | null; /** los diez, solo en partida */ jugadores?: Jugador[]; habilidades?: Habilidades | null; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; /** Está Atomic Player */ player?: boolean; version?: string; novedad?: string;
 }
@@ -218,6 +225,7 @@ export interface Vivo {
   rival?: { nombre: string; nivel: number; cs: number; objetos: number };
   /** tu objetivo, solo al empezar */
   recuerda?: string;
+  /** la habilidad que toca, y si ya tienes el punto */ sube?: { tecla: string; ya: boolean } | null;
 }
 /** En qué está el cliente y qué puedes hacer desde aquí. «marcar» es que aún no te toca, pero puedes enseñar qué quieres */
 export interface Mando {
