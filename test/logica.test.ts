@@ -31,6 +31,8 @@ import { colocar, elegirHechizos, leerHechizos } from '../src/hechizos';
 import { importar, leerRunas, nombrePagina, ordenar, recomendarRunas } from '../src/runas';
 import { createServer as servidorHttp } from 'node:http';
 import { Coach, conClaude, contexto, cuesta, deMentira, GENERAL, porque, probarClave, type Responde } from '../src/coach';
+import { hablado } from '../src/hablado';
+import { Locutor, type Proceso } from '../src/locutor';
 import { CON_GUIA, guiaDe } from '../src/guias';
 import { contar, ponSitios, probabilidades, repartir, ROLES } from '../src/roles';
 import { SITIOS } from '../src/sitios';
@@ -1545,4 +1547,25 @@ test('coach: lo que sale por la red es lo que pide la API, y los errores se enti
     for (const [n, re] of [[401, /no vale/], [402, /saldo/], [400, /credit balance/], [429, /límite/], [529, /saturado/]] as const) { modo = n; const f = await va().then(() => null, porque); assert.match(f!, re); assert.ok(!f!.includes(CLAVE)); }
   } finally { srv.close(); srv.closeAllConnections(); }
   assert.match(await va().then(() => '', porque), /internet/); assert.equal(cuesta({ input_tokens: 1e6, output_tokens: 0 }), 4);
+});
+
+test('voz: los números y las teclas se escriben como suenan', () => {
+  for (const [a, b] of [['Llevas 71 minions, 9 menos que tu meta.', 'Llevas setenta y un minions, nueve menos que tu meta.'], ['Tienes 1300 de oro.', 'Tienes mil trescientos de oro.'], ['Tienes 1.300 de oro', 'Tienes mil trescientos de oro'],
+    ['El siguiente, en 5 minutos.', 'El siguiente, en cinco minutos.'], ['1 minuto', 'un minuto'], ['1 muerte y 21 partidas', 'una muerte y veintiuna partidas'], ['Va 7 a 0', 'Va siete a cero'], ['llevan 1.', 'llevan uno.'], ['Sube la W.', 'Sube la uve doble.'], ['Sube la E.', 'Sube la e.'],
+    ['Con la Q y la R', 'Con la cu y la erre'], ['Ezreal y Renekton', 'Ezreal y Renekton'], ['54%', 'cincuenta y cuatro por ciento'], ['7,2 por minuto', 'siete coma dos por minuto'], ['21300 de oro', 'veintiún mil trescientos de oro'], ['100 y 101', 'cien y ciento uno'], ["Espera a su E, y luego", 'Espera a su e, y luego']]) assert.equal(hablado(a), b);
+});
+test('voz: natural si está; si no baja, se cae o tarda, la de Windows, y cada frase una sola vez', async () => {
+  const c = mkdtempSync(join(tmpdir(), 'elo-voz-')), dicho: string[] = [], pide: any[] = []; let da: any, cae: any, modo = 'bien', elegida = 4;
+  const sha = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'; // de «abc»
+  const lanzar = (): Proceso => ({ kill() {}, on(q: string, f: any) { if (q === 'message') da = f; else cae = f; }, postMessage(x: any) { pide.push(x); queueMicrotask(() => {
+    if (x.que === 'abrir') { mkdirSync(x.carpeta, { recursive: true }); writeFileSync(join(x.carpeta, 'voice.bin'), ''); da({ que: 'abierto' }); }
+    else if (modo === 'bien') da({ que: 'dicho', id: x.id, muestras: new Float32Array(3), hz: 44100 }); else if (modo === 'cae') cae(); else if (modo === 'falla') da({ que: 'falla', id: x.id, porque: 'x' }); }); } });
+  const nuevo = (texto: string) => new Locutor({ carpeta: c, lanzar, sha, paciencia: 30, voz: () => elegida, ritmo: () => 1, cambia() {}, bajar: async (_u, a) => writeFileSync(a, texto), suena: () => dicho.push('natural'), windows: t => dicho.push(t) });
+  const mal = nuevo('otra cosa'); assert.equal(await mal.preparar(), false); assert.equal(mal.estado().que, 'falla'); assert.equal(mal.decir('uno'), 'windows');
+  const l = nuevo('abc'); assert.equal(l.decir('dos'), 'windows'); assert.equal(await l.preparar(), true); assert.equal(l.estado().que, 'lista');
+  assert.equal(l.decir('71 minions'), 'natural'); await esperar(() => dicho.length === 3); assert.equal(pide.at(-1).texto, 'setenta y un minions');
+  for (const m of ['cae', 'falla', 'tarda']) { modo = m; l.decir(m); await esperar(() => dicho.includes(m)); }
+  const n = dicho.length; da({ que: 'dicho', id: pide.at(-1).id, muestras: new Float32Array(1), hz: 1 }); assert.equal(dicho.length, n); // llega tarde: ya se ha dicho
+  assert.deepEqual(dicho, ['uno', 'dos', 'natural', 'cae', 'falla', 'tarda']); assert.equal(l.decir('harta'), 'windows'); // tres fallos seguidos
+  elegida = -1; assert.equal(nuevo('abc').decir('x'), 'windows'); l.cerrar();
 });

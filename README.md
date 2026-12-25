@@ -36,7 +36,7 @@ salvo que actives el coach.
 - **Qué te hace ganar:** qué separa tus ganadas de tus perdidas en lo que decides tú, cuántas partidas hay detrás y si es claro o solo una pista. También cuenta para elegir tu objetivo.
 - **Todo plegado:** en cada pantalla se abre lo que toca en ese momento y el resto queda en una línea.
 - **Tú contra tu elo:** tus números al lado de los de tus rivales de línea, que son los que hay a tu nivel.
-- **Avisos por voz:** objetivos, tu plan contra el rival, tus CS cada cinco minutos, qué comprar, qué cambiar de la build y qué hacer al morir. Los eliges y los escuchas en Ajustes; de serie, callados.
+- **Avisos por voz:** objetivos, tu plan contra el rival, tus CS cada cinco minutos, qué comprar, qué cambiar de la build y qué hacer al morir. Los eliges y los escuchas en Ajustes; de serie, callados. La voz es natural y se genera en tu PC: se baja una vez (122 MB) y, si no está, habla la de Windows.
 - **Tus muertes seguidas:** con las partidas grabadas, una detrás de otra, por causa o por rival. Al llenarse el espacio, las viejas se quedan solo en eso.
 - **Overlay:** CS/min contra tu meta, nivel, CS y objetos de tu rival de línea, oro sin gastar, visión y tiempos de dragón, larvas, heraldo y barón.
 
@@ -66,6 +66,7 @@ Si no se actualiza, el porqué queda en `actualizar.log`, en esa misma carpeta.
 - El historial del cliente no dice bien el rol. Con la app abierta en partida se guarda el de verdad; en las antiguas
   se deduce, y se puede corregir dentro de cada partida.
 - El juego solo da los CS en directo de 10 en 10. Para tenerlos exactos, la app lee el número del marcador en la pantalla: hace falta el juego en ventana sin bordes. Si no puede, los calcula con el oro y lo marca con «≈».
+- La voz natural es [Supertonic 3](https://github.com/supertone-inc/supertonic), de Supertone, y funciona con [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (`licencias/voz.txt`).
 - La lectura de la pantalla usa las medidas y la forma de los números de [Farmy](https://github.com/JamyH/farmy), de Jamy Haas (MIT, `licencias/farmy.txt`).
 - Los tiempos de objetivos son los de la temporada 2026 y están en `src/vivo.ts`.
 - No lee memoria, no toca el juego y no enseña nada oculto (por ejemplo, ultis enemigas), que es lo que

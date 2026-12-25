@@ -20,6 +20,8 @@ export const AVISOS: Record<string, [string, string]> = {
   muerte: ['Al morir, cuándo vuelves, qué sale pronto y qué comprar', 'Vuelves en 28 segundos. Dragón en 40 segundos. Te da para Brillo.'],
   vision: ['Cuando llevas un rato sin poner visión', 'Llevas 3 minutos sin poner visión.'],
 };
+/** Las naturales, por su número en el modelo. Primero las que mejor se entienden */
+export const VOCES: [string, string][] = [['4', 'Femenina 1'], ['0', 'Femenina 2'], ['2', 'Femenina 3'], ['3', 'Femenina 4'], ['1', 'Femenina 5'], ['5', 'Masculina 1'], ['9', 'Masculina 2'], ['7', 'Masculina 3'], ['6', 'Masculina 4'], ['8', 'Masculina 5'], ['-1', 'La de Windows']];
 /** Lo que se sabe además del overlay */
 export interface Extra { j?: any; recuerda?: string; rival?: Vivo['rival'] | null; compra?: Compra | null; consejo?: Consejo | null; plan?: { rival: string; texto: string } | null }
 

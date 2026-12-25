@@ -1,8 +1,11 @@
-import { app, clipboard, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, screen, shell } from 'electron';
+import { app, clipboard, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, net, Notification, protocol, screen, shell, utilityProcess } from 'electron';
 import { abrirEnPlayer, hayPlayer } from './player';
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { AVISOS } from './voz';
+import { Locutor } from './locutor';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { Actualizador } from './actualizar';
 import { Almacen } from './almacen';
@@ -17,7 +20,7 @@ import { lectorCs, ventanaJuego } from './pantalla';
 import { CLIC, lectorTeclas, TAB } from './tecla';
 import type { Aviso, Compra, Vivo } from './tipos';
 import { CAPAS, fueraDe, medida, sale, type NombreCapa } from './capas';
-import { apuntar } from './registro';
+import { apuntar, registro } from './registro';
 import { Seguidor } from './vivo';
 
 const demo = process.argv.includes('--demo');
@@ -48,6 +51,20 @@ app.whenReady().then(() => {
   const fuente = demo ? fuenteDemo(Date.now(), process.argv.includes('--partida') ? 'InProgress' : process.argv.includes('--sala') ? 'None' : 'ChampSelect') : null;
   const aj = () => almacen.datos.ajustes, arranque = Date.now();
 
+  const probar = process.argv.find(a => a.startsWith('--probar-voz='))?.slice(13); // para el instalador: genera una frase, la mide y sale
+  const locutor = new Locutor({ carpeta: join(app.getPath('userData'), 'voz'), voz: () => aj().vozQuien, ritmo: () => aj().vozRitmo / 105, cambia: () => ventana?.webContents.send('cambia'),
+    lanzar: () => utilityProcess.fork(join(__dirname, 'voz-proceso.js'), [], { serviceName: 'Voz de Atomic Elo' }),
+    bajar: async (url, a, va) => {
+      const r = await net.fetch(url), total = Number(r.headers.get('content-length')) || 0; let n = 0;
+      if (!r.ok || !r.body) throw Error(`no se puede bajar (${r.status})`);
+      await pipeline(Readable.fromWeb(r.body as any), new Transform({ transform(x, _c, sigue) { n += x.length; if (total) va(n / total); sigue(null, x); } }), createWriteStream(a));
+    },
+    suena: (m, hz) => { if (probar) { writeFileSync(probar, JSON.stringify({ segundos: m.length / hz, fuerte: m.reduce((s, x) => Math.max(s, Math.abs(x)), 0) })); app.exit(0); } ventana?.webContents.send('sonar', m, hz, aj().vozVol); },
+    windows: t => { if (probar) { writeFileSync(probar, registro()); app.exit(1); } ventana?.webContents.send('decir', t, aj().vozVol, aj().vozRitmo); } });
+  if (probar) { void locutor.preparar().then(() => locutor.decir('Dragón en un minuto.')); return; }
+  /** Se baja sola si tienes avisos puestos, y nunca en partida */
+  const prepararVoz = () => { if (!demo && aj().voz.length && !entrenador.jugando()) void locutor.preparar(); };
+
   const entrenador = new Entrenador({
     almacen, demo,
     buscar: () => fuente ?? buscarCliente(aj().carpeta),
@@ -64,7 +81,7 @@ app.whenReady().then(() => {
     pantalla: demo ? undefined : lectorCs(),
     grabar: demo ? undefined : (clave, t) => { if (clave) grabador.paso(clave, t); else grabador.parar(); },
     overlay: v => poner(general, v),
-    decir: t => ventana?.webContents.send('decir', t, aj().vozVol, aj().vozRitmo),
+    decir: t => void locutor.decir(t),
     compras: c => poner(objetos, c),
     carga: a => poner(carga, a),
     version: app.getVersion(),
@@ -190,7 +207,7 @@ app.whenReady().then(() => {
       headers: { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': String(a - de + 1), ...(r ? { 'Content-Range': `bytes ${de}-${a}/${tam}` } : {}) } });
   });
 
-  ipcMain.handle('estado', () => ({ ...entrenador.estado(), grabando: grabador.grabando, moviendo, coach: coach.estado(), player: hayPlayer(), version: app.getVersion(), novedad: actualizador.lista }));
+  ipcMain.handle('estado', () => ({ ...entrenador.estado(), grabando: grabador.grabando, moviendo, coach: coach.estado(), locutor: locutor.estado(), player: hayPlayer(), version: app.getVersion(), novedad: actualizador.lista }));
   ipcMain.handle('accion', async (_e, que: string, x: any) => {
     try {
       if (que === 'moverOverlay') {
@@ -224,6 +241,11 @@ app.whenReady().then(() => {
         }
         return { ok: true };
       }
+      if (que === 'probarVoz') {
+        const con = locutor.decir(AVISOS[String(x.k)]?.[1] ?? AVISOS.objetivos[1]);
+        if (con === 'windows' && !entrenador.jugando()) void locutor.preparar();
+        return { ok: true, valor: con };
+      }
       if (que === 'copiarChequeo') { clipboard.writeText(entrenador.chequeo(String(x.clave))); return { ok: true, valor: 'Copiado. Pégalo donde quieras.' }; }
       if (que === 'videoClip') { shell.showItemInFolder(grabador.clip(String(x.clave), Number(x.t))); return { ok: true, valor: 'Guardado en la carpeta Clips.' }; }
       if (que === 'videoMuertes') {
@@ -252,6 +274,7 @@ app.whenReady().then(() => {
       if (suya && moviendo) for (const c of capas) if (c.win?.isVisible()) guardarPos(c); // que no salte al sitio de antes
       // desde un overlay solo se puede quitar ese
       const valor = await entrenador.accion(que, que === 'capaFuera' ? { capa: capas.find(c => c.win?.webContents === _e.sender)?.nombre } : x);
+      if (que === 'voz') prepararVoz();
       if (suya) {
         if (que === 'capasDeSerie') for (const c of capas) c.win?.setBounds(sitio(c));
         if (moviendo && !capas.some(c => sale(aj(), c.nombre))) mover(); else capas.forEach(pintarCapa);
@@ -273,6 +296,9 @@ app.whenReady().then(() => {
   globalShortcut.register('Control+Shift+M', mover);
 
   actualizador.empezar();
+  setTimeout(prepararVoz, 20_000); // que antes sepa si estás en partida
+  setInterval(() => { if (locutor.estado().que === 'no') prepararVoz(); }, 300_000).unref(); // si la abriste a media partida
+  app.on('will-quit', () => locutor.cerrar());
   if (!demo) seguirParche(app.getPath('userData'), u => net.fetch(u, { cache: 'no-cache' }), () => ventana?.webContents.send('cambia'));
   const bucle = (f: () => Promise<number | void>, ms: number) => { const sig = () => void f().catch(e => { apuntar(`bucle: ${(e as Error).stack?.split('\n').slice(0, 2).join(' ')}`); return ms; }).then(e => setTimeout(sig, e || ms)); sig(); };
   bucle(() => entrenador.paso(), 3000);

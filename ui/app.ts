@@ -18,14 +18,14 @@ import { columnas, esc, linea } from './graficas';
 import { POOL } from '../src/pool';
 import { reloj } from '../src/texto';
 import { contraMiElo, BASTAN } from '../src/elo';
-import { AVISOS } from '../src/voz';
+import { AVISOS, VOCES } from '../src/voz';
 import { conQuien, cuantas, enSesion, resumirSesion, type Con } from '../src/sesion';
 import { loQueGana, type Clave } from '../src/ganar';
 import { Carrete, type Toma } from './carrete';
 import { peores, Visor, type Momento } from './visor';
 
 declare const window: Window & { elo: {
-  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: (toca: boolean) => void): void; alCoach(f: (texto: string) => void): void; alAbrir(f: (id: number) => void): void; alDecir(f: (texto: string, volumen: number, ritmo: number) => void): void } };
+  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: (toca: boolean) => void): void; alSonar(f: (muestras: Float32Array, hz: number, volumen: number) => void): void; alCoach(f: (texto: string) => void): void; alAbrir(f: (id: number) => void): void; alDecir(f: (texto: string, volumen: number, ritmo: number) => void): void } };
 
 type Vista = 'inicio' | 'partidas' | 'draft' | 'campeones' | 'coach' | 'semana' | 'ajustes';
 const VISTAS: Record<Vista, string> = { inicio: 'Inicio', partidas: 'Partidas', draft: 'Draft', campeones: 'Campeones', coach: 'Coach', semana: 'Semana', ajustes: 'Ajustes' };
@@ -237,10 +237,30 @@ function decir(t: string, volumen: number, ritmo: number) {
   if (speechSynthesis.pending) speechSynthesis.cancel();
   speechSynthesis.speak(x);
 }
+// la natural llega ya hecha: se dice una y, si se juntan varias, solo la última
+let audio: AudioContext | null = null, sonando: AudioBufferSourceNode | null = null, luego: (() => void) | null = null;
+function callar() { luego = null; sonando?.stop(); speechSynthesis.cancel(); }
+function sonar(m: Float32Array, hz: number, volumen: number) {
+  const ya = () => {
+    audio ??= new AudioContext();
+    const b = audio.createBuffer(1, m.length, hz), s = audio.createBufferSource(), g = audio.createGain();
+    b.copyToChannel(new Float32Array(m), 0); g.gain.value = volumen / 100; s.buffer = b; s.connect(g).connect(audio.destination);
+    sonando = s; s.onended = () => { if (sonando !== s) return; sonando = null; const x = luego; luego = null; x?.(); };
+    void audio.resume(); s.start();
+  };
+  if (sonando) luego = ya; else ya();
+}
+function comoVaLaVoz() {
+  const l = e.locutor;
+  if (!l || e.ajustes.vozQuien < 0) return '';
+  return { no: 'Es una voz natural que funciona en tu PC, sin internet. Se baja una vez, 122 MB, al marcar un aviso o pulsar «Oír».', bajando: `Bajando la voz, ${l.pct}%. Mientras tanto habla la de Windows.`, abriendo: 'Preparando la voz. Tarda un poco.',
+    lista: '', falla: 'No he podido bajar la voz, así que habla la de Windows. Pulsa «Oír» para volver a probar.' }[l.que];
+}
 function panelVoz() {
   const a = e.ajustes;
   return `<section class="panel"><div class="cab"><div><h2>Avisos por voz</h2><p>Te los dice en partida para que no tengas que mirar. Marca los que quieras y pulsa «Oír» para escuchar un ejemplo.</p></div><div class="grupo">${boton('vozTodo', 1, 'Marcar todos')}${boton('vozTodo', 0, 'Ninguno')}</div></div>
   <form data-auto="voz">${Object.entries(AVISOS).map(([k, [t]]) => `<div class="aviso"><label class="marca"><input type="checkbox" name="${k}" ${a.voz.includes(k) ? 'checked' : ''}><span>${t}</span></label>${boton('probarVoz', k, 'Oír', 'accion', `aria-label="Oír un ejemplo: ${esc(t)}"`)}</div>`).join('')}
+  <label>Voz<select name="vozQuien">${opciones(VOCES, String(a.vozQuien))}</select></label>${comoVaLaVoz() && `<p role="status">${comoVaLaVoz()}</p>`}
   <div class="mitades"><label>Volumen (%)<input name="vozVol" type="number" min="0" max="100" required value="${a.vozVol}"></label><label>Velocidad<select name="vozRitmo">${opciones([['90', 'Tranquila'], ['110', 'Normal'], ['135', 'Rápida'], ['160', 'Muy rápida']], String(a.vozRitmo))}</select></label></div></form>
   <p class="pie">Los dice de uno en uno, primero lo que más corre. Todo sale de lo que ya enseña el juego y de tu plan.</p></section>`;
 }
@@ -945,8 +965,8 @@ document.addEventListener('click', async ev => {
     case 'tomaClip': { const t = tomas(muertes!)[carrete.actual], r = t && await hacer('videoClip', { clave: t.clave, t: t.t }); if (r?.valor) avisar(r.valor); break; }
     case 'tomaAbrir': { const t = tomas(muertes!)[carrete.actual]; if (t) { muertes = null; suelto = ''; abierta = Number(t.clave); pintar(); scrollTo(0, 0); } break; }
     case 'metasElo': { const r = await hacer('metasElo', { rol: v }); await repintar(); if (r.ok) avisar('Metas cambiadas. Las tienes en Ajustes.'); break; }
-    case 'vozTodo': await hacer('voz', { ...Object.fromEntries(Object.keys(AVISOS).map(k => [k, v === '1'])), vozVol: e.ajustes.vozVol, vozRitmo: e.ajustes.vozRitmo }); await repintar(); break;
-    case 'probarVoz': speechSynthesis.cancel(); decir(AVISOS[v][1], e.ajustes.vozVol, e.ajustes.vozRitmo); if (!vozEs()) avisar('Windows no tiene ninguna voz en español. Añádela en Configuración, Hora e idioma, Voz.'); break;
+    case 'vozTodo': await hacer('voz', { ...Object.fromEntries(Object.keys(AVISOS).map(k => [k, v === '1'])), vozVol: e.ajustes.vozVol, vozRitmo: e.ajustes.vozRitmo, vozQuien: e.ajustes.vozQuien }); await repintar(); break;
+    case 'probarVoz': { callar(); const r = await hacer('probarVoz', { k: v }); await repintar(); if (r.valor === 'windows' && !vozEs()) avisar('Windows no tiene ninguna voz en español. Añádela en Configuración, Hora e idioma, Voz.'); break; }
     case 'videoPlayer': await hacer('videoPlayer', { clave: v }); break;
     case 'videoCarpeta': await hacer('videoCarpeta'); break;
     case 'volver': muertes = null; abierta = null; suelto = ''; pintar(); break;
@@ -1081,6 +1101,7 @@ setInterval(() => { if (e && vista === 'inicio' && !document.hidden && !escribie
 addEventListener('resize', () => { clearTimeout(relojTam); relojTam = setTimeout(() => { if (escribiendo()) pendiente = true; else pintar(); }, 150); });
 window.elo.alAbrir(id => { if (!escribiendo()) { vista = 'partidas'; muertes = null; suelto = ''; abierta = id; pintar(); scrollTo(0, 0); } });
 window.elo.alDecir(decir);
+window.elo.alSonar(sonar);
 window.elo.alCoach(t => { const el = document.getElementById('escribe'); if (el && e.coach?.escribiendo?.clave === charla) { e.coach.escribiendo.texto = t; el.innerHTML = deCoach(t, charla); } });
 window.elo.alCambiar(async toca => {
   // que un Intro que ibas a dar en otra ventana no pulse nada aquí

@@ -42,6 +42,7 @@ jobs:
           Stop-Process $p
           ./probar-overlay.ps1 $app.FullName
           ./probar-video.ps1 $app.FullName
+          ./probar-voz.ps1 $app.FullName
 
       - name: Actualizar de la versión vieja a la nueva
         shell: pwsh

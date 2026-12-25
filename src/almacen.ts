@@ -8,7 +8,7 @@ import type { Datos } from './tipos';
 const ADC = POOL.BOTTOM; // Vayne, Kai'Sa, Jinx, Ezreal, Yunara, Yasuo y Corki
 export const vacio = (): Datos => ({
   puuid: '', partidas: [], diario: {}, notas: {}, semana: [], rangos: {}, pistas: {}, campeones: {}, rolesRiot: {}, paginaRunas: null, objetivos: {}, logros: [], charlas: {}, gastoCoach: { mes: '', dolares: 0 }, videos: {}, chequeos: {}, marcas: {}, semanaVista: 0, sesion: { tope: 0, puesta: 0, cerrada: 0 }, hechas: [], hondo: [],
-  ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, tienda: false, runasSolas: false, flash: '', leerCs: true, sinFiltro: false, topeCoach: 5, carga: true, avisoPos: null, grabar: false, gigas: 30, overlayPos: null, compras: true, voz: [], vozVol: 80, vozRitmo: 110, vozMas: true, delante: true, puestos: ['TOP', 'BOTTOM'], comprasPos: null, opacidad: 85, opacidadTab: 100, fuera: [], tamanos: { general: 100, objetos: 100, carga: 100 }, pool: structuredClone(POOL), adcPuestos: true, saltar: false, avisoOro: 1300, derrotas: 2 },
+  ajustes: { metas: structuredClone(METAS), carpeta: '', overlay: true, tienda: false, runasSolas: false, flash: '', leerCs: true, sinFiltro: false, topeCoach: 5, carga: true, avisoPos: null, grabar: false, gigas: 30, overlayPos: null, compras: true, voz: [], vozVol: 80, vozQuien: 4, vozRitmo: 110, vozMas: true, delante: true, puestos: ['TOP', 'BOTTOM'], comprasPos: null, opacidad: 85, opacidadTab: 100, fuera: [], tamanos: { general: 100, objetos: 100, carga: 100 }, pool: structuredClone(POOL), adcPuestos: true, saltar: false, avisoOro: 1300, derrotas: 2 },
 });
 
 export class Almacen {

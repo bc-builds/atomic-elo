@@ -860,7 +860,7 @@ export class Entrenador {
         if (this.fase === 'ChampSelect') await this.runasSolas();
         break;
       case 'voz':
-        Object.assign(d.ajustes, { voz: Object.keys(AVISOS).filter(k => x[k]), vozVol: Math.round(num(x.vozVol, 0, 100)), vozRitmo: Math.round(num(x.vozRitmo, 50, 200)) });
+        Object.assign(d.ajustes, { voz: Object.keys(AVISOS).filter(k => x[k]), vozVol: Math.round(num(x.vozVol, 0, 100)), vozRitmo: Math.round(num(x.vozRitmo, 50, 200)), vozQuien: Math.round(num(x.vozQuien, -1, 9)) });
         break;
       case 'metasElo': {
         if (x.rol !== 'TOP' && x.rol !== 'BOTTOM') throw Error('Rol no válido.');

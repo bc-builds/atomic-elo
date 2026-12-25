@@ -93,6 +93,8 @@ export interface Ajustes {
   /** lo que se dice en voz alta, vacío es nada, y a qué volumen */
   voz: string[];
   vozVol: number;
+  /** cuál de las naturales; -1, la de Windows */
+  vozQuien: number;
   /** cómo de deprisa, en tanto por ciento, y si ya se han puesto los avisos nuevos */
   vozRitmo: number;
   vozMas: boolean;
@@ -235,7 +237,7 @@ export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
   sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** tu rival de línea, solo en partida */ ficha?: FichaRival | null; /** los diez, solo en partida */ jugadores?: Jugador[]; habilidades?: Habilidades | null; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
-  repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; /** Está Atomic Player */ player?: boolean; coach?: EstadoCoach; version?: string; novedad?: string;
+  repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; /** Está Atomic Player */ player?: boolean; coach?: EstadoCoach; /** la voz natural: si está, y por dónde va la descarga */ locutor?: { que: 'no' | 'bajando' | 'abriendo' | 'lista' | 'falla'; pct: number }; version?: string; novedad?: string;
 }
 export interface Vivo {
   tiempo: number; cs: number; /** calculado con el oro, no leído */ aprox?: boolean; csMin: number; metaCs: number; difCs: number;
