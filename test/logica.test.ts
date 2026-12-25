@@ -22,7 +22,7 @@ import { colasAbiertas, leerMando, mandar } from '../src/mando';
 import { aconsejar, Consejero, seguir, verRivales } from '../src/viva';
 import { costumbres, enPalabras, hecha } from '../src/costumbre';
 import { conSop, cifras, modaDe, ponCifras } from '../src/cruces';
-import { candidatos, crear, ganadas, medibles, progreso as avance, revisar } from '../src/objetivo';
+import { candidatos, crear, ganadas, influye, medibles, progreso as avance, revisar } from '../src/objetivo';
 import { apuntar, limpiar } from '../src/registro';
 import { foco, repasar } from '../src/repaso';
 import { permitir, ponerLinea, verEn } from '../src/repeticion';
@@ -37,6 +37,7 @@ import { Grabador, medidas, rango, type Camara } from '../src/grabar';
 import { cerrarMp4, recortarMp4 } from '../src/mp4';
 import { elRival, mirarRival, mirarTodos, resumirRival } from '../src/rival';
 import { habilidadesDe, leerSubidas, ordenEntero, siguiente, subirAhora } from '../src/habilidades';
+import { corte, fuerza, loQueGana } from '../src/ganar';
 import { POOL as SERIE_POOL } from '../src/pool';
 import { contraMiElo, metasDeElo } from '../src/elo';
 import { AVISOS, frases, Voz } from '../src/voz';
@@ -1328,4 +1329,27 @@ test('los diez: por rol, con lo que se sabe de cada uno, y el oculto sin mirar',
 test('voz: la habilidad, una vez por punto', () => {
   const v = (tiempo: number, tecla: string, ya: boolean): any => ({ tiempo, cs: 0, difCs: 0, oro: 0, oroAlto: false, visionParada: null, objetivos: [], sube: { tecla, ya } }), z = new Voz(), q = ['sube'];
   assert.equal(z.mira(v(100, 'Q', true), {}, q), null); assert.equal(z.mira(v(101, 'Q', true), {}, q), 'Sube la Q.'); assert.equal(z.mira(v(110, 'Q', true), {}, q), null); assert.equal(z.mira(v(111, 'R', false), {}, q), null); z.mira(v(150, 'R', true), {}, q); assert.equal(z.mira(v(151, 'R', true), {}, q), 'Sube la R.');
+});
+
+const muchas = (n: number, f: (i: number) => any) => Array.from({ length: n }, (_, i) => p({ id: 7000 + i, fecha: 1e12 + i * 86_400_000, dur: 1800, repaso: { v: 1, hay: true, mal: [], bien: [], total: {} }, ...f(i) }));
+const mets = (x: any) => ({ csMin: 7, cs10: 70, oro15: 0, muertes: 5, muertesLinea: 1, muertesSolo: 1, kp: 50, dano: 20, vision: .7, ...x });
+test('ganadas y perdidas: encuentra lo que cuenta y no se inventa nada', () => {
+  // mueres dos veces en línea en la mitad, y esas las pierdes casi todas
+  const l = muchas(40, i => ({ gana: i % 2 ? i % 10 !== 1 : i % 10 === 0, metricas: mets({ muertesLinea: i % 2 ? 0 : 2 }) })), [x, ...mas] = loQueGana(l, l, 'TOP');
+  assert.equal(x.id, 'muertesLinea'); assert.match(x.cuando, /^mueres 2 veces o más antes del 14$/); assert.deepEqual([x.si, x.no, x.nSi, x.nNo, x.claro], [20, 80, 20, 20, true]); assert.equal(mas.length, 0);
+  assert.deepEqual(loQueGana(muchas(40, i => ({ gana: i % 4 < 2, metricas: mets({ muertesLinea: i % 2 ? 0 : 2 }) })), [], 'TOP'), []); // da igual morir o no
+  assert.deepEqual(loQueGana(l.slice(0, 12), [], 'TOP'), []); assert.deepEqual(loQueGana([], [], 'TOP'), []); assert.deepEqual(loQueGana(l, l, 'BOTTOM'), []); assert.deepEqual(loQueGana(l.map(x => ({ ...x, dur: 800 })), [], 'TOP'), []);
+  // si sale al revés de lo normal, no se recomienda morir más
+  assert.deepEqual(loQueGana(muchas(40, i => ({ gana: i % 2 === 0, metricas: mets({ muertesLinea: i % 2 ? 0 : 2 }) })), [], 'TOP'), []);
+});
+test('ganadas y perdidas: fallos del repaso y seguir jugando tras dos perdidas', () => {
+  const f = muchas(40, i => ({ gana: i % 2 > 0, metricas: mets({}), repaso: { v: 1, hay: true, mal: [], bien: [], total: i % 2 ? {} : { gank: { n: 1, peso: 1 } } } })), x = loQueGana(f, [], 'TOP')[0];
+  assert.deepEqual([x.id, x.fallo, x.claro], ['gank', 'gank', true]); assert.equal(influye(f, 'gank'), 1.8); assert.equal(influye(f, 'duelo'), 1); assert.equal(influye(f.slice(0, 10), 'gank'), 1);
+  // sesiones de cuatro: pierde las dos primeras y, como sigue, las otras dos; un día sí y otro no
+  const d = muchas(64, i => { const dia = Math.floor(i / 4); return { fecha: 1e12 + dia * 86_400_000 + (i % 4) * 2_400_000, gana: dia % 2 > 0 && i % 4 > 0, metricas: mets({}) }; }), y = loQueGana(d, d, 'TOP').find(c => c.id === 'seguir')!;
+  assert.deepEqual([y.nSi, y.si], [16, 0]); assert.equal(loQueGana(d, [], 'TOP').find(c => c.id === 'seguir'), undefined);
+});
+test('ganadas y perdidas: el corte parte por la mitad sin mirar quién gana', () => {
+  assert.equal(corte([0, 0, 1, 1, 2, 3], true), 1); assert.equal(corte([0, 0, 0, 0, 1, 2], true), 1); assert.equal(corte([60, 65, 70, 75], false), 70); assert.equal(corte([2, 2, 2], true), null); assert.equal(corte([], true), null);
+  assert.ok(fuerza(5, 20, 15, 20) > 2.5); assert.ok(fuerza(3, 8, 5, 8) < 1.28); assert.equal(fuerza(5, 10, 5, 10), 0); assert.ok(Number.isFinite(fuerza(0, 8, 8, 8)));
 });

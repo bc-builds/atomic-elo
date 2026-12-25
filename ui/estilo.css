@@ -288,3 +288,28 @@ details table { margin-top: 8px; }
 .subir th, .subir td { padding: 5px 0; text-align: center; }
 .subir th:first-child { width: 64px; }
 .subir .gana { padding: 0 5px; }
+
+/* bloques que se abren y se cierran */
+.pliegue { margin: 0 0 -1px; font-size: inherit; background: var(--n); box-shadow: -6px 0 0 var(--n), 6px 0 0 var(--n); }
+.pliegue :is(.panel, .dos, .grupo, .accion) { box-shadow: none; }
+.pliegue > summary { width: auto; display: flex; align-items: center; gap: 18px; min-height: 58px; padding: 10px 20px; border: 1px solid var(--b); text-decoration: none; }
+.pliegue > summary::-webkit-details-marker { display: none; }
+.pliegue > summary::before { content: "+"; flex: none; width: 1ch; font-weight: 700; }
+.pliegue[open] > summary::before { content: "−"; }
+.pliegue > summary:hover { background: var(--b); color: var(--n); }
+.pliegue > summary:hover .inv { background: var(--n); color: var(--b); }
+.pliegue > summary h2 { flex: 0 1 auto; margin: 0; }
+.pliegue > summary > span { flex: 1; min-width: 0; font-size: 13px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pliegue[open] > summary > span { visibility: hidden; }
+.pliegue[open] { margin-bottom: 28px; }
+.pliegue > div > * { margin: 0; }
+.pliegue > div > :is(.panel, .dos), .pliegue > div > .dos > .panel { border-top: 0; }
+.pliegue > div > * + * { margin-top: -1px; border-top: 1px solid var(--b); }
+.pliegue > div > section:not(.panel) { border: 1px solid var(--b); border-top: 0; padding: 20px; }
+.pliegue .cab:empty { display: none; }
+.pliegue .cab > .grupo:only-child { margin-left: auto; }
+h2.aparte { width: fit-content; margin: 34px 0 12px -10px; }
+.pliegue + .expres, .pliegue + .sub { margin-top: 28px; }
+.claves .grande { font-size: 19px; line-height: 1.5; }
+.claves .errores small { display: block; }
+.claves table { margin-top: 18px; }

@@ -26,11 +26,16 @@ export const medibles = (l: Partida[], rol: MiRol) => l.filter(p => p.rol === ro
 export const veces = (p: Partida, k: Fallo) => p.repaso?.total?.[k]?.n ?? p.repaso?.mal.filter(j => j.clave === k).length ?? 0;
 const peso = (p: Partida, k: Fallo) => p.repaso?.total?.[k]?.peso ?? p.repaso?.mal.filter(j => j.clave === k).reduce((s, j) => s + j.peso, 0) ?? 0;
 
-/** De lo que más te cuesta a lo que menos. Fuera lo que casi nunca te pasa */
+/** Cuánto pesa en ganar, de 0,7 a 1,8, con tus últimas cien. Con pocas de un lado no dice nada */
+export function influye(l: Partida[], k: Fallo): number {
+  const si = l.filter(p => veces(p, k)), no = l.filter(p => !veces(p, k)), n = Math.min(si.length, no.length), wr = (x: Partida[]) => x.filter(p => p.gana).length / x.length;
+  return n < 8 ? 1 : Math.min(1.8, Math.max(.7, 1 + 2 * (wr(no) - wr(si)) * n / (n + 10)));
+}
+/** De lo que más te cuesta a lo que menos, contando también lo que te hace perder. Fuera lo que casi nunca te pasa */
 export function candidatos(partidas: Partida[], rol: MiRol) {
-  const l = medibles(partidas, rol).slice(-MIRA);
+  const todas = medibles(partidas, rol).slice(-100), l = todas.slice(-MIRA);
   if (l.length < MINIMO) return [];
-  return CLAVES.map(clave => ({ clave, falla: l.filter(p => veces(p, clave)).length, de: l.length, coste: l.reduce((s, p) => s + peso(p, clave), 0) / l.length * FALLOS[clave].control }))
+  return CLAVES.map(clave => ({ clave, falla: l.filter(p => veces(p, clave)).length, de: l.length, coste: l.reduce((s, p) => s + peso(p, clave), 0) / l.length * FALLOS[clave].control * influye(todas, clave) }))
     .filter(x => x.falla / x.de > .2).sort((a, b) => b.coste - a.coste);
 }
 /** Empieza a contar desde la última jugada. Si te pasa casi siempre, para empezar pide menos */
