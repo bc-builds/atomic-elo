@@ -8,7 +8,9 @@ import { Actualizador } from './actualizar';
 import { Almacen } from './almacen';
 import { seguirParche } from './parche';
 import { AVISO_DEMO, COMPRA_DEMO, fuenteDemo, rangosDemo, CHEQUEO_DEMO, vivoDemo, vivoLleno } from './demo';
+import { Coach, deMentira } from './coach';
 import { Entrenador } from './entrenador';
+import { llavero } from './llavero';
 import { Grabador, rango } from './grabar';
 import { buscarCliente, carpetas, enPartida, reproductor } from './lcu';
 import { lectorCs, ventanaJuego } from './pantalla';
@@ -75,6 +77,12 @@ app.whenReady().then(() => {
       n.show();
     },
   });
+
+  let claveDemo = '';
+  const coach = new Coach({ almacen, fuentes: () => entrenador.fuentesCoach(), enPartida: () => entrenador.jugando(),
+    llavero: demo ? { leer: () => claveDemo, guardar: k => { claveDemo = k; } } : llavero(app.getPath('userData')),
+    ...(demo ? { responde: deMentira, probar: async () => {} } : {}),
+    cambia: () => ventana?.webContents.send('cambia'), escribe: t => ventana?.webContents.send('coach', t) });
 
   // la cámara es una ventana escondida que solo existe mientras se graba
   let camara: BrowserWindow | null = null, encargo: unknown = null;
@@ -182,7 +190,7 @@ app.whenReady().then(() => {
       headers: { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': String(a - de + 1), ...(r ? { 'Content-Range': `bytes ${de}-${a}/${tam}` } : {}) } });
   });
 
-  ipcMain.handle('estado', () => ({ ...entrenador.estado(), grabando: grabador.grabando, moviendo, player: hayPlayer(), version: app.getVersion(), novedad: actualizador.lista }));
+  ipcMain.handle('estado', () => ({ ...entrenador.estado(), grabando: grabador.grabando, moviendo, coach: coach.estado(), player: hayPlayer(), version: app.getVersion(), novedad: actualizador.lista }));
   ipcMain.handle('accion', async (_e, que: string, x: any) => {
     try {
       if (que === 'moverOverlay') {
@@ -200,6 +208,21 @@ app.whenReady().then(() => {
         writeFileSync(f, entrenador.informe(app.getVersion()));
         shell.showItemInFolder(f);
         return { ok: true, valor: 'Guardado en Descargas. Pásamelo tal cual.' };
+      }
+      if (que === 'coach') {
+        const clave = String(x.clave);
+        switch (x.que) {
+          case 'preguntar': await coach.preguntar(clave, x.texto); break;
+          case 'parar': coach.parar(); break;
+          case 'borrar': coach.borrar(clave); break;
+          case 'ver': return { ok: true, valor: coach.verContexto(clave) };
+          case 'clave': await coach.ponerClave(x.valor); break;
+          case 'sinClave': coach.quitarClave(); break;
+          case 'tope': coach.ponerTope(x.valor); break;
+          case 'web': await shell.openExternal('https://platform.claude.com/settings/keys'); break;
+          default: throw Error('Acción desconocida.');
+        }
+        return { ok: true };
       }
       if (que === 'copiarChequeo') { clipboard.writeText(entrenador.chequeo(String(x.clave))); return { ok: true, valor: 'Copiado. Pégalo donde quieras.' }; }
       if (que === 'videoClip') { shell.showItemInFolder(grabador.clip(String(x.clave), Number(x.t))); return { ok: true, valor: 'Guardado en la carpeta Clips.' }; }

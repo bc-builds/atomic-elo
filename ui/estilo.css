@@ -340,3 +340,20 @@ h2.aparte { width: fit-content; margin: 34px 0 12px -10px; }
 #contra { scroll-margin-top: 50px; }
 @media (max-width: 1000px) { .fuerza { grid-template-columns: repeat(3, 1fr); } .fuerza li { margin-bottom: -1px; } }
 .estudio ~ .pliegue .cruces { margin-bottom: 18px; }
+
+/* Coach */
+.charla .turno { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 16px 0; border-top: 1px solid var(--b); }
+.charla .turno > b { justify-self: start; align-self: start; padding: 0 6px; font-size: 13px; line-height: 1.7; }
+.charla .yo > b { background: var(--b); color: var(--n); }
+.charla .turno p { margin: 0 0 12px; max-width: 76ch; overflow-wrap: anywhere; }
+.charla .turno ul { margin: 0 0 12px; padding: 0; list-style: none; max-width: 76ch; }
+.charla .turno li { padding-left: 20px; position: relative; margin-bottom: 6px; }
+.charla .turno li::before { content: "-"; position: absolute; left: 0; }
+.charla .turno div > :last-child { margin-bottom: 0; }
+.charla form { border-top: 1px solid var(--b); padding-top: 16px; }
+.charla textarea { min-height: 64px; }
+.minuto { display: inline; min-height: 0; padding: 0 5px; border: 1px solid var(--b); font: inherit; box-shadow: none; }
+#loqueve { margin: 0; white-space: pre-wrap; font: inherit; font-size: 12px; line-height: 1.6; max-height: 420px; overflow: auto; overflow-wrap: anywhere; }
+@media (max-width: 1300px) { #nav .accion { padding-inline: 9px; } }
+.lecciones li p { margin: 10px 0 6px; }
+.charla .cab { padding-bottom: 14px; }

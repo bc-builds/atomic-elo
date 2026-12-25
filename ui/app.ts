@@ -25,10 +25,10 @@ import { Carrete, type Toma } from './carrete';
 import { peores, Visor, type Momento } from './visor';
 
 declare const window: Window & { elo: {
-  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: (toca: boolean) => void): void; alAbrir(f: (id: number) => void): void; alDecir(f: (texto: string, volumen: number, ritmo: number) => void): void } };
+  estado(): Promise<Estado>; accion(q: string, x?: unknown): Promise<{ ok: boolean; error?: string; valor?: any }>; alCambiar(f: (toca: boolean) => void): void; alCoach(f: (texto: string) => void): void; alAbrir(f: (id: number) => void): void; alDecir(f: (texto: string, volumen: number, ritmo: number) => void): void } };
 
-type Vista = 'inicio' | 'partidas' | 'draft' | 'campeones' | 'semana' | 'ajustes';
-const VISTAS: Record<Vista, string> = { inicio: 'Inicio', partidas: 'Partidas', draft: 'Draft', campeones: 'Campeones', semana: 'Semana', ajustes: 'Ajustes' };
+type Vista = 'inicio' | 'partidas' | 'draft' | 'campeones' | 'coach' | 'semana' | 'ajustes';
+const VISTAS: Record<Vista, string> = { inicio: 'Inicio', partidas: 'Partidas', draft: 'Draft', campeones: 'Campeones', coach: 'Coach', semana: 'Semana', ajustes: 'Ajustes' };
 const ROLES: Record<Rol, string> = { TOP: 'Top', JUNGLE: 'Jungla', MIDDLE: 'Mid', BOTTOM: 'ADC', UTILITY: 'Support' };
 const ANIMOS = ['', 'Fatal', 'Mal', 'Normal', 'Bien', 'Genial'];
 
@@ -39,6 +39,7 @@ const visor = new Visor(), carrete = new Carrete();
 let muertes: { partida?: number; rival?: number; causa?: string } | null = null; // qué muertes se están viendo seguidas
 let cambiando = 0, para: Opcion[] = [], buscaObj = ''; // el objeto de la build que estás cambiando y lo que cabe en su hueco
 let gMio = 0, gRival = 0, guia: Guia | null = null; // el campeón que estás estudiando y contra quién
+let charla = 'general', borrador = '', loQueVe = ''; // con el coach: de qué habláis, lo que estás escribiendo y lo que se le manda
 let atras = 0; // semanas hacia atrás en el resumen
 let suelto = ''; // vídeo abierto de una partida que no está en el historial
 const abiertos = new Set<string>();
@@ -386,7 +387,7 @@ function detalle(p: Partida) {
   return `${boton('volver', '', '← Partidas')}${titulo(p.gana ? 'Victoria' : 'Derrota')}
   <p class="sub"><span class="banda">${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}. ${p.k}/${p.d}/${p.a}, ${p.cs} CS, ${reloj(p.dur)}. ${COLAS[p.cola]}, ${fecha(p.fecha)} a las ${hora(p.fecha)}</span></p>
   ${panelFoco(p)}
-  ${botonExpres(p) && `<p class="expres">${botonExpres(p)}</p>`}
+  <p class="expres">${boton('hablar', p.id, e.charlas[p.id] ? 'Seguir con el coach' : 'Repasarla con el coach')}${botonExpres(p)}</p>
   ${panelVideo(String(p.id))}${panelNotas(String(p.id))}
   ${mio || hay ? `<div class="dos"><section class="panel"><h2>Qué mejorar</h2>${hay ? jugadas(p, p.repaso!.mal) : ''}${mal.length ? mal.map(n => `<h3>${METRICAS[n.metrica].nombre}: ${formato(n.metrica, n.valor)}</h3><p>${CONSEJOS[mio!][n.metrica]}</p>`).join('') : ''}${!mal.length && !(hay && p.repaso!.mal.length) ? vacio('Ningún fallo gordo ni metas sin cumplir. Partidaza.') : ''}</section>
   <section class="panel"><h2>Qué has hecho bien</h2>${hay ? jugadas(p, p.repaso!.bien) : ''}${bien.length ? `<table><tbody>${bien.map(n => `<tr><td>${METRICAS[n.metrica].nombre}</td><td>${formato(n.metrica, n.valor)}</td></tr>`).join('')}</tbody></table>` : ''}${!bien.length && !(hay && p.repaso!.bien.length) ? vacio('Poco que destacar esta vez. Quédate con una sola cosa para la siguiente.') : ''}</section></div>` : ''}
@@ -690,6 +691,69 @@ function campeones() {
   <p class="pie">Los consejos están contrastados con las habilidades del parche 26.24 y con RiftMind. Los porcentajes son de partidas de verdad y se ponen al día solos.</p>`;
 }
 
+const CORTES = { parado: 'La has parado aquí.', cortado: 'Se ha cortado aquí.', largo: 'Era tan larga que no ha cabido entera.', rechazo: 'No ha querido seguir por aquí.' };
+/** Lo que escribe el coach: párrafos, listas, negrita y minutos. Todo lo demás sale tal cual */
+function deCoach(t: string, id: string) {
+  const p = e.partidas.find(p => String(p.id) === id);
+  const linea = (l: string) => esc(l).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[(\d{1,2}):([0-5]\d)\]/g, (todo, m, s) => {
+    const seg = Number(m) * 60 + Number(s);
+    return p && seg <= p.dur ? boton('ver', `${p.id}:${seg}`, `${m}:${s}`, 'minuto', `aria-label="Ver el ${m}:${s}"`) : todo.slice(1, -1);
+  });
+  return t.split(/\n{2,}/).map(b => {
+    let html = '', lista: string[] = [];
+    const cierra = () => { if (lista.length) html += `<ul>${lista.map(x => `<li>${linea(x)}</li>`).join('')}</ul>`; lista = []; };
+    for (const l of b.split('\n')) { const x = /^\s*(?:[-*•]|\d+[.)])\s+(.*)/.exec(l); if (x) lista.push(x[1]); else if (l.trim()) { cierra(); html += `<p>${linea(l.replace(/^#+\s*/, ''))}</p>`; } }
+    cierra();
+    return html;
+  }).join('');
+}
+const deQue = (k: string) => { const p = e.partidas.find(p => String(p.id) === k); return k === 'general' ? 'Cómo voy' : p ? `${campeon(p.campeon)} contra ${campeon(p.rival)}, ${fecha(p.fecha)}` : 'Partida antigua'; };
+const PREGUNTAS = {
+  general: ['¿Qué es lo que más me frena?', '¿Qué practico esta semana?', '¿Con quién debería jugar más y con quién menos?', '¿Qué hago distinto cuando gano?'],
+  partida: ['¿Dónde se me fue la partida?', '¿Qué hago distinto en este cruce la próxima vez?', 'Repasa mis muertes: ¿cuáles pude evitar?', '¿Cómo aprovecho mejor el oro que saco en línea?'],
+};
+/** El coach con IA. Sin clave explica qué es, qué se manda y cuánto cuesta */
+function coach() {
+  const x = e.coach, arriba = titulo('Coach');
+  if (!x) return arriba;
+  if (!x.clave) return arriba + `<p class="sub"><span class="banda">Pregúntale a Claude por tus partidas</span></p>
+  <section class="panel lecciones"><h2>Ponlo en marcha</h2><p>Lee los datos de tus partidas y te contesta: dónde se te fue, qué practicar, qué cambiar en un cruce. No ve el vídeo.</p>
+    <ul><li><b>1</b><div>Entra en la web de Claude para desarrolladores, crea una clave y mete algo de saldo. <span>Se paga aparte de claude.ai: tener Claude Pro no sirve aquí.</span><p>${boton('coachWeb', '', 'Abrir la web')}</p></div></li>
+    <li><b>2</b><div>Pega la clave aquí.<span>Se guarda cifrada en este PC. No sale en los informes ni se la paso a nadie que no sea Claude.</span></div></li></ul>
+    <form data-coach="clave"><label>Tu clave<input name="valor" type="password" required placeholder="sk-ant-…" autocomplete="off" spellcheck="false"></label><button class="accion">Guardar clave</button></form></section>
+  <section class="panel"><h2>Antes de empezar</h2><h3>Qué se manda</h3><p>Tus números, tus fallos, los campeones de la partida y lo que has apuntado en el diario y en las notas. Va a Anthropic, que lo guarda 30 días. Tu nombre no va, ni los de los demás, salvo que los escribas tú.</p>
+    <h3>Cuánto cuesta</h3><p>Calculo unos 7 céntimos de dólar por respuesta. Para solo al llegar a ${dolar(x.tope)} al mes, y ese tope lo cambias tú.</p></section>`;
+  const c = e.charlas[charla], a = x.escribiendo, aqui = a?.clave === charla ? a : null, general = charla === 'general';
+  const ultimas = recientes(e.partidas.filter(p => p.rol === 'TOP' || p.rol === 'BOTTOM')).slice(0, 4).map(p => String(p.id));
+  const otras = Object.entries(e.charlas).filter(([k]) => k !== 'general').sort((p, q) => q[1].fecha - p[1].fecha).slice(0, 6).map(([k]) => k);
+  const temas = [...new Set(['general', charla, ...ultimas, ...otras])];
+  const nuevas = general && c ? e.partidas.filter(p => p.fecha > c.fecha).length : 0;
+  return arriba + `<p class="sub"><span class="banda">Contesta con tus datos delante. No ha visto el vídeo y se puede equivocar</span></p>
+  <div class="chapas">${temas.map(k => boton('charla', k, esc(deQue(k)), 'accion', `aria-pressed="${k === charla}"`)).join('')}</div>
+  <section class="panel charla"><div class="cab"><h2>${esc(deQue(charla))}</h2>${c ? boton('coachBorrar', charla, 'Empezar de cero') : ''}</div>
+    ${nuevas ? `<p>Has jugado ${plural(nuevas, 'partida', 'partidas')} desde que empezasteis. Empieza de cero para que las tenga en cuenta.</p>` : ''}
+    ${(c?.turnos ?? []).map(t => `<div class="turno ${t.yo ? 'yo' : ''}"><b>${t.yo ? 'Tú' : 'Coach'}</b><div>${t.yo ? `<p>${esc(t.texto)}</p>` : deCoach(t.texto, charla)}${t.corte ? `<p class="pie">${CORTES[t.corte]}</p>` : ''}</div></div>`).join('')}
+    ${aqui ? `<div class="turno yo"><b>Tú</b><div><p>${esc(aqui.pregunta)}</p></div></div><div class="turno"><b>Coach</b><div id="escribe">${aqui.texto ? deCoach(aqui.texto, charla) : '<p>Pensando…</p>'}</div></div><p>${boton('coachParar', '', 'Parar')}</p>` : ''}
+    ${x.enPartida ? '<p>Estás en partida. Pregúntale al acabar.</p>' : a ? (aqui ? '' : '<p>Está contestando en otra charla.</p>') : `${c ? '' : `<div class="chapas sugeridas">${PREGUNTAS[general ? 'general' : 'partida'].map(t => boton('preguntar', t, esc(t))).join('')}</div>`}
+    <form data-coach="preguntar"><label>${c ? 'Sigue preguntando' : 'O pregúntale lo que quieras'}<textarea name="texto" data-c="coach" rows="2" maxlength="2000" required>${esc(borrador)}</textarea></label><button class="accion">Preguntar</button></form>`}</section>
+  <details class="pliegue" data-k="c.ve" ${abiertos.has('c.ve') ? 'open' : ''}><summary><h2>Qué se le manda</h2><span>Míralo tal cual</span></summary><section class="panel"><pre id="loqueve">${esc(loQueVe)}</pre></section></details>
+  ${pliegue('c.gasto', 'Gasto y clave', `Unos ${dolar(x.gastado)} de ${dolar(x.tope)} este mes`, `<section class="panel"><p>Llevas unos ${dolar(x.gastado)} este mes. Lo calculo yo con lo que ocupa cada respuesta; lo que cuenta es lo que ponga en la web de Claude.</p>
+    <form data-coach="tope"><label>Parar al llegar a (dólares al mes)<input name="valor" type="number" min="0.5" max="200" step="0.5" required value="${x.tope}"></label><button class="accion">Guardar tope</button></form>
+    <p>${boton('coachSinClave', '', 'Quitar mi clave de este PC')}</p></section>`)}`;
+}
+const dolar = (n: number) => `${n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
+const alCoach = (que: string, x: object = {}) => hacer('coach', { que, clave: charla, ...x });
+async function verLoQueManda() { const r = abiertos.has('c.ve') && e.coach?.clave ? await alCoach('ver') : null; loQueVe = r?.ok ? r.valor : ''; const el = document.getElementById('loqueve'); if (el) el.textContent = loQueVe; }
+async function preguntar(texto: string) {
+  borrador = '';
+  (document.activeElement as HTMLElement | null)?.blur();
+  const donde = charla, r = await alCoach('preguntar', { texto });
+  e = await window.elo.estado();
+  // si no ha llegado a contestar nada, que no haya que escribirlo otra vez
+  if (!r.ok && donde === charla && !borrador && e.charlas[donde]?.turnos.at(-2)?.texto !== texto) borrador = texto;
+  if (vista === 'coach' || !escribiendo()) pintar(); else pendiente = true;
+}
+
 // lo que sale debajo al escribir un campeón. Con Intro entra el primero
 const encontrados = () => buscarCampeon(busca, e.campeones, e.ajustes.pool[rolActual()]).slice(0, 6);
 function hallados() {
@@ -746,10 +810,10 @@ function ajustes() {
     ${boton('saltar', '', a.saltar ? 'Saltar al minuto: sí' : 'Saltar al minuto: no', 'accion', `aria-pressed="${a.saltar}"`)}</section>`)}
   ${pliegue('a.version', 'Versión y problemas', e.version ?? '', `<section class="panel"><h3>Versión ${esc(e.version)}</h3><p>Se actualiza sola: busca versiones nuevas al abrirse y cada hora.</p>${boton('buscarVersion', '', 'Buscar ahora')}${e.cifras ? `<p class="pie">Los cruces y parejas son del parche ${esc(e.cifras.parche)}, con datos del ${dia(Date.parse(e.cifras.fecha))}. Se actualizan solos.</p>` : ''}
     <h3>¿Algo va mal?</h3><p>Guarda un archivo con lo último que ha hecho la app y lo que ha contestado el cliente. No lleva tu nombre, ni tus notas, ni sale de tu PC si no lo mandas tú.</p>${boton('informe', '', 'Guardar informe')}</section>`)}
-        <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC.</span></p>`;
+        <p class="sub"><span class="banda">Atomic Elo no está avalada por Riot Games. Tus datos se quedan en este PC, menos lo que le preguntes al coach.</span></p>`;
 }
 
-const PANTALLAS: Record<Vista, () => string> = { inicio, partidas, draft, campeones, semana, ajustes: () => { const u = ultimoChequeo(); return ajustes() + (u ? plegar('a.chequeo', '', panelChequeo(u[0], `Chequeo de tu última partida: ${esc(campeon(u[1].vivo?.mio ?? u[1].draft?.mio ?? 0))}, ${fecha(u[1].fecha)} a las ${hora(u[1].fecha)}`)) : ''); } };
+const PANTALLAS: Record<Vista, () => string> = { inicio, partidas, draft, campeones, coach, semana, ajustes: () => { const u = ultimoChequeo(); return ajustes() + (u ? plegar('a.chequeo', '', panelChequeo(u[0], `Chequeo de tu última partida: ${esc(campeon(u[1].vivo?.mio ?? u[1].draft?.mio ?? 0))}, ${fecha(u[1].fecha)} a las ${hora(u[1].fecha)}`)) : ''); } };
 const quitarRotas = () => document.querySelectorAll<HTMLImageElement>('.cara img').forEach(i => { i.onerror = () => i.parentElement!.remove(); });
 function pintar() {
   pendiente = false; sucio = false; dibujos = [];
@@ -826,6 +890,13 @@ document.addEventListener('click', async ev => {
     case 'gMio': gMio = Number(v); gRival = 0; await traerGuia(); break;
     case 'gRival': gRival = gRival === Number(v) ? 0 : Number(v); await traerGuia(); if (gRival) document.getElementById('contra')?.scrollIntoView({ block: 'nearest' }); break;
     case 'estudiar': gMio = Number(v); gRival = rivalDe(e.draft, e.draft?.rol ?? rolActual(), dRival); vista = 'campeones'; scrollTo(0, 0); await traerGuia(); break;
+    case 'hablar': charla = v; borrador = ''; vista = 'coach'; pintar(); scrollTo(0, 0); await verLoQueManda(); break;
+    case 'charla': charla = v; borrador = ''; pintar(); await verLoQueManda(); break;
+    case 'preguntar': await preguntar(v); break;
+    case 'coachParar': await alCoach('parar'); break;
+    case 'coachBorrar': await alCoach('borrar'); await traer(true); await verLoQueManda(); break;
+    case 'coachWeb': await alCoach('web'); break;
+    case 'coachSinClave': await alCoach('sinClave'); await traer(true); break;
     case 'expres': muertes = null; vista = 'partidas'; suelto = ''; abierta = Number(v); pintar(); visor.expres(); visor.el.scrollIntoView({ block: 'center' }); break;
     case 'atras': atras = Math.max(0, Number(v)); pintar(); break;
     case 'verSemana': vista = 'semana'; atras = 1; pintar(); scrollTo(0, 0); void hacer('semanaVista'); break;
@@ -859,6 +930,8 @@ document.addEventListener('click', async ev => {
     case 'abrir': muertes = null; vista = 'partidas'; suelto = ''; abierta = Number(v); pintar(); scrollTo(0, 0); break;
     case 'ver': { const [k, s] = v.split(':'), id = Number(k), t = Number(s);
       if (visor.clave === k && visor.tiene(t)) { visor.ver(t); visor.el.scrollIntoView({ block: 'center' }); break; }
+      // desde el coach, si está grabada se ve en el vídeo
+      if (vista === 'coach' && e.videos[k]?.clips.some(c => t >= c.de && t <= c.de + c.dur)) { muertes = null; vista = 'partidas'; suelto = ''; abierta = id; pintar(); visor.ver(t); visor.el.scrollIntoView({ block: 'center' }); break; }
       const r = await hacer('repeticion', { id, t }); if (r.valor) avisar(r.valor); break; }
     case 'saltar': { const r = await hacer('saltar'); await repintar(); if (r.ok) avisar(e.ajustes.saltar ? 'Activado. Vale para la próxima repetición que abras.' : 'Desactivado.'); break; }
     case 'suelto': muertes = null; suelto = v; pintar(); scrollTo(0, 0); break;
@@ -906,8 +979,14 @@ document.addEventListener('click', async ev => {
 document.addEventListener('input', ev => {
   const t = ev.target as HTMLInputElement;
   if (t.dataset.c === 'pool') { busca = t.value; $('hallados').innerHTML = hallados(); }
+  if (t.dataset.c === 'coach') borrador = t.value;
   if (t.dataset.c === 'mando') { buscaM = t.value; pintarMando(); }
   if (t.dataset.c === 'objeto') { buscaObj = t.value; $('otros').innerHTML = otrosObjetos(); quitarRotas(); }
+});
+// Intro manda la pregunta; con Mayúsculas, salto de línea
+document.addEventListener('keydown', ev => {
+  const t = ev.target as HTMLElement;
+  if (t.dataset?.c === 'coach' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); t.closest('form')!.requestSubmit(); }
 });
 // Intro marca al primero, no lo bloquea: para eso está el botón
 document.addEventListener('keydown', ev => {
@@ -959,6 +1038,13 @@ document.addEventListener('change', async ev => {
 document.addEventListener('submit', async ev => {
   ev.preventDefault();
   const f = ev.target as HTMLFormElement, x: any = Object.fromEntries(new FormData(f));
+  if (f.dataset.coach) {
+    if (f.dataset.coach === 'preguntar') { sucio = false; await preguntar(x.texto); return; }
+    const b = f.querySelector('button')!; b.disabled = true;
+    const r = await alCoach(f.dataset.coach, x); b.disabled = false;
+    if (r.ok) { avisar('Guardado.'); await traer(true); }
+    return;
+  }
   if (!f.dataset.form) return;
   const r = await hacer(f.dataset.form, f.dataset.form === 'metas' ? { rol: f.dataset.rol, metas: x } : x);
   if (r.ok) { avisar('Guardado.'); await traer(true); }
@@ -971,7 +1057,8 @@ document.addEventListener('toggle', ev => { const d = ev.target as HTMLDetailsEl
     if (!e.demo) localStorage.setItem('pliegues', JSON.stringify([...pliegues].filter(([k]) => !k.startsWith('draft.'))));
     if (d.open) d.querySelectorAll<HTMLElement>('.grafica').forEach(el => { if (!el.childElementCount && el.clientWidth) dibujos[Number(el.dataset.i)](el); });
   }
-  if (d.dataset.k) d.open ? abiertos.add(d.dataset.k) : abiertos.delete(d.dataset.k); }, true);
+  if (d.dataset.k) d.open ? abiertos.add(d.dataset.k) : abiertos.delete(d.dataset.k);
+  if (d.dataset.k === 'c.ve' && d.open && !loQueVe) void verLoQueManda(); }, true);
 document.addEventListener('mousemove', ev => {
   const g = (ev.target as Element).closest<HTMLElement>('[data-globo]'), globo = $('globo');
   globo.hidden = !g;
@@ -994,6 +1081,7 @@ setInterval(() => { if (e && vista === 'inicio' && !document.hidden && !escribie
 addEventListener('resize', () => { clearTimeout(relojTam); relojTam = setTimeout(() => { if (escribiendo()) pendiente = true; else pintar(); }, 150); });
 window.elo.alAbrir(id => { if (!escribiendo()) { vista = 'partidas'; muertes = null; suelto = ''; abierta = id; pintar(); scrollTo(0, 0); } });
 window.elo.alDecir(decir);
+window.elo.alCoach(t => { const el = document.getElementById('escribe'); if (el && e.coach?.escribiendo?.clave === charla) { e.coach.escribiendo.texto = t; el.innerHTML = deCoach(t, charla); } });
 window.elo.alCambiar(async toca => {
   // que un Intro que ibas a dar en otra ventana no pulse nada aquí
   if (toca && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();

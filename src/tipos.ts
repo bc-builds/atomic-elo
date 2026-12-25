@@ -59,6 +59,9 @@ export interface Apunte {
   /** último segundo que dio el juego */ visto?: number; /** acabada, y cuánto duró */ fin?: number; acaba?: number;
 }
 export interface Diario { animo: number; error: string; nota: string }
+/** «contexto» es lo que se le mandó al empezarla. «corte» es que la respuesta no está entera */
+export interface Charla { fecha: number; contexto: string; turnos: { yo: boolean; texto: string; corte?: 'parado' | 'cortado' | 'largo' | 'rechazo' }[] }
+export interface EstadoCoach { /** hay clave puesta */ clave: boolean; escribiendo: { clave: string; pregunta: string; texto: string } | null; gastado: number; tope: number; enPartida: boolean }
 export interface Meta { id: string; rol: MiRol; metrica: Metrica; valor: number; veces: number }
 export interface Rango { fecha: number; tier: string; division: string; lp: number; total: number }
 export interface Pista { rol: Rol; rival?: number }
@@ -108,6 +111,8 @@ export interface Ajustes {
   /** grabar las partidas para verlas en la app, y cuánto pueden ocupar entre todas, en GB */
   grabar: boolean;
   gigas: number;
+  /** lo máximo al mes para el coach, en dólares */
+  topeCoach: number;
   avisoOro: number;
   derrotas: number;
 }
@@ -136,6 +141,10 @@ export interface Datos {
   /** el lunes de la última semana cuyo resumen ya has visto */
   semanaVista: number;
   hechas: Hecha[];
+  /** lo hablado con el coach: por partida, o «general» */
+  charlas: Record<string, Charla>;
+  /** lo que llevas gastado este mes, en dólares y a ojo */
+  gastoCoach: { mes: string; dolares: number };
   /** por partida; las que no salen en el historial llevan una clave propia */
   videos: Record<string, Video>;
   chequeos: Record<string, Apunte>;
@@ -226,7 +235,7 @@ export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
   sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** tu rival de línea, solo en partida */ ficha?: FichaRival | null; /** los diez, solo en partida */ jugadores?: Jugador[]; habilidades?: Habilidades | null; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
-  repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; /** Está Atomic Player */ player?: boolean; version?: string; novedad?: string;
+  repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; /** Está Atomic Player */ player?: boolean; coach?: EstadoCoach; version?: string; novedad?: string;
 }
 export interface Vivo {
   tiempo: number; cs: number; /** calculado con el oro, no leído */ aprox?: boolean; csMin: number; metaCs: number; difCs: number;

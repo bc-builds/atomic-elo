@@ -22,6 +22,7 @@ import { habilidadesDe, subirAhora } from './habilidades';
 import { AVISOS, Voz } from './voz';
 import { aconsejar, Consejero, seguir, verRivales } from './viva';
 import { cifras, cruceDe } from './cruces';
+import type { Fuentes } from './coach';
 import { guiaDe } from './guias';
 import { candidatos, recomendar, situacion } from './picks';
 import { cuantas, enSesion } from './sesion';
@@ -157,6 +158,10 @@ export class Entrenador {
   constructor(private o: Opciones) {}
   private get d() { return this.o.almacen.datos; }
   private readonly llama = (c: number) => this.d.campeones[c]?.nombre ?? `Campeón ${c}`;
+
+  /** Lo que necesita el coach para contarle a Claude cómo juegas */
+  fuentesCoach(): Fuentes { return { d: this.d, objetos: this.objetos, fichas: this.fichas, nombre: this.llama, yo: this.nombre }; }
+  jugando() { return EN_JUEGO.includes(this.fase) || this.enVivo; }
 
   estado(): Estado {
     const { pistas, rolesRiot, ...d } = this.d;

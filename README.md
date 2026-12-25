@@ -3,7 +3,8 @@
 # Atomic Elo
 
 App personal de Windows para subir de elo en League of Legends, pensada para Top y ADC. Lee los datos del propio
-cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar tus datos fuera (solo mira en GitHub si hay versión nueva).
+cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar tus datos fuera (solo mira en GitHub si hay versión nueva),
+salvo que actives el coach.
 
 - **Inicio:** tu foco (la métrica más lejos de su meta), medias, evolución, LP, y qué cambia cuando ganas o pierdes.
 - **Partidas:** qué mejorar en cada una, oro contra tu rival minuto a minuto, tus muertes y un diario.
@@ -19,6 +20,7 @@ cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar tus datos fuera (s
   Recomienda las runas y los hechizos de esa partida y los mete en el cliente, a mano o solas al bloquear, en una página con el nombre de la partida. Si no queda hueco, usa la tuya que lleve más tiempo sin cambiar.
   También genera la build (orden de compra, core y objetos que pueden variar) según tu campeón (aunque solo lo tengas marcado), los rivales y tu equipo, y la mete en la tienda si quieres. Pulsa cualquier objeto para cambiarlo por otro en esa partida. Si siempre cambias lo mismo, lo aprende.
   En partida mira el marcador y, si un rival se dispara o se llenan de defensa, propone un cambio en el overlay de objetos: Tab y clic para aceptarlo. Tus campeones por winrate propio y tus notas de cada matchup.
+- **Coach con IA (opcional):** pregúntale a Claude por una partida o por cómo vas. Necesita tu propia clave de la API, que se guarda cifrada; solo entonces se mandan datos tuyos fuera, sin nombres, y puedes ver cuáles. No funciona en partida.
 - **Semana:** metas semanales y los errores que más repites. Avisa de parar si encadenas derrotas.
 - **Baneos:** a quién banear según el campeón que marques, cómo te va contra cada rival y cuánto te sale.
 - **Aprende de ti:** corrige el matchup, el plan de línea y las runas con tus partidas de ese cruce, y te dice qué se te repite. Las viejas pesan menos.

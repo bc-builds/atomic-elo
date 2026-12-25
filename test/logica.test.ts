@@ -29,6 +29,8 @@ import { permitir, ponerLinea, verEn } from '../src/repeticion';
 import { CON_PLAN, planDeLinea } from '../src/linea';
 import { colocar, elegirHechizos, leerHechizos } from '../src/hechizos';
 import { importar, leerRunas, nombrePagina, ordenar, recomendarRunas } from '../src/runas';
+import { createServer as servidorHttp } from 'node:http';
+import { Coach, conClaude, contexto, cuesta, deMentira, GENERAL, porque, probarClave, type Responde } from '../src/coach';
 import { CON_GUIA, guiaDe } from '../src/guias';
 import { contar, ponSitios, probabilidades, repartir, ROLES } from '../src/roles';
 import { SITIOS } from '../src/sitios';
@@ -1484,4 +1486,63 @@ test('guía: se pide desde la app y un rol raro no pasa', async () => {
   const { ent } = montar(fuenteDemo(Date.now()) as any, { demo: true }); await ent.paso();
   const g: any = await ent.accion('guia', { mio: 222, rol: 'BOTTOM', rival: 51 }); assert.equal(g.campeon, 222); assert.ok(g.plan.cruce);
   await assert.rejects(ent.accion('guia', { mio: 0, rol: 'TOP' }) as any); await assert.rejects(ent.accion('guia', { mio: 39, rol: 'MIDDLE' }) as any);
+});
+
+const CLAVE = 'sk-ant-' + 'x'.repeat(30);
+const conCoach = async (responde: Responde = deMentira(), extra: any = {}) => {
+  const { ent, almacen } = montar(fuenteDemo(Date.now()) as any, { demo: true }); await ent.paso(); await ent.accion('sincronizar', {}).catch(() => {});
+  let k = CLAVE; const escrito: string[] = [];
+  const c = new Coach({ almacen, llavero: { leer: () => k, guardar: x => { k = x; } }, fuentes: () => ent.fuentesCoach(), enPartida: () => false, cambia() {}, escribe: t => escrito.push(t), responde: () => responde, probar: async () => {}, ...extra });
+  return { c, d: almacen.datos, escrito, ent, id: String(almacen.datos.partidas.find(p => p.rol === 'TOP' && p.repaso?.mal.length)!.id), clave: () => k };
+};
+test('coach: lo que se manda lleva los datos y no quién eres', async () => {
+  const { d, ent, id } = await conCoach(), f = { ...ent.fuentesCoach(), yo: 'Pepito Grillo#EUW' }, p = d.partidas.find(p => String(p.id) === id)!;
+  d.diario[id] = { animo: 2, error: 'Tilt', nota: 'Pepito Grillo se tiltea' };
+  const t = contexto(f, id), g = contexto(f, GENERAL);
+  for (const x of ['Sus números', 'Oro contra su rival', 'Sus muertes', 'Fallos que ha marcado', 'se tiltea', `${p.k}/${p.d}/${p.a}`]) assert.ok(t.includes(x), x);
+  assert.ok(g.includes('# Top') && g.includes('Últimas') && g.includes('Rango'));
+  for (const x of [t, g]) { assert.ok(!x.includes(d.puuid) && !x.includes('Pepito') && !x.includes(id)); assert.ok(!/undefined|NaN|\[object|null/.test(x), x); assert.ok(x.length < 14000, String(x.length)); }
+  assert.throws(() => contexto(f, '1')); d.partidas = []; assert.throws(() => contexto(f, GENERAL), /Aún no hay/);
+});
+test('coach: guarda la charla, solo añade al final y suma lo gastado', async () => {
+  const vistos: any[] = [], { c, d, escrito, id } = await conCoach(async (l, w) => { vistos.push(structuredClone(l)); w('Hola'); w(' [1:20]'); return { dolares: .1 }; });
+  await c.preguntar(id, 'uno'); await c.preguntar(id, 'dos');
+  assert.deepEqual(d.charlas[id].turnos.map(t => t.texto), ['uno', 'Hola [1:20]', 'dos', 'Hola [1:20]']);
+  assert.deepEqual(vistos[1].slice(0, 1), vistos[0]); assert.deepEqual(vistos[1].map((m: any) => m.role), ['user', 'assistant', 'user']);
+  assert.ok(vistos[0][0].content.endsWith('uno') && vistos[0][0].content.startsWith('<resumen>')); assert.deepEqual(escrito.slice(0, 2), ['Hola', 'Hola [1:20]']);
+  assert.ok(Math.abs(c.estado().gastado - .2) < 1e-9); assert.equal(c.estado().escribiendo, null);
+  c.ponerTope(.5); d.gastoCoach.dolares = .5; await assert.rejects(c.preguntar(id, 'tres'), /tope/);
+  d.gastoCoach.mes = '2020-1'; assert.equal(c.estado().gastado, 0); await c.preguntar(id, 'tres'); // mes nuevo
+  c.borrar(id); assert.equal(d.charlas[id], undefined); assert.throws(() => c.ponerTope('')); assert.throws(() => c.ponerTope('hola'));
+});
+test('coach: ni en partida, ni sin clave, ni dos a la vez; y se puede parar', async () => {
+  await assert.rejects((await conCoach(undefined, { enPartida: () => true })).c.preguntar(GENERAL, 'x'), /partida/);
+  const { c, d, clave } = await conCoach((_l, w, para) => new Promise((_ok, no) => { w('A medias'); para.addEventListener('abort', () => no(Error('fuera'))); }));
+  const a = c.preguntar(GENERAL, 'x'); await assert.rejects(c.preguntar(GENERAL, 'y'), /Espera/); c.parar(); await a;
+  assert.equal(d.charlas[GENERAL].turnos[1].corte, 'parado'); assert.ok(d.gastoCoach.dolares > 0);
+  await assert.rejects(c.ponerClave('hola'), /no parece/); c.quitarClave(); assert.equal(clave(), ''); await assert.rejects(c.preguntar(GENERAL, 'x'), /clave/);
+  const mal = await conCoach(async () => { throw Error('roto'); }); await assert.rejects(mal.c.preguntar(GENERAL, 'x'), /roto/); assert.equal(mal.d.charlas[GENERAL], undefined); assert.equal(mal.d.gastoCoach.dolares, 0);
+  assert.ok(!JSON.stringify(mal.d).includes(CLAVE));
+});
+test('coach: lo que sale por la red es lo que pide la API, y los errores se entienden', async () => {
+  let pide: any, cab: any, modo = 200;
+  const srv = servidorHttp((q, r) => { let b = ''; q.on('data', x => b += x).on('end', () => {
+    if (modo !== 200) { r.writeHead(modo, { 'content-type': 'application/json', 'x-should-retry': 'false' }); r.end(JSON.stringify({ type: 'error', error: { type: 'x', message: 'Your credit balance is too low' } })); return; }
+    if (q.method === 'GET') { r.writeHead(200, { 'content-type': 'application/json' }); r.end('{"id":"claude-opus-5-6","type":"model"}'); return; }
+    pide = JSON.parse(b); cab = q.headers; r.writeHead(200, { 'content-type': 'text/event-stream' });
+    const s = (x: any) => r.write(`event: ${x.type}\ndata: ${JSON.stringify(x)}\n\n`);
+    s({ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-6', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 1 } } });
+    s({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); s({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Vale' } }); s({ type: 'content_block_stop', index: 0 });
+    s({ type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 500 } }); s({ type: 'message_stop' }); r.end();
+  }); });
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(srv.address() as any).port}`, va = (t: string[] = []) => conClaude(CLAVE, url)([{ role: 'user', content: 'x' }], w => t.push(w), new AbortController().signal);
+  try {
+    const t: string[] = [], x = await va(t); assert.deepEqual(t, ['Vale']); assert.ok(Math.abs(x.dolares - .014) < 1e-9);
+    assert.equal(pide.model, 'claude-opus-5-6'); assert.equal(pide.stream, true); assert.equal(pide.fallbacks, 'default'); assert.equal(cab.authorization, 'Bearer ' + CLAVE); assert.match(cab['anthropic-beta'], /server-side-fallback-2026-07-01/);
+    for (const k of ['temperature', 'thinking', 'betas']) assert.ok(!(k in pide), k);
+    await probarClave(CLAVE, url);
+    for (const [n, re] of [[401, /no vale/], [402, /saldo/], [400, /credit balance/], [429, /límite/], [529, /saturado/]] as const) { modo = n; const f = await va().then(() => null, porque); assert.match(f!, re); assert.ok(!f!.includes(CLAVE)); }
+  } finally { srv.close(); srv.closeAllConnections(); }
+  assert.match(await va().then(() => '', porque), /internet/); assert.equal(cuesta({ input_tokens: 1e6, output_tokens: 0 }), 4);
 });
