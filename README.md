@@ -7,6 +7,7 @@ cliente en tu PC: sin clave de Riot, sin cuentas y sin mandar tus datos fuera (s
 
 - **Inicio:** tu foco (la métrica más lejos de su meta), medias, evolución, LP, y qué cambia cuando ganas o pierdes.
 - **Partidas:** qué mejorar en cada una, oro contra tu rival minuto a minuto, tus muertes y un diario.
+- **Campeones:** la guía de cada uno de los tuyos sin estar en partida: cuándo es fuerte, combos, errores, habilidades, supports y cómo jugar contra cada rival.
 - **Draft:** se abre sola en selección. Deduce el rol de cada rival (por lo que se juega en tus partidas y lo que recomienda
   Riot) y te saca tu matchup; cuando el cliente enseña los roles de verdad, usa esos.
   Te recomienda pick entre tus campeones: cómo los juegas, tu línea, el rival, si vas a ciegas, tu equipo y el suyo.

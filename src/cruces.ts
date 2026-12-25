@@ -93,3 +93,6 @@ export const duelo = (a: number, b: number): number | null => CRUZ[a]?.[b] ?? (C
 export const cruceDe = (a: number, b: number): number | null => CRUZ[a]?.[b] != null ? CRUZ[a][b] - (MEDIA[a] - 50) : CRUZ[b]?.[a] != null ? 100 - CRUZ[b][a] + (MEDIA[b] - 50) : null;
 export const contraSop = (mio: number, sop: number): number | null => CONTRA[mio]?.[sop] ?? null;
 export const conSop = (mio: number, socio: number): number | null => CON[mio]?.[socio] ?? null;
+/** Lo que gana en general, en % */
+export const mediaDe = (m: number): number | null => MEDIA[m] ?? null;
+export const RIVALES_DE = (m: number): number[] => Object.keys(CRUZ[m] ?? {}).map(Number);

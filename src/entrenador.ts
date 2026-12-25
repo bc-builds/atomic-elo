@@ -22,6 +22,7 @@ import { habilidadesDe, subirAhora } from './habilidades';
 import { AVISOS, Voz } from './voz';
 import { aconsejar, Consejero, seguir, verRivales } from './viva';
 import { cifras, cruceDe } from './cruces';
+import { guiaDe } from './guias';
 import { candidatos, recomendar, situacion } from './picks';
 import { cuantas, enSesion } from './sesion';
 import { crear, esFallo, FALLOS, progreso, revisar, veces, type Fallo } from './objetivo';
@@ -710,6 +711,12 @@ export class Entrenador {
         await this.calcular();
         this.o.cambia();
         return;
+      case 'guia': {
+        const mio = Number(x.mio) || 0, rival = Number(x.rival) || 0;
+        if (!mio) throw Error('Elige un campeón.');
+        await this.traerFichas([mio, rival].filter(Boolean));
+        return guiaDe({ mio, rol: rol(x.rol), rival, fichas: this.fichas, partidas: this.d.partidas, puuid: this.d.puuid, nombre: this.llama });
+      }
       case 'opciones': return this.build ? opcionesDe(this.build, this.objetos, Number(x.de)) : [];
       case 'cambiarObjeto': {
         const b = this.build, de = Number(x.de), a = Number(x.a);

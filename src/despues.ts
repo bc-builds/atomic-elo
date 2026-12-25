@@ -34,7 +34,7 @@ const MIOS: Record<number, Mio> = {
   81: { banda: 0, fuerza: [5, 4, 3], busca: 'cerca', pico: 'Con la Fuerza de trinidad y la Muramana. Tu rato es del 15 al 28: juega objetivos ahí.',
     solo: 'Es de los pocos ADC que pueden coger la lateral, porque la E te saca. Guárdala siempre para eso.', pelea: 'Desgasta con la Q antes de que empiece: si llegan con media vida, ya la habéis ganado. No uses la E hacia ellos.', delante: 'Aprieta ya: ponte antes en cada dragón y castígalos al llegar. Luego otros tiradores te pasan.', detras: 'Q de lejos y R para limpiar oleadas. Evita la pelea abierta y busca pillar a uno.' },
   804: { banda: -2, fuerza: [3, 4, 5], busca: 'cerca', pico: 'Con tres objetos y la R lista. No pelees por nada grande sin ella.',
-    solo: 'Solo oleadas en tu mitad: sin la R casi no tienes cómo salir.', pelea: 'Activa la Q cuando estén juntos, que salpica. La R, al empezar la pelea de verdad: son 15 segundos, no los gastes andando.', delante: 'Marca el ritmo con tu R: cada vez que la tengas, buscad un objetivo.', detras: 'Limpia con la Q, no pelees sin la R y espera al tercer objeto.' },
+    solo: 'Solo oleadas en tu mitad: sin la R casi no tienes cómo salir.', pelea: 'Deja que choquen los tuyos y espera a que gasten el control. La R primero, con la Q apagada: ella la enciende y la mantiene. Son 15 segundos, no los gastes andando.', delante: 'Marca el ritmo con tu R: cada vez que la tengas, buscad un objetivo.', detras: 'Limpia con la Q, no pelees sin la R y espera al tercer objeto.' },
   157: { banda: 1, fuerza: [3, 5, 5], busca: 'atras', pico: 'Con el Arcoescudo y el Filo infinito. Con esos dos ya decides peleas.',
     solo: 'No eres un tirador normal: tú sí puedes ir a la lateral. Empuja y vuelve con la E entre minions.', pelea: 'No entres hasta que alguien levante. Pon el muro para su tirador y entra con la R donde haya más gente.', delante: 'Presiona una lateral y júntate cuando haya objetivo. Con un equipo que levante, cinco contra cinco.', detras: 'Farmea hasta los dos objetos. Mientras, tu muro ya vale mucho: úsalo para salvar a los tuyos.' },
   42: { banda: -1, fuerza: [4, 5, 4], busca: 'cerca', pico: 'Con el Segador de esencia, la Recaudadora y el Filo infinito: dos cohetes y no se atreven a acercarse.',
@@ -59,6 +59,7 @@ const ESCALA: Record<number, number> = Object.fromEntries(([
 const LIMPIAN = new Set([115, 34, 101, 61, 112, 910, 90, 134, 268, 45, 99, 103, 15, 51, 222, 42, 711, 163, 3, 30, 74, 147, 50, 136, 69, 21, 800, 18, 221, 901]);
 /** Los que van a irse a una lateral a tirar torres */
 const LATERALES = new Set([114, 24, 164, 23, 83, 48, 75, 14, 887, 39, 777, 92, 420, 77, 2]);
+export const deDespues = (c: number) => MIOS[c] ?? null;
 export const CON_DESPUES = Object.keys(MIOS).map(Number);
 
 const TRAMOS = [{ cuando: 'Del 14 al 20', de: LINEA * 60, a: 1200 }, { cuando: 'Del 20 al 30', de: 1200, a: 1800 }, { cuando: 'A partir del 30', de: 1800, a: Infinity }];

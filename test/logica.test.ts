@@ -29,6 +29,7 @@ import { permitir, ponerLinea, verEn } from '../src/repeticion';
 import { CON_PLAN, planDeLinea } from '../src/linea';
 import { colocar, elegirHechizos, leerHechizos } from '../src/hechizos';
 import { importar, leerRunas, nombrePagina, ordenar, recomendarRunas } from '../src/runas';
+import { CON_GUIA, guiaDe } from '../src/guias';
 import { contar, ponSitios, probabilidades, repartir, ROLES } from '../src/roles';
 import { SITIOS } from '../src/sitios';
 import type { Fuente, Partida, Vivo } from '../src/tipos';
@@ -1462,4 +1463,25 @@ test('roles: cifras de todos, y las que se bajan se miran antes de usarlas', () 
 test('roles: lo que juegas tú no dice dónde va el del rival', () => {
   const l = Array.from({ length: 60 }, () => p({ campeon: 157, roles: [[157, 'BOTTOM'], [122, 'TOP']] })), v = contar(l);
   assert.equal(v.get(157), undefined); assert.equal(v.get(122)!.TOP, 60); assert.equal(repartir([{ campeon: 157, real: null }], v, {})[0].rol, 'MIDDLE');
+});
+
+test('guía: los trece tienen de todo, y sin partidas ni cliente no se rompe', () => {
+  assert.deepEqual([...CON_GUIA].sort(), [...SERIE_POOL.TOP, ...SERIE_POOL.BOTTOM].sort());
+  const g = (mio: number, rol: any, extra: any = {}) => guiaDe({ mio, rol, fichas: {}, partidas: [], puuid: 'a', nombre: String, ...extra });
+  for (const [rol, l] of Object.entries(SERIE_POOL)) for (const c of l) {
+    const x = g(c, rol); assert.ok(x.es && x.ganas && x.momento && x.pico && x.pelea && x.habilidades, `${c}`); assert.equal(x.combos.length, 3); assert.equal(x.evita.length, 3); assert.equal(x.teclas.length, 5); assert.equal(x.fuerza.length, 6);
+    assert.equal(x.peores.length, 6); assert.equal(x.mejores.length, 6); assert.ok(x.peores[0].pct! < x.mejores[0].pct!); assert.equal(x.plan, null); assert.equal(x.parejas.bien.length, rol === 'BOTTOM' ? 4 : 0);
+    // lo que peor llevas nunca se queda sin nota propia
+    for (const p of x.peores.slice(0, 3)) assert.ok(g(c, rol, { rival: p.rival }).plan, `${c}:${p.rival}`);
+    for (const t of [x.es, x.ganas, ...x.combos.flat(), ...x.evita, ...x.teclas.map(t => t.texto)]) assert.ok(t.length < 190 && !/undefined|\s{2}/.test(t), t);
+  }
+  assert.equal(g(39, 'TOP', { rival: 58 }).plan!.cruce.startsWith('De tus cruces malos'), true);
+  const l = [p({ campeon: 39, rival: 58, gana: true }), p({ campeon: 39, rival: 58, gana: false }), p({ campeon: 39, rival: 9999, gana: true })], y = g(39, 'TOP', { partidas: l });
+  assert.deepEqual(y.tuyas, { n: 3, ganadas: 2 }); assert.deepEqual(y.vistos.map(v => [v.rival, v.n, v.ganadas]), [[58, 2, 1]]);
+  const raro = g(54, 'TOP'); assert.equal(raro.propia, false); assert.deepEqual(raro.fuerza, []); assert.ok(g(99, 'BOTTOM', { rival: 51 }));
+});
+test('guía: se pide desde la app y un rol raro no pasa', async () => {
+  const { ent } = montar(fuenteDemo(Date.now()) as any, { demo: true }); await ent.paso();
+  const g: any = await ent.accion('guia', { mio: 222, rol: 'BOTTOM', rival: 51 }); assert.equal(g.campeon, 222); assert.ok(g.plan.cruce);
+  await assert.rejects(ent.accion('guia', { mio: 0, rol: 'TOP' }) as any); await assert.rejects(ent.accion('guia', { mio: 39, rol: 'MIDDLE' }) as any);
 });

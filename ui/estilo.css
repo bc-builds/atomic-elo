@@ -322,3 +322,21 @@ h2.aparte { width: fit-content; margin: 34px 0 12px -10px; }
 .juegos { list-style: none; padding: 0; margin: 14px 0; }
 .juegos .accion { display: flex; align-items: center; gap: 10px; }
 .mando .parar { margin: 0 0 12px; }
+
+/* Guía de cada campeón */
+.mios { margin: 18px 0 22px; }
+.mios .accion { display: flex; align-items: center; gap: 10px; }
+.estudio .grande { font-size: 18px; line-height: 1.5; }
+.fuerza { list-style: none; display: grid; grid-template-columns: repeat(6, 1fr); margin: 8px 0 22px; padding: 0 1px 0 0; }
+.fuerza li { border: 1px solid var(--b); margin-right: -1px; padding: 10px 12px; font-size: 12px; }
+.fuerza i { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-top: 8px; }
+.fuerza b { height: 10px; border: 1px solid; }
+.fuerza .si { background: currentColor; }
+.fuerza .tope { background: var(--b); color: var(--n); }
+.cruces td:first-child, .cruces th:first-child { text-align: left; }
+.cruces td, .cruces th { padding: 6px 4px; }
+.teclado li { grid-template-columns: 40px 1fr; }
+.teclado .inv { justify-self: start; align-self: start; padding: 0 7px; }
+#contra { scroll-margin-top: 50px; }
+@media (max-width: 1000px) { .fuerza { grid-template-columns: repeat(3, 1fr); } .fuerza li { margin-bottom: -1px; } }
+.estudio ~ .pliegue .cruces { margin-bottom: 18px; }
