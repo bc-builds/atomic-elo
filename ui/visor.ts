@@ -1,10 +1,10 @@
 import { TEMAS } from '../src/semana';
 import type { Clip } from '../src/tipos';
+import { reloj } from '../src/texto';
+import { nuevo } from './nuevo';
 
 export interface Momento { t: number; que: 'mal' | 'bien' | 'muerte' | 'nota'; texto: string; consejo?: string; /** lo que influye en la partida */ peso?: number }
 const ANTES = 15, DESPUES = 8, RITMOS = [1, 1.5, 2, .5];
-const reloj = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
-const nuevo = <K extends keyof HTMLElementTagNameMap>(t: K, clase = '', texto = '') => { const x = document.createElement(t); x.className = clase; x.textContent = texto; return x; };
 
 /** Los ratos que se ven en «Lo importante», sin repetir lo que se pisa */
 export function ratos(l: Momento[]): { de: number; a: number }[] {
@@ -70,7 +70,7 @@ export class Visor {
   /** Lo coloca en su hueco, o lo quita si no hay */
   poner(hueco: Element | null, x: { clave: string; clips: Clip[]; momentos: Momento[] } | null) {
     if (!hueco || !x) { this.v.pause(); this.el.remove(); return; }
-    if (x.clave !== this.clave || x.clips.length !== this.clips.length) {
+    if (x.clave !== this.clave || x.clips.map(c => c.archivo).join() !== this.clips.map(c => c.archivo).join()) {
       this.clave = x.clave; this.clips = x.clips; this.soloEso = false; this.tres = []; this.fin = ''; this.dice.textContent = ''; this.cerrarNota();
       this.cargar(0, 0);
     }

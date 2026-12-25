@@ -1,7 +1,7 @@
 import type { Vivo } from '../src/tipos';
+import { reloj } from '../src/texto';
 import { mover as colocar, talla } from './capa';
 
-const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const uno = (n: number) => n.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 (window as any).elo.alVivo((v: Vivo, mover: boolean, _s: boolean, fuera: string[], tamano: number) => {
   const capa = document.getElementById('capa')!;

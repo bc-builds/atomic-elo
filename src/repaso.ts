@@ -1,4 +1,5 @@
 import type { Jugada, Repaso, Rol } from './tipos';
+import { lista, reloj } from './texto';
 
 // Repasa la partida con la línea de tiempo del cliente: no ve el vídeo, pero sabe quién mata a quién, dónde y cuándo, y el oro, el
 // nivel y los minions de cada minuto. Solo dice lo que esos datos aseguran; el resto se mira en la repetición
@@ -10,9 +11,7 @@ export interface Cinta {
   nombre: (campeon: number) => string; csMin: number;
 }
 
-const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const mil = (n: number) => Math.round(n).toLocaleString('es-ES', { useGrouping: true });
-const lista = (l: string[]) => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l.at(-1)}`;
 const veces = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 const MONSTRUOS: Record<string, [string, number]> = { DRAGON: ['el dragón', 1.5], BARON_NASHOR: ['el barón', 3], RIFTHERALD: ['el heraldo', 1], HORDE: ['las larvas', .7], ATAKHAN: ['Atakhan', 2] };
 const MAPA = 14900; // x + y en el río

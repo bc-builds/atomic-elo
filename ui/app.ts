@@ -1,5 +1,5 @@
-import { buscarCampeon, errores, evaluar, ganarPerder, listaCampeones, llano, lunes, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, recientes, TIER, ventajas, wr, type Nota } from '../src/analisis';
-import { CLAVES, CONSEJOS, distancia, formato, METRICAS } from '../src/metricas';
+import { buscarCampeon, errores, evaluar, ganarPerder, listaCampeones, llano, lunes, media, MINIMO, nombreTotal, porCampeon, porOrden, progreso, recientes, ventajas, wr, type Nota } from '../src/analisis';
+import { CLAVES, CONSEJOS, formato, METRICAS } from '../src/metricas';
 import { COLAS } from '../src/partida';
 import { ordenDe } from '../src/build';
 import { candidatos, DE, esFallo, FALLOS, ganadas, medibles, progreso as avance, veces, type Fallo } from '../src/objetivo';
@@ -16,7 +16,7 @@ import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/seman
 import type { Baneo, Build, Despues, Estado, Jugada, Leccion, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 import { POOL } from '../src/pool';
-import { enCorto } from '../src/aviso';
+import { reloj } from '../src/texto';
 import { contraMiElo, BASTAN } from '../src/elo';
 import { AVISOS } from '../src/voz';
 import { conQuien, cuantas, enSesion, resumirSesion, type Con } from '../src/sesion';
@@ -49,7 +49,6 @@ const pliegues = new Map<string, boolean>((() => { try { return JSON.parse(local
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const fecha = (t: number) => new Date(t).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
 const hora = (t: number) => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const pct = (n: number | null) => n == null ? '–' : Math.round(n) + '%';
 const campeon = (id: number | null) => id ? e.campeones[id]?.nombre ?? `Campeón ${id}` : 'sin rival';
 const cara = (id: number | null) => `<span class="cara" aria-hidden="true">${esc(id ? campeon(id).slice(0, 2) : '?')}${id && !e.demo ? `<span class="trama"><img src="champ://c${id}/" alt=""></span>` : ''}</span>`;
@@ -211,7 +210,7 @@ function panelElo(l: Partida[], r: MiRol) {
 function panelDiez() {
   const l = e.jugadores ?? [];
   if (!l.length) return '';
-  const lado = (mio: boolean) => `<table class="equipo diez"><thead><tr><th>${mio ? 'Tu equipo' : 'El suyo'}</th><th>Rango</th><th>Con él</th></tr></thead><tbody>${l.filter(j => j.mio === mio).map(j => `<tr><td><div class="quien">${cara(j.campeon)}<span>${esc(campeon(j.campeon))}${j.yo ? ' (tú)' : ''}${j.notas.length ? `<br><b>${esc(j.notas.join(', '))}</b>` : ''}</span></div></td><td>${j.oculto ? 'Oculto' : esc(j.rango) || (j.yo ? '' : 'Sin rango')}</td><td>${j.n ? `${j.con} de ${j.n}${j.gana == null ? '' : `, ${j.gana}%`}` : ''}</td></tr>`).join('')}</tbody></table>`;
+  const lado = (mio: boolean) => `<table class="equipo diez"><thead><tr><th>${mio ? 'Tu equipo' : 'El suyo'}</th><th>Rango</th><th>Con él</th></tr></thead><tbody>${l.filter(j => j.mio === mio).map(j => `<tr><td><div class="quien">${cara(j.campeon)}<span>${esc(campeon(j.campeon))}${j.yo ? ' (tú)' : ''}${j.notas.length ? `<br><b>${esc(j.notas.join(', '))}</b>` : ''}</span></div></td><td>${j.oculto ? 'Oculto' : esc(j.rango) || (j.yo ? '' : j.n ? 'Sin rango' : 'Sin datos')}</td><td>${j.n ? `${j.con} de ${j.n}${j.gana == null ? '' : `, ${j.gana}%`}` : ''}</td></tr>`).join('')}</tbody></table>`;
   return `<section class="panel"><h2>Los diez</h2><div class="mitades">${lado(true)}${lado(false)}</div><p class="pie">«Con él» son las que ha jugado con ese campeón de sus últimas 20, y cuántas gana. Los perfiles ocultos no se miran y no se guarda nada.</p></section>`;
 }
 /** Qué habilidad subir en cada nivel */

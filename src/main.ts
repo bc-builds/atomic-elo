@@ -28,7 +28,8 @@ let clicAntes = false, agarre: { capa: Capa; x: number; y: number } | null = nul
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'champ', privileges: { standard: true, secure: true } }, { scheme: 'vod', privileges: { standard: true, secure: true, stream: true } }]);
 app.setAppUserModelId('app.atomicelo');
-if (!app.requestSingleInstanceLock()) app.quit();
+const unica = app.requestSingleInstanceLock();
+if (!unica) app.quit();
 app.on('second-instance', () => { ventana?.restore(); ventana?.focus(); });
 
 const web = { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false };
@@ -39,6 +40,7 @@ const cerrar = (v: BrowserWindow) => {
 };
 
 app.whenReady().then(() => {
+  if (!unica) return; // al abrirla dos veces, la segunda no toca nada: podría cerrar el vídeo que está grabando la primera
   const almacen = new Almacen(demo ? null : app.getPath('userData'));
   if (demo) { almacen.datos.rangos = rangosDemo(); almacen.datos.chequeos = { 5047: CHEQUEO_DEMO }; }
   const fuente = demo ? fuenteDemo(Date.now(), process.argv.includes('--partida') ? 'InProgress' : process.argv.includes('--sala') ? 'None' : 'ChampSelect') : null;
@@ -216,7 +218,7 @@ app.whenReady().then(() => {
       }
       if (que === 'videoBorrar') {
         const clave = String(x.clave), { response } = await dialog.showMessageBox(ventana!, { type: 'none', message: '¿Borrar el vídeo de esta partida?', detail: 'No se puede recuperar. El repaso se queda.', buttons: ['Borrar', 'Cancelar'], defaultId: 1, cancelId: 1 });
-        if (response === 0) { grabador.borrar(clave); ventana?.webContents.send('cambia'); }
+        if (response === 0) { if (!grabador.borrar(clave)) throw Error('Windows no deja borrarlo. Ciérralo si lo tienes abierto en otro programa.'); ventana?.webContents.send('cambia'); }
         return { ok: true, valor: response === 0 };
       }
       if (que === 'elegirCarpeta') {
@@ -249,7 +251,7 @@ app.whenReady().then(() => {
 
   actualizador.empezar();
   if (!demo) seguirParche(app.getPath('userData'), u => net.fetch(u, { cache: 'no-cache' }), () => ventana?.webContents.send('cambia'));
-  const bucle = (f: () => Promise<number | void>, ms: number) => { const sig = () => void f().catch(() => ms).then(e => setTimeout(sig, e || ms)); sig(); };
+  const bucle = (f: () => Promise<number | void>, ms: number) => { const sig = () => void f().catch(e => { apuntar(`bucle: ${(e as Error).stack?.split('\n').slice(0, 2).join(' ')}`); return ms; }).then(e => setTimeout(sig, e || ms)); sig(); };
   bucle(() => entrenador.paso(), 3000);
   bucle(() => entrenador.pasoVivo(), 1000);
   setInterval(() => {

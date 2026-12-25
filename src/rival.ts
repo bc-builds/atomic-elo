@@ -15,7 +15,7 @@ export function elRival(s: any, yo: string, campeon: number): { puuid: string; c
   const g = s?.gameData, equipos: any[][] = [g?.teamOne ?? [], g?.teamTwo ?? []], mio = equipos.findIndex(e => e.some(p => p?.puuid === yo));
   if (mio < 0) return null;
   const rol = aRol(equipos[mio].find(p => p.puuid === yo).selectedPosition), ellos = equipos[1 - mio], porRol = rol ? ellos.filter(p => aRol(p.selectedPosition) === rol) : [];
-  const x = campeon ? ellos.find(p => p.championId === campeon) : porRol.length === 1 ? porRol[0] : null;
+  const x = campeon && ellos.find(p => p.championId === campeon) || (porRol.length === 1 ? porRol[0] : null);
   return x ? { puuid: String(x.puuid ?? ''), campeon: x.championId } : null;
 }
 

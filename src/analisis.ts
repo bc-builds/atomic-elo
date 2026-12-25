@@ -50,14 +50,6 @@ export function porOrden(partidas: Partida[]) {
   for (const s of sesiones(partidas)) s.forEach((p, i) => g[Math.min(i, 4)].push(p));
   return g.map((p, i) => ({ nombre: i === 4 ? '5.ª o más' : `${i + 1}.ª`, n: p.length, wr: wr(p) }));
 }
-/** Derrotas seguidas en la sesión abierta; 0 si ya has descansado */
-export function rachaMala(partidas: Partida[], ahora: number) {
-  const s = sesiones(partidas).at(-1);
-  if (!s || ahora - fin(s.at(-1)!) > DESCANSO) return 0;
-  const i = s.findLastIndex(p => p.gana);
-  return s.length - 1 - i;
-}
-
 export function porCampeon(partidas: Partida[]) {
   const g = Map.groupBy(partidas, p => p.campeon);
   // se acerca al 50 % con pocas partidas, para que un 2 de 2 no salga el primero

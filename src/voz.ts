@@ -1,4 +1,5 @@
 import type { Compra, Consejo, Vivo } from './tipos';
+import { lista } from './texto';
 import { yoEnVivo } from './vivo';
 
 // Lo que se dice en voz alta durante la partida: lo que ya sale en el overlay, en el marcador o en tu plan. Nunca algo que el juego no enseñe,
@@ -26,7 +27,6 @@ const ANTES = 60, CADA_ORO = 120, CADA_VISION = 240, HASTA_PLAN = 100, SEGUNDOS_
 // si se juntan varias, primero lo que caduca antes
 const ORDEN = ['muerte', 'objetivos', 'sale', 'sube', 'sucesos', 'recuerda', 'plan', 'cambio', 'compra', 'oro', 'cs', 'vision'], VALE: Record<string, number> = { muerte: 6, sube: 5, sale: 10, objetivos: 10, recuerda: 40, plan: 60 };
 const minutos = (s: number) => { const m = Math.max(1, Math.round(s / 60)); return m === 1 ? '1 minuto' : `${m} minutos`; };
-const lista = (l: string[]) => l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0] ?? '';
 const EL: Record<string, string> = { 'Dragón ancestral': 'Ya está el dragón ancestral.', Dragón: 'Ya está el dragón.', Larvas: 'Ya están las larvas.', Heraldo: 'Ya está el heraldo.', Barón: 'Ya está el barón.' };
 const daPara = (c?: Compra | null) => c?.comprar.length ? `Te da para ${lista([...new Set(c.comprar.map(p => p.nombre))].slice(0, 3))}.` : '';
 

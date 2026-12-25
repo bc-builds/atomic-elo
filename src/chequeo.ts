@@ -1,10 +1,10 @@
 import type { Apunte, Partida, Prueba, Rol, Video } from './tipos';
+import { reloj } from './texto';
 
 // Qué ha funcionado de la app en cada partida. Se apunta mientras pasa y se compara con lo que da luego el juego.
 // Lo que no se puede comprobar se dice; nunca cuenta como bueno
 
 export const GUARDA = 40; // partidas
-const min = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const ROL: Record<Rol, string> = { TOP: 'top', JUNGLE: 'jungla', MIDDLE: 'mid', BOTTOM: 'ADC', UTILITY: 'support' };
 
 export function chequear(x: { a: Apunte; p?: Partida; video?: Video; nombre: (c: number) => string; /** el vídeo o el historial aún pueden llegar */ pronto?: boolean }): Prueba[] {
@@ -74,7 +74,7 @@ export function chequear(x: { a: Apunte; p?: Partida; video?: Video; nombre: (c:
   // vídeo
   const seg = x.video?.clips.reduce((s, c) => s + c.dur, 0) ?? 0;
   if (!on.grabar) pon('Vídeo', 'no', 'No tienes puesto grabar.');
-  else if (seg) pon('Vídeo', !dur || seg >= dur * .85 || a.tarde ? 'bien' : 'mal', `${min(seg)}${dur ? ` de ${min(dur)}` : ''}.${a.video ? ` ${a.video}` : ''}`);
+  else if (seg) pon('Vídeo', !dur || seg >= dur * .85 || a.tarde ? 'bien' : 'mal', `${reloj(seg)}${dur ? ` de ${reloj(dur)}` : ''}.${a.video ? ` ${a.video}` : ''}`);
   else pon('Vídeo', x.pronto ? 'no' : 'mal', a.video || (x.pronto ? 'Se está guardando.' : 'No hay vídeo de esta partida, y no se ha avisado de ningún fallo. Si lo borraste tú, no cuentes esto.'));
   // el repaso
   if (p) pon('Repaso', p.repaso?.hay ? 'bien' : 'mal', p.repaso?.hay ? 'Hecho, con la línea de tiempo.' : 'El cliente no ha dado la línea de tiempo.');

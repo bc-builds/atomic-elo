@@ -1,4 +1,5 @@
 import { planDeBot } from './bot';
+import { lista } from './texto';
 import type { Golpe, LineaBot, Partida, Plan, Rol } from './tipos';
 
 // La línea de abajo, jugada contra planeada: qué tocaba en cada tramo, qué pasó y si fue en el 2 contra 2 o vino alguien más.
@@ -33,7 +34,6 @@ export function leerBot(c: { cuadros: any[]; dur: number; yo: number; rival: num
   return { socio: id(socio), sop: id(sop), niveles: [llega(3), llega(6)], oro, golpes };
 }
 
-const lista = (l: string[]) => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l.at(-1)}`;
 const oroDe = (n: number) => `${n > 0 ? '+' : ''}${Math.round(n)}`, veces = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 export interface TramoBot { cuando: string; toca: 'pelea' | 'igual' | 'cuidado' | null; va: 'bien' | 'mal' | ''; texto: string; de: number; a: number }
 export interface RepasoBot { tramos: TramoBot[]; /** tus muertes y las de tu support que cuentan */ muertes: { t: number; texto: string; consejo: string }[]; bien: { t: number; texto: string }[]; resumen: string; consejo: string }

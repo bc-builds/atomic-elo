@@ -1,10 +1,10 @@
 import type { Clip } from '../src/tipos';
+import { reloj } from '../src/texto';
+import { nuevo } from './nuevo';
 
 /** Una muerte con vídeo: de qué partida, en qué archivo y qué se puede sacar de ella */
 export interface Toma { clave: string; t: number; clip: Clip; cab: string; texto: string; consejo: string; causa: string }
 const ANTES = 15, DESPUES = 8;
-const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const nuevo = <K extends keyof HTMLElementTagNameMap>(t: K, clase = '', texto = '') => { const x = document.createElement(t); x.className = clase; x.textContent = texto; return x; };
 
 /** Tus muertes una detrás de otra, aunque sean de partidas distintas. Como el visor, es siempre el mismo elemento */
 export class Carrete {

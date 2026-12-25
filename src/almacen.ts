@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 import { METAS } from './metricas';
 import { POOL } from './pool';
+import { apuntar } from './registro';
 import type { Datos } from './tipos';
 
 const ADC = POOL.BOTTOM; // Vayne, Kai'Sa, Jinx, Ezreal, Yunara, Yasuo y Corki
@@ -13,6 +14,7 @@ export const vacio = (): Datos => ({
 export class Almacen {
   datos: Datos;
   private archivo: string;
+  private otra: ReturnType<typeof setTimeout> | null = null;
   constructor(private carpeta: string | null) {
     this.archivo = carpeta ? join(carpeta, 'datos.json') : '';
     this.datos = vacio();
@@ -34,8 +36,14 @@ export class Almacen {
   }
   guardar() {
     if (!this.carpeta) return;
-    mkdirSync(this.carpeta, { recursive: true });
-    writeFileSync(this.archivo + '.tmp', JSON.stringify(this.datos));
-    renameSync(this.archivo + '.tmp', this.archivo);
+    try {
+      mkdirSync(this.carpeta, { recursive: true });
+      writeFileSync(this.archivo + '.tmp', JSON.stringify(this.datos));
+      renameSync(this.archivo + '.tmp', this.archivo);
+    } catch (e) { // el antivirus puede tenerlo cogido un momento, o no quedar disco: se vuelve a probar
+      apuntar(`guardar: ${(e as Error).message}`);
+      this.otra ??= setTimeout(() => { this.otra = null; this.guardar(); }, 700);
+      this.otra.unref();
+    }
   }
 }

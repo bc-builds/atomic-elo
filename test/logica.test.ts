@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { Almacen } from '../src/almacen';
 import { armar, BASES, conjuntos, gruposDe, ordenDe, leerFicha, leerObjetos } from '../src/build';
 import { OBJETOS } from '../src/demo-objetos';
 import { botasGratis, comprar, pendientes } from '../src/compra';
-import { buscarCampeon, evaluar, ganarPerder, listaCampeones, lpTotal, lunes, nombreTotal, ordenarPool, porCampeon, progreso, rachaMala, sesiones } from '../src/analisis';
+import { buscarCampeon, evaluar, ganarPerder, listaCampeones, lpTotal, lunes, nombreTotal, ordenarPool, porCampeon, progreso, sesiones } from '../src/analisis';
 import { fuenteDemo, vivoDemo, vivoLleno } from '../src/demo';
 import { Entrenador, leerDraft, leerTurno } from '../src/entrenador';
 import { buscarCliente } from '../src/lcu';
@@ -99,9 +99,6 @@ test('ganar/perder pide un mínimo de partidas', () => {
 });
 test('racha mala: solo la sesión abierta', () => {
   const H = 3_600_000, l = [p({ fecha: 0 }), p({ fecha: H, gana: false }), p({ fecha: 2 * H, gana: false })];
-  assert.equal(rachaMala(l, 2.6 * H), 2);
-  assert.equal(rachaMala(l, 9 * H), 0);
-  assert.equal(rachaMala([], 0), 0);
   assert.equal(sesiones([...l, p({ fecha: 10 * H })]).length, 2);
 });
 test('un 2 de 2 no pasa por delante de un 60% en 20', () => {
@@ -1382,4 +1379,72 @@ test('sesión: se elige, se acaba y avisa una sola vez', async () => {
   const { ent, almacen, avisos } = montar(f); await ent.accion('sesion', { tope: 3 }); assert.equal(almacen.datos.sesion.tope, 3); assert.ok(almacen.datos.sesion.puesta > 0); await assert.rejects(ent.accion('sesion', { tope: 0 })); await assert.rejects(ent.accion('sesion', { tope: 99 }));
   const ya = Date.now(); almacen.datos.puuid = 'yo'; almacen.datos.partidas = tanda('ggg', ya - 2.2 * HORA, { puuid: 'yo' }); (ent as any).mirarRacha(); (ent as any).mirarRacha(); assert.equal(avisos.length, 1);
   await ent.accion('sesionFuera', {}); assert.equal(almacen.datos.sesion.tope, 0); assert.ok(almacen.datos.sesion.cerrada >= ya);
+});
+
+// ---- repaso: lo que solo pasa cuando algo falla ----
+const enSala = (cambia: (r: string) => any = () => undefined) => { const g = fuenteDemo(Date.now()), x = { fase: 'ChampSelect' }; return { x, f: { ...g, get: async (r: string) => { if (r.endsWith('gameflow-phase')) return x.fase; const y = cambia(r); return y === undefined ? g.get(r) : y; } } as any }; };
+test('los diez: salen aunque el rival falle, y si no salen se vuelve a probar', async () => {
+  let falla = true;
+  const { x, f } = enSala(r => { if (r.includes('/summoners/puuid/1a2b3c4d-rival-demo')) throw Error('no'); }), { ent } = montar(f, { demo: true });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); x.fase = 'InProgress'; await ent.paso(); await esperar(() => ent.estado().jugadores!.length === 10);
+  const y = enSala(r => falla && r.includes('/summoners/puuid/') ? { privacy: 'PRIVATE' } : r === '/lol-gameflow/v1/session' && falla ? { map: { id: 11 }, gameData: { gameId: 6000, queue: { id: 420 }, teamOne: [], teamTwo: [] } } : undefined), b = montar(y.f, { demo: true }).ent;
+  await b.paso(); await esperar(() => !b.estado().sincronizando); y.x.fase = 'InProgress'; await b.paso(); await new Promise(r => setTimeout(r, 20)); falla = false; await b.paso(); await esperar(() => b.estado().jugadores!.length === 10 && !!b.estado().ficha);
+});
+test('la tarjeta de carga sale aunque el cliente tarde en decir la partida, y sin dejar chequeos de más', async () => {
+  let falla = true; const cartas: any[] = [], { x, f } = enSala(r => { if (falla && x.fase === 'InProgress' && r === '/lol-gameflow/v1/session') throw Error('no'); }), { ent, almacen } = montar(f, { demo: true, carga: (a: any) => cartas.push(a) });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); x.fase = 'InProgress'; await ent.paso(); await ent.paso(); falla = false; await ent.paso();
+  assert.ok(cartas.length); assert.deepEqual(Object.keys(almacen.datos.chequeos), ['6000']); assert.ok(!almacen.datos.chequeos['6000']!.tarde);
+});
+test('si se cierra el cliente no se quedan en pantalla los jugadores de la partida', async () => {
+  let roto = false; const { x, f } = enSala(() => { if (roto) throw Error('cerrado'); }), { ent } = montar(f, { demo: true });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); x.fase = 'InProgress'; await ent.paso(); await esperar(() => ent.estado().jugadores!.length === 10);
+  const g = f.get; f.get = async (r: string) => { if (roto) throw Error('cerrado'); return g(r); }; roto = true; await ent.paso();
+  const e = ent.estado(); assert.deepEqual([e.ficha, e.jugadores, e.habilidades, e.lecciones, e.baneos], [null, [], null, [], []]);
+});
+test('un «sin respuesta» suelto no es que se haya cerrado el cliente', async () => {
+  let mudo = false; const { f } = enSala(), g = f.get, { ent } = montar({ ...f, get: async (r: string) => { if (mudo) throw Error('sin respuesta'); return g(r); } });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); mudo = true; await ent.paso(); assert.equal(ent.estado().conectado, true); assert.ok(ent.estado().draft);
+  await ent.paso(); await ent.paso(); assert.equal(ent.estado().conectado, false);
+});
+test('si los objetos o las runas no están al conectar, se piden otra vez', async () => {
+  let pronto = true; const { f } = enSala(r => { if (pronto && /items\.json|perks\/v1\/(perks|styles)/.test(r)) throw Error('404'); }), { ent } = montar(f);
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); assert.equal(ent.estado().build, null); pronto = false; await ent.paso(); await ent.paso();
+  assert.ok(ent.estado().build); assert.ok(ent.estado().runas);
+});
+test('mirar otro campeón en la app a media partida no cambia lo que dice el overlay', async () => {
+  const { x, f } = enSala(), { ent, capas } = montar(f, { demo: true });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); x.fase = 'InProgress'; await ent.paso(); await ent.pasoVivo(); await ent.pasoVivo();
+  const antes = capas.at(-1)!; assert.ok(antes.sube);
+  await ent.accion('elegir', { mio: 222, rival: 51, rol: 'BOTTOM' }); assert.equal(ent.estado().build!.mio, 222); await ent.pasoVivo();
+  assert.deepEqual(capas.at(-1)!.sube, antes!.sube); assert.deepEqual(capas.at(-1)!.recuerda, antes.recuerda);
+});
+test('dos cálculos a la vez: se queda el último que has pedido', async () => {
+  const { f } = enSala(), g = f.get, { ent } = montar({ ...f, get: async (r: string) => { if (r.includes('/champions/498.json')) await new Promise(r => setTimeout(r, 60)); return g(r); } }, { demo: true });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando);
+  const uno = ent.accion('elegir', { mio: 498, rival: 51, rol: 'BOTTOM' }); await new Promise(r => setTimeout(r, 20)); await Promise.all([uno, ent.accion('elegir', { mio: 145, rival: 51, rol: 'BOTTOM' })]);
+  assert.equal(ent.estado().build!.mio, 145); assert.equal(ent.estado().habilidades!.campeon, 145);
+});
+test('guardar: si Windows tiene el archivo cogido no revienta y lo vuelve a probar', async () => {
+  const c = mkdtempSync(join(tmpdir(), 'ae-')), a = new Almacen(c); mkdirSync(join(c, 'datos.json')); // una carpeta en su sitio: no se puede cambiar por el archivo
+  a.datos.puuid = 'x'; assert.doesNotThrow(() => a.guardar());
+  rmdirSync(join(c, 'datos.json')); await esperar(() => { try { return JSON.parse(readFileSync(join(c, 'datos.json'), 'utf8')).puuid === 'x'; } catch { return false; } });
+});
+test('voz: si la quitas un rato y la vuelves a poner, no suelta todo lo de antes', async () => {
+  let t = 700, n = 0; const dice: string[] = [], vivo = async () => { const j: any = vivoDemo(t); return { ...j, events: { Events: [...j.events.Events, ...Array.from({ length: n }, () => ({ EventName: 'InhibKilled', EventTime: t, InhibKilled: 'Barracks_T1_L1' }))] } }; };
+  const { ent, almacen } = montar(f, { vivo, decir: (x: string) => dice.push(x) }), a = almacen.datos.ajustes;
+  a.voz = ['sucesos']; await ent.pasoVivo(); a.voz = []; t = 900; n = 3; await ent.pasoVivo(); a.voz = ['sucesos']; t = 910; await ent.pasoVivo(); assert.deepEqual(dice, []); t = 911; n = 4; await ent.pasoVivo(); assert.match(dice[0], /inhibidor/); assert.equal(dice.length, 1);
+});
+test('un tirón de la partida no deja el overlay de objetos vacío hasta el final', async () => {
+  let hay = true; const { x, f } = enSala(), compras: any[] = [], { ent } = montar(f, { demo: true, vivo: async () => { if (!hay) throw Error('no'); return vivoDemo(); }, compras: (c: any) => compras.push(c) });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); x.fase = 'InProgress'; await ent.paso(); await ent.pasoVivo(); await ent.pasoVivo(); assert.ok(compras.at(-1));
+  hay = false; for (let i = 0; i < 3; i++) await ent.pasoVivo(); assert.equal(compras.at(-1), null); hay = true; await ent.pasoVivo(); await ent.pasoVivo(); assert.ok(compras.at(-1));
+});
+test('la tarjeta de carga aguanta si el cliente se cierra solo al empezar', async () => {
+  let roto = false; const cartas: any[] = [], { x, f } = enSala(), g = f.get, { ent } = montar({ ...f, get: async (r: string) => { if (roto) throw Error('cerrado'); return g(r); } }, { demo: true, carga: (a: any) => cartas.push(a) });
+  await ent.paso(); await esperar(() => !ent.estado().sincronizando); x.fase = 'InProgress'; await ent.paso(); assert.ok(cartas.at(-1)); roto = true; await ent.paso(); await ent.paso(); assert.ok(cartas.at(-1)); await ent.pasoVivo(); assert.equal(cartas.at(-1), null);
+});
+test('vídeo: si Windows no deja borrar uno, se queda apuntado y no tumba lo demás', () => {
+  const c = mkdtempSync(join(tmpdir(), 'ae-')), a = new Almacen(null), g = new Grabador({ carpeta: c, almacen: a, camara: {} as any, cambia() {}, avisar() {} });
+  mkdirSync(join(c, 'x.mp4')); mkdirSync(join(c, 'x.mp4', 'y')); a.datos.videos.k = { fecha: 1, clips: [{ archivo: 'x.mp4', de: 0, dur: 1, tam: 1 }] }; // borrar una carpeta también falla
+  assert.equal(g.borrar('k'), false); assert.equal(a.datos.videos.k.clips.length, 1); rmdirSync(join(c, 'x.mp4', 'y')); rmdirSync(join(c, 'x.mp4')); assert.equal(g.borrar('k'), true); assert.equal(a.datos.videos.k, undefined);
 });

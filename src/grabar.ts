@@ -160,14 +160,18 @@ export class Grabador {
     for (const [k, v] of l.slice(0, -1).sort((a, b) => Number(!!a[1].recortado) - Number(!!b[1].recortado))) {
       if (total <= this.d.ajustes.gigas * GB) return;
       if (v.fijo) continue;
-      total -= peso(v.clips);
-      this.borrar(k);
+      const p = peso(v.clips);
+      if (this.borrar(k)) total -= p;
     }
   }
-  borrar(clave: string) {
-    for (const c of this.d.videos[clave]?.clips ?? []) if (NOMBRE.test(c.archivo)) rmSync(this.ruta(c.archivo), { force: true });
-    delete this.d.videos[clave];
+  /** False si alguno está cogido por otro programa: se queda apuntado, para borrarlo otro día */
+  borrar(clave: string): boolean {
+    const v = this.d.videos[clave];
+    if (!v) return true;
+    v.clips = v.clips.filter(c => { if (NOMBRE.test(c.archivo)) try { rmSync(this.ruta(c.archivo), { force: true }); } catch (e) { apuntar(`vídeo: ${(e as Error).message}`); return true; } return false; });
+    if (!v.clips.length) delete this.d.videos[clave];
     this.o.almacen.guardar();
+    return !v.clips.length;
   }
 }
 
