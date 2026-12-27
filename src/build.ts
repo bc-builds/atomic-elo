@@ -44,15 +44,15 @@ const FONDO: Record<Clase, [number, number][]> = {
 };
 const BOTAS: Record<Clase, number> = { critico: 3006, impacto: 3006, letal: 3158, luchador: 0, tanque: 0, mago: 3020, magoLuchador: 3020 }; // 0: según el rival
 /** Base de cada campeón: tipo, primeros objetos, botas (0: según el rival) y otros que le van mejor de lo normal.
- *  Puesta a mano; tus partidas la van corrigiendo. Los seis primeros y los siete ADC de serie están contrastados con las estadísticas de Esmeralda+ del 16.24 */
+ *  Puesta a mano; tus partidas la van corrigiendo. Los seis primeros y los once ADC de serie están contrastados con las estadísticas de Esmeralda+ del 16.24 */
 export const BASES: Record<number, [Clase, number[], number?, [number, number][]?]> = {
   39: ['luchador', [3153, 3181], 0, [[3091, 4], [6333, 3.5], [3026, 3], [2517, 2]]], 164: ['luchador', [3078, 3074], 0, [[6333, 4], [3026, 2.5]]], 777: ['critico', [3153, 6673, 3031], 3006, [[6333, 3.5]]],
   10: ['mago', [3115, 2510, 3089], 3009], 36: ['tanque', [3083, 3084, 3748], 3009, [[3065, 3.5]]], 82: ['magoLuchador', [3116, 4633, 6653], 0],
   // ADC
-  222: ['critico', [2523, 3085, 3031]], 202: ['critico', [6676, 3031, 3094], 3009], 145: ['impacto', [6672, 3124, 3302]], 81: ['letal', [3078, 3004, 3161], 3158, [[6694, 4.5]]], 51: ['critico', [3032, 3031, 3094]],
+  222: ['critico', [2523, 3085, 3031]], 202: ['critico', [6697, 3046, 3031], 3009, [[3036, 6], [3094, 4.5]]], 145: ['impacto', [6672, 3124, 3302]], 81: ['letal', [3078, 3004, 3161], 3158, [[6694, 4.5]]], 51: ['critico', [3032, 3031, 3094]],
   22: ['critico', [3032, 3085, 3031]], 236: ['critico', [3508, 6675, 3031], 3158], 21: ['critico', [6676, 3031], 3009], 119: ['critico', [3072, 6676, 3031]], 18: ['critico', [3032, 3094, 3031]],
-  67: ['impacto', [3153, 3124, 3302]], 96: ['impacto', [3153, 3124, 3302]], 110: ['impacto', [3153, 3124, 3302]], 429: ['impacto', [3153, 3124, 3302]], 29: ['critico', [3032, 3085, 3031]],
-  15: ['critico', [3508, 6675, 3031]], 360: ['critico', [6676, 3031, 3072]], 498: ['critico', [3508, 6675, 3031]], 523: ['critico', [3032, 3031, 3085]], 895: ['critico', [3508, 3031, 3046]],
+  67: ['impacto', [3153, 3124, 3302]], 96: ['impacto', [3153, 3124, 3302]], 110: ['impacto', [3032, 2501, 3085], 3006, [[3053, 5], [6665, 4.5], [3036, 4], [3026, 3], [3302, 1], [3091, 1], [3124, 0], [3153, 0], [6672, 0], [3046, 0]]], 429: ['impacto', [3153, 3124, 3302]], 29: ['critico', [3032, 3085, 3031]],
+  15: ['critico', [3508, 6675, 3031]], 360: ['critico', [6676, 3031, 3072]], 498: ['critico', [3032, 6675, 3031], 3006, [[3036, 6]]], 523: ['critico', [6676, 3031, 3036], 3006, [[3085, 5], [3046, 3.5]]], 895: ['critico', [3508, 3031, 3046]],
   901: ['critico', [3508, 3094, 3031], 3158], 804: ['critico', [3032, 3085, 3031], 3008, [[6672, 2.4]]], 221: ['critico', [3032, 3085, 3031]], 42: ['critico', [3508, 6676, 3031], 3008], 166: ['critico', [6676, 3031]], 235: ['critico', [6676, 3094, 3031], 3009],
   // top
   266: ['luchador', [6610, 3071]], 24: ['luchador', [3078, 6610]], 58: ['luchador', [6692, 3071]], 86: ['luchador', [6631, 3071]], 122: ['luchador', [6631, 3742]],
@@ -69,14 +69,14 @@ export const BASES: Record<number, [Clase, number[], number?, [number, number][]
 const BASES_BOT: Record<number, number[]> = { 157: [6673, 3031, 6333] };
 /** Abajo tus ADC empiezan con Arco de Doran (16.24). A Yasuo la velocidad de ataque le acorta la Q: por eso también Grebas lo primero */
 const ARCO = [1086, 'La que más se usa abajo ahora'] as [number, string];
-const SALIDA_BOT: Record<number, [id: number, motivo: string]> = { 67: ARCO, 145: ARCO, 222: ARCO, 81: ARCO, 804: ARCO, 42: ARCO, 157: [1086, 'La velocidad de ataque te acorta la Q'] }, BOTAS_BOT: Record<number, number> = { 157: 0 };
+const SALIDA_BOT: Record<number, [id: number, motivo: string]> = { 67: ARCO, 145: ARCO, 222: ARCO, 81: ARCO, 804: ARCO, 42: ARCO, 523: ARCO, 498: ARCO, 110: ARCO, 202: [1120, 'La lleva casi todo el mundo con Jhin: la velocidad de ataque no te sirve'], 157: [1086, 'La velocidad de ataque te acorta la Q'] }, BOTAS_BOT: Record<number, number> = { 157: 0 };
 /** Arriba: con Yone la lleva el 85% (LoLalytics) */
 const SALIDA_TOP: typeof SALIDA_BOT = { 777: [1086, 'La velocidad de ataque te acorta la Q'] };
 // lo que la ficha del cliente no dice. 2 es mucho, 1 es algo
 const CURAN: Record<number, number> = { 266: 2, 16: 2, 8: 2, 517: 2, 50: 2, 36: 2, 350: 2, 37: 1, 267: 1, 19: 2, 233: 2, 9: 1, 420: 1, 114: 1, 2: 1, 360: 1, 106: 1, 154: 1, 122: 1, 141: 1, 200: 1, 234: 1, 39: 1, 887: 1, 235: 1, 895: 1, 23: 1, 77: 1, 11: 1, 58: 1, 44: 1, 147: 1, 902: 1, 75: 1 };
 const ESCUDAN: Record<number, number> = { 117: 2, 40: 2, 43: 2, 147: 2, 875: 2, 98: 1, 427: 2, 61: 1, 157: 1, 92: 1, 223: 2, 72: 1, 14: 2, 82: 2, 99: 1, 350: 1, 497: 1, 888: 1, 164: 1 };
 const PEGAN = new Set([157, 777, 23, 11, 24, 39, 114, 200, 234, 887, 48, 10]);       // cuerpo a cuerpo que viven del básico
-const NO_PEGAN = new Set([81, 202, 21, 110, 901, 42, 104]);                          // tiradores que viven de habilidades
+const NO_PEGAN = new Set([81, 202, 21, 901, 42, 104]);                          // tiradores que viven de habilidades
 const MELES_CRITICO = new Set([157, 777, 23, 895]), SOLO_A_DISTANCIA = new Set([3085, 3094]);
 /** El que va cuerpo a cuerpo no puede comprar algunos */
 export const esMele = (id: number): boolean => MELES_CRITICO.has(id) || !A_DISTANCIA.has(id) && !['critico', 'impacto', 'letal'].includes(BASES[id]?.[0] ?? '');

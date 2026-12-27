@@ -708,7 +708,7 @@ function campeones() {
   ${g.habilidades ? plegar('g.subir', `Empieza ${[...g.habilidades.empieza].join(', ')}`, panelHabilidades(g.campeon, g.habilidades)) : ''}
   ${g.parejas.bien.length ? pliegue('g.sops', 'Supports', `Lo mejor: ${g.parejas.bien.slice(0, 3).map(s => campeon(s.campeon)).join(', ')}`, `<section class="panel build"><div class="columnas">${sops('Con quién va bien', g.parejas.bien)}${sops('Con quién va mal', g.parejas.mal)}${sops('Los que más le molestan', g.parejas.cuidado)}</div><p class="pie">Puntos de victoria por encima o por debajo de lo normal para esos dos.</p></section>`) : ''}
   ${g.pelea ? pliegue('g.luego', 'Después de la línea', g.pelea, `<section class="panel build plan"><div class="columnas"><div>${punto('En pelea', g.pelea)}</div><div>${punto('Si vais por delante', g.delante)}</div><div>${punto('Si vais por detrás', g.detras)}</div></div></section>`) : ''}
-  <p class="pie">Los consejos están contrastados con las habilidades del parche 26.24 y con RiftMind. Los porcentajes son de partidas de verdad y se ponen al día solos.</p>`;
+  <p class="pie">Los consejos están contrastados con las habilidades del parche 26.24 y con RiftMind y MetaBot. Los porcentajes son de partidas de verdad y se ponen al día solos.</p>`;
 }
 
 const CORTES = { parado: 'La has parado aquí.', cortado: 'Se ha cortado aquí.', largo: 'Era tan larga que no ha cabido entera.', rechazo: 'No ha querido seguir por aquí.' };

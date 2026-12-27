@@ -880,16 +880,16 @@ test('cliente: lee el lockfile y se identifica por HTTPS', async () => {
   srv.closeAllConnections(); srv.close();
 });
 
-const SIETE = [67, 145, 222, 81, 804, 157, 42];
+const DE_BOT = [67, 145, 222, 81, 804, 157, 42, 523, 202, 498, 110];
 const bot = (mio: number, rival: number, socio = 0, sop = 0, extra: any = {}) => planDeBot({ mio, rival, rol: 'BOTTOM', socio, sop, fichas: {}, nombre: String, ...extra });
-test('plan de bot: los siete con y contra todos, sin huecos', () => {
-  assert.deepEqual([...CON_PLAN_BOT.mios].sort(), [...SIETE].sort());
-  for (const mio of SIETE) for (const rival of CON_PLAN_BOT.tiradores) for (const s of CON_PLAN_BOT.supports) {
+test('plan de bot: los once con y contra todos, sin huecos', () => {
+  assert.deepEqual([...CON_PLAN_BOT.mios].sort(), [...DE_BOT].sort());
+  for (const mio of DE_BOT) for (const rival of CON_PLAN_BOT.tiradores) for (const s of CON_PLAN_BOT.supports) {
     const p = bot(mio, rival, s, s)!;
     assert.equal(p.tramos.length, 3); assert.ok(p.golpes && p.combo && p.ola && p.momento && p.espera!.texto && p.bot!.con && p.bot!.consejo && p.bot!.ojo!.texto, `${mio} ${rival} ${s}`);
   }
-  for (const c of CON_PLAN_BOT.parejas) { const [a, b] = c.split('+').map(Number); assert.ok(SIETE.includes(a) && CON_PLAN_BOT.supports.includes(b), c); }
-  for (const c of CON_PLAN_BOT.cruces) { const [a, b] = c.split(':').map(Number); assert.ok(SIETE.includes(a) && (CON_PLAN_BOT.supports.includes(b) || CON_PLAN_BOT.tiradores.includes(b)), c); }
+  for (const c of CON_PLAN_BOT.parejas) { const [a, b] = c.split('+').map(Number); assert.ok(DE_BOT.includes(a) && CON_PLAN_BOT.supports.includes(b), c); }
+  for (const c of CON_PLAN_BOT.cruces) { const [a, b] = c.split(':').map(Number); assert.ok(DE_BOT.includes(a) && (CON_PLAN_BOT.supports.includes(b) || CON_PLAN_BOT.tiradores.includes(b)), c); }
 });
 test('plan de bot: el support cambia la línea, y con datos a medias no se inventa nada', () => {
   const q = (x: any) => x.tramos.map((t: any) => t.que);
@@ -910,7 +910,10 @@ test('bot: tus partidas con y contra cada support', () => {
 });
 test('ADC de serie: se ponen una vez y no pisan los tuyos', () => {
   const con = (ajustes: any) => { const c = mkdtempSync(join(tmpdir(), 'elo-')); writeFileSync(join(c, 'datos.json'), JSON.stringify({ ajustes })); return new Almacen(c).datos.ajustes.pool.BOTTOM; };
-  assert.deepEqual(con({ pool: { TOP: [39], BOTTOM: [] } }), SIETE); assert.deepEqual(con({ pool: { TOP: [39], BOTTOM: [51] } }), [51]); assert.deepEqual(con({ adcPuestos: true, pool: { TOP: [39], BOTTOM: [] } }), []);
+  assert.deepEqual(con({ pool: { TOP: [39], BOTTOM: [] } }), DE_BOT); assert.deepEqual(con({ pool: { TOP: [39], BOTTOM: [51] } }), [51]); assert.deepEqual(con({ adcPuestos: true, pool: { TOP: [39], BOTTOM: [] } }), []);
+  const antes = [67, 145, 222, 81, 804, 157, 42]; // los cuatro nuevos llegan una vez a quien llevaba los de antes
+  assert.deepEqual(con({ adcPuestos: true, pool: { TOP: [39], BOTTOM: antes } }), DE_BOT); assert.deepEqual(con({ adcPuestos: true, adcMas: true, pool: { TOP: [39], BOTTOM: antes } }), antes);
+  assert.deepEqual(con({ adcPuestos: true, pool: { TOP: [39], BOTTOM: [67, 145] } }), [67, 145]);
 });
 test('champ select: se sabe quién es tu support', () => {
   const s = (cs: any[]) => leerDraft({ localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 222, assignedPosition: 'bottom' }, ...cs], theirTeam: [] }, new Map() as any, {} as any)!.socio;
@@ -924,8 +927,8 @@ test('tarjeta de carga de bot: su support, el tuyo y sin pasarse', () => {
 const FD: any = { 1: { dano: 'fisico', roles: ['fighter'], aguante: 2, cc: 1 }, 54: { dano: 'magico', roles: ['tank'], aguante: 3, cc: 3 }, 103: { dano: 'magico', roles: ['mage', 'assassin'], aguante: 1, cc: 2 }, 51: { dano: 'fisico', roles: ['marksman'], aguante: 1, cc: 1 }, 238: { dano: 'fisico', roles: ['assassin'], aguante: 1, cc: 0 }, 117: { dano: 'magico', roles: ['support'], aguante: 1, cc: 2 }, 114: { dano: 'fisico', roles: ['fighter'], aguante: 1, cc: 1 }, 64: { dano: 'fisico', roles: ['fighter'], aguante: 2, cc: 1 }, 119: { dano: 'fisico', roles: ['marksman'], aguante: 1, cc: 1 } };
 for (const [c, r] of [[10, 'mage'], [222, 'marksman']] as any) FD[c] = { dano: 'fisico', roles: [r], aguante: 1, cc: 1 };
 const des = (mio: number, rol: any, extra: any = {}) => planDespues({ mio, rol, rival: 0, rivales: [], aliados: [], fichas: FD, partidas: [], puuid: 'yo', nombre: c => 'C' + c, ...extra });
-test('después de la línea: los trece, sin huecos ni con el draft vacío', () => {
-  assert.equal(CON_DESPUES.length, 13);
+test('después de la línea: los diecisiete, sin huecos ni con el draft vacío', () => {
+  assert.equal(CON_DESPUES.length, 17);
   for (const c of CON_DESPUES) for (const rol of ['TOP', 'BOTTOM']) for (const rivales of [[], [114, 238, 54, 51]]) {
     const x = des(c, rol, { rivales })!; assert.equal(x.tramos.length, 3); assert.equal(x.tramos.filter(t => t.fuerte).length, 1, String(c)); assert.ok(x.pico && x.pelea && x.delante && x.detras && x.recuerda.length <= 30); assert.ok(!JSON.stringify(x).includes('undefined'));
   }
@@ -1079,12 +1082,22 @@ test('Yasuo abajo: Arco de Doran, Grebas pronto, su camino y sus parejas', () =>
 });
 
 test('tus ADC: salida, botas, primeras piezas y parejas al día', () => {
-  for (const mio of SIETE) assert.equal(build(mio, 'BOTTOM', [AD]).salida[0].id, 1086, String(mio));
+  for (const mio of DE_BOT) assert.equal(build(mio, 'BOTTOM', [AD]).salida[0].id, mio === 202 ? 1120 : 1086, String(mio));
   assert.deepEqual(build(804, 'BOTTOM', [AD]).core.map(p => p.id), [3032, 3085, 3031]); assert.equal(build(804, 'BOTTOM', [AD]).botas!.id, 3008); assert.equal(build(42, 'BOTTOM', [AD, AD, AD, AD, AD]).botas!.id, 3008);
   const pide = (mio: number, oro: number) => { const c = comprar(build(mio, 'BOTTOM', [AD]), con(1086), oro, 300, objetos)!; return [...c.comprar, ...c.pasos].map(x => x.id); };
   assert.equal(pide(81, 0)[0], 3070); assert.deepEqual(pide(67, 0).slice(0, 2), [1053, 1001]); assert.equal(pide(804, 0)[0], 1038); assert.equal(pide(42, 0)[0], 3057);
   const x = (mio: number, s: number) => encaje(mio, s, 0, {}, String)[0].puntos;
   assert.ok(x(222, 201) > x(222, 117) && x(222, 432) < 0 && x(81, 432) > x(81, 412) && x(81, 350) < 0 && x(804, 201) > x(804, 235) && x(42, 37) > x(42, 350) && x(145, 53) > x(145, 117));
+});
+
+test('los cuatro ADC nuevos: build, botas, runas, habilidades y parejas', () => {
+  const core = (m: number) => build(m, 'BOTTOM', [AD]).core.map(p => p.id);
+  assert.deepEqual([523, 202, 498, 110].map(core), [[6676, 3031, 3036], [6697, 3046, 3031], [3032, 6675, 3031], [3032, 2501, 3085]]);
+  assert.deepEqual([523, 202, 498, 110].map(m => build(m, 'BOTTOM', [AD]).botas!.id), [3006, 3009, 3006, 3006]);
+  assert.ok(!build(110, 'BOTTOM', [AD]).variables.some(v => [3124, 3153].includes(v.id))); // no mezcla la build de golpes con la de críticos
+  const h = (m: number) => habilidadesDe(m, 'BOTTOM', []); assert.equal(h(523), null); assert.equal(h(498)!.orden.slice(0, 6), 'QEWEER'); assert.equal(h(110)!.empieza, 'EWQ');
+  const x = (mio: number, s: number) => encaje(mio, s, 0, {}, String)[0].puntos;
+  assert.ok(x(202, 143) > 0 && x(202, 350) <= -5 && x(498, 412) > x(498, 432) && x(110, 497) > x(110, 143) && x(523, 902) > x(523, 235));
 });
 
 test('compra: si lo que toca no llega, se adelanta lo que sí', () => {
@@ -1314,7 +1327,8 @@ test('pool: recuperar los de siempre no quita los tuyos', async () => {
 
 test('habilidades: el orden sale bien y se adapta a lo que lleves', () => {
   assert.equal(ordenEntero('QWE', 'QEW'), 'QWEQQRQEQEREEWWRWW'); assert.equal(ordenEntero('QWQE', 'QWE'), 'QWQEQRQWQWRWWEEREE'); assert.equal(ordenEntero('EQW', 'EQW').slice(0, 6), 'EQWEER');
-  for (const c of [...SERIE_POOL.TOP, ...SERIE_POOL.BOTTOM]) { const h = habilidadesDe(c, 'TOP', [])!; assert.equal(h.orden.length, 18); for (const [t, n] of [['Q', 5], ['W', 5], ['E', 5], ['R', 3]] as const) assert.equal([...h.orden].filter(x => x === t).length, n, `${c} ${t}`); }
+  // Aphelios no: sus puntos no suben habilidades
+  for (const c of [...SERIE_POOL.TOP, ...SERIE_POOL.BOTTOM.filter(c => c !== 523)]) { const h = habilidadesDe(c, 'TOP', [])!; assert.equal(h.orden.length, 18); for (const [t, n] of [['Q', 5], ['W', 5], ['E', 5], ['R', 3]] as const) assert.equal([...h.orden].filter(x => x === t).length, n, `${c} ${t}`); }
   assert.equal(siguiente({ Q: 1, W: 1 }, 3, 'QEW', 'QEW'), 'E'); assert.equal(siguiente({ Q: 2, W: 1, E: 2 }, 6, 'QEW', 'QEW'), 'R'); assert.equal(siguiente({ Q: 5, W: 5, E: 5, R: 3 }, 18, 'QEW', 'QEW'), null);
   const v = (level: number, Q: number, W: number, E: number, R = 0): any => ({ activePlayer: { level, abilities: { Q: { abilityLevel: Q }, W: { abilityLevel: W }, E: { abilityLevel: E }, R: { abilityLevel: R } } } }), yone = habilidadesDe(777, 'TOP', []);
   assert.deepEqual(subirAhora(v(4, 1, 1, 1), yone), { tecla: 'Q', ya: true }); assert.deepEqual(subirAhora(v(5, 3, 1, 1), yone), { tecla: 'R', ya: false }); assert.equal(subirAhora(v(18, 5, 5, 5, 3), yone), null); assert.equal(subirAhora({ activePlayer: {} }, yone), null); assert.equal(subirAhora(v(4, 1, 1, 1), null), null);
@@ -1469,12 +1483,12 @@ test('roles: lo que juegas tú no dice dónde va el del rival', () => {
   assert.equal(v.get(157), undefined); assert.equal(v.get(122)!.TOP, 60); assert.equal(repartir([{ campeon: 157, real: null }], v, {})[0].rol, 'MIDDLE');
 });
 
-test('guía: los trece tienen de todo, y sin partidas ni cliente no se rompe', () => {
+test('guía: los diecisiete tienen de todo, y sin partidas ni cliente no se rompe', () => {
   assert.deepEqual([...CON_GUIA].sort(), [...SERIE_POOL.TOP, ...SERIE_POOL.BOTTOM].sort());
   const g = (mio: number, rol: any, extra: any = {}) => guiaDe({ mio, rol, fichas: {}, partidas: [], puuid: 'a', nombre: String, ...extra });
   for (const [rol, l] of Object.entries(SERIE_POOL)) for (const c of l) {
-    const x = g(c, rol); assert.ok(x.es && x.ganas && x.momento && x.pico && x.pelea && x.habilidades, `${c}`); assert.equal(x.combos.length, 3); assert.equal(x.evita.length, 3); assert.equal(x.teclas.length, 5); assert.equal(x.fuerza.length, 6);
-    assert.equal(x.peores.length, 6); assert.equal(x.mejores.length, 6); assert.ok(x.peores[0].pct! < x.mejores[0].pct!); assert.equal(x.plan, null); assert.equal(x.parejas.bien.length, rol === 'BOTTOM' ? 4 : 0);
+    const x = g(c, rol); assert.ok(x.es && x.ganas && x.momento && x.pico && x.pelea && (x.habilidades || c === 523), `${c}`); assert.equal(x.combos.length, 3); assert.equal(x.evita.length, 3); assert.equal(x.teclas.length, 5); assert.equal(x.fuerza.length, 6);
+    assert.equal(x.peores.length, 6); assert.equal(x.mejores.length, 6); assert.ok(x.peores[0].pct! < x.mejores[0].pct!); assert.equal(x.plan, null); assert.equal(x.parejas.bien.length, rol === 'BOTTOM' ? 4 : 0); assert.ok(x.parejas.cuidado.every(s => s.puntos < 0));
     // lo que peor llevas nunca se queda sin nota propia
     for (const p of x.peores.slice(0, 3)) assert.ok(g(c, rol, { rival: p.rival }).plan, `${c}:${p.rival}`);
     for (const t of [x.es, x.ganas, ...x.combos.flat(), ...x.evita, ...x.teclas.map(t => t.texto)]) assert.ok(t.length < 190 && !/undefined|\s{2}/.test(t), t);

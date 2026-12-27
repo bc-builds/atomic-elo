@@ -8,7 +8,7 @@ const TECLAS: Tecla[] = ['Q', 'W', 'E', 'R'];
 /** Con cuál se empieza y cuál se sube antes al máximo. La R va siempre que se puede */
 const SERIE: Record<number, [empieza: string, maximo: string]> = {
   39: ['QEW', 'QWE'], 164: ['QWE', 'QEW'], 777: ['QWE', 'QEW'], 10: ['EQW', 'EQW'], 36: ['QEW', 'QEW'], 82: ['QWE', 'QEW'],
-  67: ['QWE', 'QWE'], 145: ['QEW', 'QEW'], 222: ['QWQE', 'QWE'], 81: ['QEW', 'QEW'], 804: ['QEW', 'QEW'], 157: ['QEW', 'QEW'], 42: ['EQW', 'QEW'],
+  67: ['QWE', 'QWE'], 145: ['QEW', 'QEW'], 222: ['QWQE', 'QWE'], 81: ['QEW', 'QEW'], 804: ['QEW', 'QEW'], 157: ['QEW', 'QEW'], 42: ['EQW', 'QEW'], 202: ['QWE', 'QWE'], 498: ['QEW', 'EWQ'], 110: ['EWQ', 'QWE'],
 };
 // Udyr, Jayce, Elise, Nidalee y Aphelios las suben de otra manera: mejor no decir nada
 const RAROS = new Set([77, 126, 60, 76, 523]);

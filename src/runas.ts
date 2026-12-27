@@ -32,6 +32,10 @@ const PAGINAS_BOT: typeof PAGINAS = {
   804: [PRECISION, [8008, 9111, 9104, 8017], INSPIRACION, [8321, 8347], [F.ataque, F.fuerza, F.vida]],
   157: [PRECISION, [8008, 9101, 9104, 8299], VALOR, [8444, 8451], [F.ataque, F.fuerza, F.vida]],
   42: [PRECISION, [8010, 8009, 9104, 8017], INSPIRACION, [8321, 8313], [F.fuerza, F.fuerza, F.vida]],
+  523: [PRECISION, [8005, 9111, 9103, 8017], INSPIRACION, [8321, 8313], [F.ataque, F.fuerza, F.vida]],
+  202: [PRECISION, [8021, 8009, 9103, 8017], INSPIRACION, [8321, 8316], [F.fuerza, F.fuerza, F.vida]],
+  498: [PRECISION, [8008, 8009, 9103, 8014], INSPIRACION, [8321, 8345], [F.ataque, F.fuerza, F.vidaNivel]],
+  110: [PRECISION, [8008, 9111, 9104, 8017], INSPIRACION, [8321, 8347], [F.ataque, F.fuerza, F.vida]],
 };
 
 export function leerRunas(perks: any, estilos: any): DatosRunas {

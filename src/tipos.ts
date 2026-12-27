@@ -108,6 +108,8 @@ export interface Ajustes {
   pool: Record<MiRol, number[]>;
   /** los ADC de serie ya se han puesto una vez */
   adcPuestos: boolean;
+  /** y los cuatro que vinieron después */
+  adcMas: boolean;
   /** dejar que la app lleve la repetición al minuto: toca una línea de game.cfg */
   saltar: boolean;
   /** grabar las partidas para verlas en la app, y cuánto pueden ocupar entre todas, en GB */
