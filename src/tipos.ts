@@ -161,8 +161,10 @@ export interface RivalDraft { campeon: number; rol: Rol; seguro: number; real: b
 export interface Draft { rol: Rol | null; mio: number; /** el support de tu equipo */ socio?: number; rivales: RivalDraft[]; aliados: number[]; /** los cinco tuyos por rol, tú incluido */ equipo?: Puesto[]; /** baneados entre los dos */ vetos?: number[]; fuera: number[]; turno: Turno | null; /** aún tienes que banear */ banea?: boolean; /** los que llevas puestos: tecla D y tecla F */ hechizos?: [number, number] }
 /** Rivales que aún eligen antes y después de ti, y si ya has bloqueado */
 export interface Turno { antes: number; despues: number; hecho: boolean }
-export interface ParteNota { clave: 'maestria' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
-export interface Pick { campeon: number; puntos: number; partes: ParteNota[]; /** tu maestría y cuánto llena su barra. Sin ella es que el cliente no la ha dado */ maestria?: { nivel: number; puntos: number; barra: number } }
+export interface ParteNota { clave: 'maestria' | 'tier' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
+export interface Pick { campeon: number; puntos: number; partes: ParteNota[]; /** tu maestría y cuánto llena su barra. Sin ella es que el cliente no la ha dado */ maestria?: { nivel: number; puntos: number; barra: number }; tier?: Tier }
+/** Dónde está en la tier list de su rol, cuánto gana y en qué % de partidas sale */
+export interface Tier { letra: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D'; puesto: number; de: number; gana: number; sale: number }
 /** «fecha» es la última vez que lo jugaste */
 export interface Maestria { nivel: number; puntos: number; fecha: number }
 /** Uno de los tuyos en la selección: «cerrado» es que ya lo ha bloqueado */
@@ -228,7 +230,7 @@ export interface Guia {
   campeon: number; rol: Rol; /** si tiene textos propios */ propia: boolean; es: string; ganas: string; combos: [string, string][]; evita: string[];
   teclas: { tecla: string; nombre: string; segundos: number; texto: string }[]; habilidades: Habilidades | null;
   /** tres tramos de línea y tres de después, del 1 al 5 */ fuerza: number[]; momento: string; pico: string; delante: string; detras: string; pelea: string;
-  media: number | null; parche: string; peores: CruceGuia[]; mejores: CruceGuia[]; vistos: CruceGuia[];
+  media: number | null; parche: string; tier: Tier | null; peores: CruceGuia[]; mejores: CruceGuia[]; vistos: CruceGuia[];
   parejas: Record<'bien' | 'mal' | 'cuidado', { campeon: number; puntos: number }[]>; tuyas: { n: number; ganadas: number }; plan: Plan | null;
 }
 export interface Hechizo { id: number; nombre: string; motivo: string }

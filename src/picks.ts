@@ -4,6 +4,7 @@ import { claseDe, necesidades, type Clase } from './build';
 import { encaje } from './bot';
 import { duelo } from './cruces';
 import { barra, valeMaestria } from './maestria';
+import { tierDe, valeTier } from './tier';
 import type { Draft, Ficha, Maestria, Partida, ParteNota, Pick, Rol } from './tipos';
 
 // Qué campeón de los tuyos encaja mejor en este momento del draft. Son puntos, no un porcentaje de victoria
@@ -38,7 +39,7 @@ const PIDE: Record<Aliado, string> = { cc: 'Aprovecha el control de', frente: 'T
 export interface Mesa { draft: Draft; rol: Rol; rival: number; aMano: boolean; /** abajo: tu support y el suyo */ socio?: number; sop?: number; pool: number[]; /** null si el cliente no la da */ maestrias?: Record<number, Maestria> | null; partidas: Partida[]; puuid: string; fichas: Record<number, Ficha>; nombre: (id: number) => string }
 
 const acotar = (x: number, t: number) => Math.min(t, Math.max(-t, x));
-const NOMBRES = { maestria: 'Maestría', linea: 'Tu línea', rival: 'Rival', ciego: 'Sin saber rival', equipo: 'Tu equipo', contra: 'Su equipo' } as const;
+const NOMBRES = { maestria: 'Maestría', tier: 'Tier list', linea: 'Tu línea', rival: 'Rival', ciego: 'Sin saber rival', equipo: 'Tu equipo', contra: 'Su equipo' } as const;
 
 /** Tu pool y lo que juegas de verdad en ese rol, sin lo baneado ni lo cogido. El que tengas marcado entra siempre */
 export function candidatos(d: Draft, rol: Rol, pool: number[], partidas: Partida[], puuid: string): number[] {
@@ -74,6 +75,10 @@ export function recomendar(m: Mesa): Pick[] {
     // lo que lo tienes por la mano, según tu maestría en el cliente
     const M = m.maestrias?.[c];
     if (m.maestrias) { const v = valeMaestria(M, Date.now()); pon('maestria', v.puntos, v.texto); }
+
+    // cómo está en el parche. El % contra tu rival ya lleva dentro lo fuerte que es: con el rival a la vista no se cuenta dos veces
+    const T = tierDe(m.rol, c);
+    if (T) pon('tier', valeTier(T) * (m.rival && duelo(c, m.rival) != null ? 1 - visto : 1), `${T.letra} en la tier list: ${T.puesto}.º de ${T.de}`);
     const oros = mias.map(p => p.metricas.oro15).filter((x): x is number => x != null), oro = oros.reduce((s, x) => s + x, 0) / (oros.length || 1);
     if (oros.length >= 3) pon('linea', acotar(oro * oros.length / (oros.length + 4) / 120, 5), `Sacas ${oro > 0 ? '+' : ''}${Math.round(oro)} de oro de media al 15`);
 
@@ -120,7 +125,7 @@ export function recomendar(m: Mesa): Pick[] {
     for (const [k, w] of Object.entries(r.sufre) as [Enemigo, number][]) pon('contra', -w * Math.min(1, rivalTiene[k].cuanto), `${SUFRE[k]}: ${quien(rivalTiene[k].quien)}`);
     for (const [k, w] of Object.entries(r.castiga) as [Enemigo, number][]) pon('contra', w * Math.min(1, rivalTiene[k].cuanto), `${CASTIGA[k]}: ${quien(rivalTiene[k].quien)}`);
     return { campeon: c, puntos: Math.round(partes.reduce((s, p) => s + p.puntos, 0)), partes: partes.sort((a, b) => Math.abs(b.puntos) - Math.abs(a.puntos)),
-      ...(m.maestrias ? { maestria: { nivel: M?.nivel ?? 0, puntos: M?.puntos ?? 0, barra: barra(M?.puntos ?? 0) } } : {}) };
+      ...(m.maestrias ? { maestria: { nivel: M?.nivel ?? 0, puntos: M?.puntos ?? 0, barra: barra(M?.puntos ?? 0) } } : {}), ...(T ? { tier: T } : {}) };
   }).sort((a, b) => b.puntos - a.puntos);
 }
 

@@ -376,3 +376,6 @@ h2.aparte { width: fit-content; margin: 34px 0 12px -10px; }
 .mesa .lectura p { margin: 0 0 4px; }
 .maestria { width: 104px; margin-left: auto; font-size: 12px; }
 .maestria .avance { height: 10px; padding: 2px; margin-top: 4px; }
+.picks .tier { white-space: nowrap; }
+.picks .tier b { font-size: 15px; }
+.picks .tier span { display: block; font-size: 12px; margin-top: 2px; }

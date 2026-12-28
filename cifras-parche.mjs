@@ -74,16 +74,18 @@ for (const [c, id] of Object.entries({ ...TOP, ...BOT })) {
   } catch (e) { fallos.push(`${c}: ${e.message}`); console.log('FALLA', c, e.message); }
 }
 // dónde se juega cada campeón, los de todo el juego: % de sus partidas en top, jungla, mid, ADC y support
-const SITIO = ['Top', 'Jungle', 'Mid', 'ADC', 'Support'], roles = {};
+const SITIO = ['Top', 'Jungle', 'Mid', 'ADC', 'Support'], roles = {}, CLAVE = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'], meta = Object.fromEntries(CLAVE.map(k => [k, {}]));
 for (const c of new Set([...(await pide(`${WEB}/champions`)).matchAll(/riftmind\.gg\/champions\/([A-Za-z]+)"/g)].map(m => m[1]))) {
   await espera(1000);
   try {
-    const id = champs.get(llano(c)), t = await pide(`${WEB}/champions/${c}`), n = SITIO.map(r => num(t.match(new RegExp(` ${r} has [\\d.]+% win rate, [\\d.]+% pick rate, and ([\\d,]+) ranked games`))?.[1] ?? '0')), total = n.reduce((a, b) => a + b, 0);
+    const id = champs.get(llano(c)), t = await pide(`${WEB}/champions/${c}`), x = SITIO.map(r => (t.match(new RegExp(` ${r} has ([\\d.]+)% win rate, ([\\d.]+)% pick rate, and ([\\d,]+) ranked games`))?.slice(1) ?? ['0', '0', '0']).map(num)), n = x.map(y => y[2]), total = n.reduce((a, b) => a + b, 0);
     if (id && total >= 1000) roles[id] = n.map(x => r1(x / total * 100)); else console.log('sin roles', c, total);
+    // para la tier list: lo que gana y en qué % de partidas sale, en cada rol
+    if (id) x.forEach(([gana, sale, juegos], i) => { if (juegos >= 1000 && sale > 0) meta[CLAVE[i]][id] = [gana, sale]; });
   } catch (e) { console.log('sin roles', c, e.message); }
 }
 console.log(Object.keys(roles).length, 'campeones con rol');
 
 if (fallos.length > 3 || !parche) throw Error(`Demasiados fallos, no se publica: ${fallos.join('; ')}`);
-writeFileSync(process.argv[2] ?? 'cifras.json', JSON.stringify({ v: 1, parche, fecha, campeones: sale, ...(Object.keys(roles).length >= 150 ? { roles } : {}) }));
+writeFileSync(process.argv[2] ?? 'cifras.json', JSON.stringify({ v: 1, parche, fecha, campeones: sale, ...(Object.keys(roles).length >= 150 ? { roles, meta } : {}) }));
 console.log(`Parche ${parche}, ${fecha}, ${Object.keys(sale).length} campeones`);

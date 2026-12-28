@@ -15,6 +15,8 @@ import { Entrenador, leerDraft, leerTurno } from '../src/entrenador';
 import { buscarCliente } from '../src/lcu';
 import { formato, METAS } from '../src/metricas';
 import { leerPartida } from '../src/partida';
+import { META } from '../src/meta';
+import { ponMeta, tierDe } from '../src/tier';
 import { barra, traerMaestria, valeMaestria } from '../src/maestria';
 import { lectura, duelo, recomendar, situacion, type Mesa } from '../src/picks';
 import { cruceDe, CRUZ } from '../src/cruces';
@@ -315,7 +317,7 @@ const mesa = (x: any = {}, extra: Partial<Mesa> = {}): Mesa => ({ draft: { rol: 
 const riv = (campeon: number, seguro = 100, rol: any = 'TOP') => ({ campeon, rol, seguro, real: false });
 const de = (l: any[], c: number, k: string) => l.find(x => x.campeon === c).partes.filter((y: any) => y.clave === k).reduce((s: number, y: any) => s + y.puntos, 0);
 test('picks: a ciegas prima lo seguro, y viendo al rival manda el matchup', () => {
-  const ciego = recomendar(mesa()); assert.equal(ciego[0].campeon, 164); assert.ok([39, 36].includes(ciego.at(-1)!.campeon));
+  const ciego = recomendar(mesa()); const aCiegas = [...POOL].sort((a, b) => de(ciego, b, 'ciego') - de(ciego, a, 'ciego')); assert.equal(aCiegas[0], 164); assert.ok([39, 36].includes(aCiegas.at(-1)!));
   const heimer = recomendar(mesa({ rivales: [riv(238)] }, { rival: 238 })); assert.ok(de(heimer, 82, 'rival') < -7 && de(heimer, 82, 'ciego') === 0);
   // si solo es probable que sea tu rival, pesa a medias y sigue contando el riesgo
   const duda = recomendar(mesa({ rivales: [riv(238, 50)] }, { rival: 238 })); assert.ok(de(duda, 82, 'rival') > de(heimer, 82, 'rival')); assert.ok(de(duda, 39, 'ciego') < 0);
@@ -1210,6 +1212,20 @@ test('costumbres: lo que cambias siempre deja de salir, salvo que te vaya peor',
   // lo recuperas tú: deja de ser costumbre. Y con unas botas también vale
   assert.equal(mira([...ch(3), ...Array.from({ length: 3 }, (_, i) => hecha(50 + i, 50 + i, n, [{ de: pone, a: quita }]))]).filter(q => q.de === quita).length, 0);
   assert.equal(build(222, 'BOTTOM', [AD], { costumbres: costumbres(Array.from({ length: 3 }, (_, i) => hecha(i, i, build(222, 'BOTTOM', [AD]), [{ de: 3006, a: 3047 }])), [], 'yo', 222, 'BOTTOM', objetos) }).botas!.id, 3047);
+});
+test('tier list: ganar cuenta más que salir, los rarísimos no entran, y con el rival a la vista no se cuenta dos veces', () => {
+  for (const r of ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as const) assert.ok(Object.keys(META[r]).length >= 20, r);
+  for (const c of [39, 164, 777, 10, 36, 82]) assert.ok(tierDe('TOP', c), String(c)); for (const c of [67, 145, 222, 81, 804, 157, 42, 523, 202, 498, 110]) assert.ok(tierDe('BOTTOM', c), String(c));
+  const rol = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i + 1, [54 - i * .25, 3]])) as any; rol[31] = [60, .1]; rol[32] = [53.9, 12];
+  const x = { TOP: rol, JUNGLE: rol, MIDDLE: rol, BOTTOM: rol, UTILITY: rol };
+  assert.equal(ponMeta({ ...x, TOP: { 1: [50, 5] } }), false); assert.equal(ponMeta({ ...x, TOP: { ...rol, 2: [900, 5] } }), false); assert.equal(ponMeta(null), false);
+  try {
+    assert.equal(ponMeta(x), true); assert.equal(tierDe('TOP', 31), null);
+    assert.deepEqual([tierDe('TOP', 32)!.puesto, tierDe('TOP', 32)!.letra, tierDe('TOP', 1)!.puesto, tierDe('TOP', 30)!.letra, tierDe('TOP', 30)!.de], [1, 'S+', 2, 'D', 31]);
+    const y = { ...rol, 82: [58, 9], 36: [42, 1] }; ponMeta({ ...x, TOP: y });
+    const l = recomendar(mesa()); assert.equal(de(l, 82, 'tier'), 4); assert.equal(de(l, 36, 'tier'), -4); assert.equal(l.find(q => q.campeon === 82)!.tier!.letra, 'S+'); assert.equal(l.find(q => q.campeon === 39)!.tier, undefined);
+    const con = recomendar(mesa({ rivales: [riv(24)] }, { rival: 24 })); assert.equal(de(con, 82, 'tier'), 0); assert.equal(con.find(q => q.campeon === 82)!.tier!.puesto, 1);
+  } finally { ponMeta(META); }
 });
 test('cifras del parche: entran las buenas, las raras no, y en uno nuevo lo más llevado', () => {
   const uno = (m: number) => ({ cruz: { 24: 40 }, topes: [45, 55], media: 51, ...(m === 222 ? { contra: { 9: -4 }, topesContra: [-1, 1], con: { 201: 5 }, topesCon: [-1, 1] } : {}), moda: { 3074: 40, 3047: 50 } }), ids = Object.keys(CRUZ).map(Number);

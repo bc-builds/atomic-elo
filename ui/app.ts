@@ -13,7 +13,7 @@ import { mediaBot, repasarBot } from '../src/repasobot';
 import { chequear, resumen } from '../src/chequeo';
 import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
-import type { Baneo, Build, CruceGuia, Despues, Draft, Estado, Guia, Habilidades, Jugada, Leccion, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, Pick, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
+import type { Baneo, Build, CruceGuia, Despues, Draft, Estado, Guia, Habilidades, Jugada, Leccion, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, Pick, PiezaBuild, Plan, Rol, Runas, Tier, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 import { POOL } from '../src/pool';
 import { reloj } from '../src/texto';
@@ -583,6 +583,8 @@ function panelLecciones(l: Leccion[], mio: number, rival: number) {
   return `<section class="panel lecciones"><h2>Lo que dicen tus partidas de ${esc(campeon(mio))} contra ${esc(campeon(rival))}</h2>
   ${l.length ? `<ul>${l.map(x => `<li><b>${x.que === 'bien' ? '+' : x.que === 'mal' ? '!' : '·'}</b><div>${esc(x.texto)}${x.consejo ? `<span>${esc(x.consejo)}</span>` : ''}</div></li>`).join('')}</ul>` : `<p>Aún no has jugado este cruce ni nada que se le parezca. En cuanto lo juegues, sale aquí.</p>`}</section>`;
 }
+/** Su sitio en la tier list, en palabras */
+const enTier = (t?: Tier | null) => t ? `Gana el ${decimal(t.gana)}% y sale en el ${decimal(t.sale)}% de las partidas` : 'Se juega tan poco en este rol que no entra en la lista';
 function panelPicks(mio: number, r: Rol) {
   if (!e.draft?.turno || e.draft.turno.hecho) return '';
   const marco = e.picks.findIndex(p => p.campeon === mio), l = marco > 7 ? [...e.picks.slice(0, 7), e.picks[marco]] : e.picks.slice(0, 8), m = l.find(p => p.campeon === mio) ?? l[0]; // los motivos, del que pulses
@@ -595,11 +597,11 @@ function panelPicks(mio: number, r: Rol) {
   <div class="columnas"><div><h3><span class="inv">${esc(campeon(m.campeon))}</span></h3><p>${puesto === 1 ? 'Tu mejor opción ahora mismo.' : `Tu opción ${puesto} de ${e.picks.length}. La mejor es ${esc(campeon(l[0].campeon))}.`}</p>
   ${puede ? `<div class="grupo">${boton('mandoMarca', m.campeon, marcado ? 'Marcado en el cliente' : 'Marcarlo en el cliente', 'accion', marcado ? 'disabled' : '')}</div>` : ''}
   ${si.length ? `<h3>A favor</h3><ul class="razones">${si.map(razon).join('')}</ul>` : ''}${no.length ? `<h3>Ojo con esto</h3><ul class="razones">${no.map(razon).join('')}</ul>` : ''}</div>
-  <div><table class="pool"><thead><tr><th>${ROLES[r]}</th><th>Maestría</th>${COLUMNAS.map(c => `<th>${c[1]}</th>`).join('')}<th>Total</th></tr></thead><tbody>${l.map(p => `<tr class="${p === m ? 'visto' : ''}"><td>${boton('mio', p.campeon, `${cara(p.campeon)}<span>${esc(campeon(p.campeon))}</span>`, 'enlace', `aria-pressed="${p === m}"`)}</td><td data-globo="${esc(p.partes.find(x => x.clave === 'maestria')?.texto ?? (p.maestria ? 'Ni suma ni resta' : 'El cliente no ha dado tu maestría'))}">${maestria(p)}</td>${COLUMNAS.map(([k]) => {
+  <div><table class="pool"><thead><tr><th>${ROLES[r]}</th><th>Tier</th><th>Maestría</th>${COLUMNAS.map(c => `<th>${c[1]}</th>`).join('')}<th>Total</th></tr></thead><tbody>${l.map(p => `<tr class="${p === m ? 'visto' : ''}"><td>${boton('mio', p.campeon, `${cara(p.campeon)}<span>${esc(campeon(p.campeon))}</span>`, 'enlace', `aria-pressed="${p === m}"`)}</td><td class="tier" data-globo="${esc(enTier(p.tier))}">${p.tier ? `<b class="${p.tier.letra[0] === 'S' ? 'inv' : ''}">${p.tier.letra}</b><span>${p.tier.puesto}.º de ${p.tier.de}</span>` : '–'}</td><td data-globo="${esc(p.partes.find(x => x.clave === 'maestria')?.texto ?? (p.maestria ? 'Ni suma ni resta' : 'El cliente no ha dado tu maestría'))}">${maestria(p)}</td>${COLUMNAS.map(([k]) => {
     const suyas = p.partes.filter(x => k.includes(x.clave));
     return `<td data-globo="${esc(suyas.map(x => x.texto).join('. ') || 'Sin datos o ni suma ni resta')}">${suyas.length ? signo(Math.round(suyas.reduce((s, x) => s + x.puntos, 0))) : '–'}</td>`;
   }).join('')}<td><b>${signo(p.puntos)}</b></td></tr>`).join('')}</tbody></table>
-  <p class="pie">${m.maestria ? 'La maestría es la de tu cliente y cuenta en el total.' : 'El cliente no ha dado tu maestría, así que no cuenta.'} Son puntos para comparar, no un porcentaje de victoria. Pulsa un campeón y te digo por qué.</p></div></div></section>`;
+  <p class="pie">${m.maestria ? 'La maestría es la de tu cliente y cuenta en el total.' : 'El cliente no ha dado tu maestría, así que no cuenta.'} La tier list la calculo con lo que gana y lo que se juega cada uno en el parche, según RiftMind; con tu rival a la vista manda el matchup. Son puntos para comparar, no un porcentaje de victoria. Pulsa un campeón y te digo por qué.</p></div></div></section>`;
 }
 /** Los dos equipos en directo, rol a rol */
 function panelMesa(d: Draft, rival: number) {
@@ -717,7 +719,7 @@ function campeones() {
   const p = g.plan, nombres = listaCampeones(e.campeones).filter(([k]) => k !== g.campeon).map(([k, x]) => [String(k), x] as [string, string]);
   return arriba + `<section class="panel build estudio"><div class="cab"><h2>${n}</h2></div>
   ${g.propia ? `<p class="grande">${esc(g.es)}</p>` : `<p>De ${n} no tengo guía propia, solo de los que vienen de serie. Aun así, aquí salen sus cruces y lo tuyo.</p>`}
-  <p>${g.media != null ? `Gana el ${decimal(g.media)}% de sus partidas en el parche ${esc(g.parche)}. ` : ''}${g.tuyas.n ? `Tú llevas ${g.tuyas.ganadas} de ${g.tuyas.n}.` : 'Aún no lo has jugado en este rol.'}</p>
+  <p>${g.tier ? `<b class="inv">${g.tier.letra}</b> en la tier list de ${ROLES[g.rol]}: ${g.tier.puesto}.º de ${g.tier.de}. ` : ''}${g.media != null ? `Gana el ${decimal(g.media)}% de sus partidas en el parche ${esc(g.parche)}. ` : ''}${g.tuyas.n ? `Tú llevas ${g.tuyas.ganadas} de ${g.tuyas.n}.` : 'Aún no lo has jugado en este rol.'}</p>
   ${g.fuerza.length === 6 ? `<h3>Cuándo eres fuerte</h3><ol class="fuerza">${g.fuerza.map((f, i) => `<li class="${f === max ? 'tope' : ''}"><span>${CUANDO[i]}</span><i role="img" aria-label="${f} de 5">${Array.from({ length: 5 }, (_, k) => `<b class="${k < f ? 'si' : ''}"></b>`).join('')}</i></li>`).join('')}</ol>` : ''}
   <div class="columnas"><div>${punto('Cómo ganas', g.ganas)}</div><div>${punto('Tu primer momento', g.momento)}</div><div>${punto('Tu mejor momento', g.pico)}</div></div></section>
   ${g.combos.length ? pliegue('g.combos', 'Combos y lo que no hay que hacer', g.combos.map(c => c[0]).join(', '), `<section class="panel lecciones"><div class="mitades"><div><h3>Combos</h3><ul>${g.combos.map(([a, b], i) => `<li><b>${i + 1}</b><div><b>${esc(a)}</b><span>${esc(b)}</span></div></li>`).join('')}</ul></div>

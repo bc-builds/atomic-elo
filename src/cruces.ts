@@ -1,5 +1,6 @@
 import { apuntar } from './registro';
 import { ponSitios } from './roles';
+import { ponMeta } from './tier';
 
 // Cifras de tus diecisiete campeones, Esmeralda+ del parche 16.24, sacadas el 23 de diciembre de 2026. Nada puesto a ojo.
 // Con pocas partidas el dato se acerca a lo que tocaría por lo que gana cada campeón
@@ -93,6 +94,7 @@ export function ponCifras(j: any): boolean {
     moda[m] = x.moda ?? {};
   }
   if (j.roles && !ponSitios(j.roles)) apuntar('cifras: los roles no valen, se quedan los de antes');
+  if (j.meta && !ponMeta(j.meta)) apuntar('cifras: la tier list no vale, se queda la de antes');
   cifras = { parche: j.parche, fecha: j.fecha };
   return true;
 }
