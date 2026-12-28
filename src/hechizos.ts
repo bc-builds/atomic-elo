@@ -11,7 +11,7 @@ export const HECHIZOS: Record<number, [number, number]> = { 39: [DESTELLO, PREND
 export const BARRERA = 21;
 /** Los más usados abajo en el 16.24 (OP.GG) */
 export const HECHIZOS_BOT: Record<number, [number, number]> = { 67: [DESTELLO, BARRERA], 145: [DESTELLO, BARRERA], 222: [DESTELLO, BARRERA], 81: [DESTELLO, BARRERA], 804: [DESTELLO, BARRERA], 157: [DESTELLO, EXTENUAR], 42: [DESTELLO, EXTENUAR],
-  523: [DESTELLO, BARRERA], 202: [DESTELLO, BARRERA], 498: [DESTELLO, BARRERA], 110: [DESTELLO, BARRERA] };
+  523: [DESTELLO, BARRERA], 202: [DESTELLO, BARRERA], 498: [DESTELLO, BARRERA], 110: [DESTELLO, BARRERA], 22: [DESTELLO, BARRERA], 15: [DESTELLO, BARRERA], 236: [DESTELLO, BARRERA] };
 
 /** Solo los de la Grieta */
 export const leerHechizos = (l: any): DatosHechizos => Object.fromEntries((Array.isArray(l) ? l : []).filter((h: any) => !h.gameModes || h.gameModes.includes('CLASSIC')).map((h: any) => [h.id, { nombre: h.name, icono: h.iconPath ?? '' }]));

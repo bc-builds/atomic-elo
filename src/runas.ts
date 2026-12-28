@@ -1,6 +1,6 @@
 import { A_DISTANCIA, necesidades, type Entrada } from './build';
 import { cruceDe } from './cruces';
-import { varianteDe } from './variantes';
+import { PAGINAS, PAGINAS_BOT, type PaginaRunas, varianteDe } from './variantes';
 import { miDuelo } from './aprender';
 import { elegirHechizos, HECHIZOS, HECHIZOS_BOT, type DatosHechizos } from './hechizos';
 import { estiloDe } from './bot';
@@ -13,31 +13,6 @@ export interface DatosRunas { nombres: Record<number, { nombre: string; icono: s
 const PRECISION = 8000, INSPIRACION = 8300, VALOR = 8400, BRUJERIA = 8200;
 const R = { segundo: 8444, huesos: 8473, inquebrantable: 8242, crecer: 8451, derribado: 8017 };
 const F = { fuerza: 5008, ataque: 5005, vidaNivel: 5001, vida: 5011, tenacidad: 5013 };
-
-/** Las más usadas en top en el parche 16.24 (Mobalytics y OP.GG, diciembre de 2026). Donde otra runa de la misma fila la lleva al menos uno de cada cuatro y gana dos puntos más, va esa (MetaBot, 27 de diciembre): [rama, cuatro runas, segunda rama, dos runas, fragmentos] */
-const PAGINAS: Record<number, [number, number[], number, number[], number[]]> = {
-  39: [PRECISION, [8010, 9111, 9104, 8299], INSPIRACION, [8313, 8316], [F.ataque, F.fuerza, F.vida]],
-  164: [VALOR, [8437, 8401, 8444, 8451], INSPIRACION, [8304, 8345], [F.fuerza, F.fuerza, F.vida]],
-  777: [PRECISION, [8008, 9101, 9104, 8299], VALOR, [8444, 8451], [F.ataque, F.fuerza, F.vida]],
-  10: [PRECISION, [8005, 9101, 9104, 8299], BRUJERIA, [8234, 8236], [F.ataque, F.fuerza, F.vida]],
-  36: [VALOR, [8437, 8446, 8444, 8451], INSPIRACION, [8304, 8345], [F.fuerza, F.vidaNivel, F.vidaNivel]],
-  82: [PRECISION, [8010, 9111, 9105, 8299], VALOR, [8473, 8453], [F.fuerza, F.fuerza, F.vida]],
-};
-
-/** Lo mismo abajo, en el 16.24 (MetaBot, Esmeralda+, 23 de diciembre de 2026) */
-const PAGINAS_BOT: typeof PAGINAS = {
-  67: [PRECISION, [8008, 9111, 9104, 8014], VALOR, [8429, 8451], [F.ataque, F.fuerza, F.vida]],
-  145: [PRECISION, [8008, 9111, 9103, 8017], INSPIRACION, [8321, 8345], [F.ataque, F.fuerza, F.vida]],
-  222: [PRECISION, [8008, 8009, 9103, 8017], INSPIRACION, [8321, 8313], [F.ataque, F.fuerza, F.vida]],
-  81: [PRECISION, [8008, 8009, 9103, 8017], INSPIRACION, [8321, 8316], [F.ataque, F.fuerza, F.vida]],
-  804: [PRECISION, [8008, 9111, 9103, 8017], INSPIRACION, [8321, 8347], [F.ataque, F.fuerza, F.vida]],
-  157: [PRECISION, [8008, 9111, 9104, 8299], VALOR, [8444, 8451], [F.ataque, F.fuerza, F.vida]],
-  42: [PRECISION, [8010, 8009, 9104, 8017], INSPIRACION, [8321, 8313], [F.fuerza, F.fuerza, F.vida]],
-  523: [PRECISION, [8005, 9111, 9103, 8017], INSPIRACION, [8321, 8313], [F.ataque, F.fuerza, F.vida]],
-  202: [PRECISION, [8021, 8009, 9103, 8017], INSPIRACION, [8321, 8316], [F.fuerza, F.fuerza, F.vida]],
-  498: [PRECISION, [8008, 8009, 9103, 8017], INSPIRACION, [8321, 8345], [F.ataque, F.fuerza, F.vidaNivel]],
-  110: [PRECISION, [8008, 9111, 9104, 8017], INSPIRACION, [8321, 8347], [F.ataque, F.fuerza, F.vida]],
-};
 
 export function leerRunas(perks: any, estilos: any): DatosRunas {
   const lista = Array.isArray(perks) ? perks : [], ramas = Array.isArray(estilos) ? estilos : estilos?.styles ?? [];
@@ -60,7 +35,7 @@ export function ordenar(D: DatosRunas, principal: number, segunda: number, ids: 
 export async function recomendarRunas(x: Entrada, D: DatosRunas, deRiot: () => Promise<any[]>, H: DatosHechizos = {}): Promise<Runas | null> {
   if (!x.mio || !Object.keys(D.estilos).length) return null;
   const motivos: Runas['motivos'] = {}, R0 = x.fichas[x.rival], nec = necesidades(x), n = x.nombre;
-  const vale = (b?: typeof PAGINAS[number]) => b && ordenar(D, b[0], b[2], [...b[1], ...b[3]], b[4]) ? b : undefined, modo = varianteDe(x.mio, x.rol, x.variante), suya = vale(modo?.runas);
+  const vale = (b?: PaginaRunas) => b && ordenar(D, b[0], b[2], [...b[1], ...b[3]], b[4]) ? b : undefined, modo = varianteDe(x.mio, x.rol, x.variante), suya = vale(modo?.runas);
   let base = suya ?? vale(x.rol === 'TOP' ? PAGINAS[x.mio] : x.rol === 'BOTTOM' ? PAGINAS_BOT[x.mio] : undefined), riot = false, deEllos: number[] | undefined;
   if (!base) { // no la tengo, o el parche ha quitado alguna
     const p = (await deRiot())[0], ids = [p?.keystone?.id, ...(p?.perks ?? []).map((y: any) => y.id)].filter(Boolean);

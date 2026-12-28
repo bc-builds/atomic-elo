@@ -40,7 +40,7 @@ app.on('second-instance', () => { ventana?.restore(); ventana?.focus(); });
 const web = { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false };
 // ninguna ventana sale de sus propios archivos
 const cerrar = (v: BrowserWindow) => {
-  v.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  v.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\/(metabot|riftmind)\.gg\//.test(url)) void shell.openExternal(url); return { action: 'deny' }; });
   v.webContents.on('will-navigate', e => e.preventDefault());
 };
 

@@ -1,7 +1,7 @@
 import { mias } from './aprender';
 import { deBot, notaBot, RIVALES_BOT, SUPS } from './bot';
 import { tierDe } from './tier';
-import { datosDe, variantesDe } from './variantes';
+import { datosDe, runasDe, variantesDe } from './variantes';
 import { cifras, conSop, contraSop, duelo, mediaDe, RIVALES_DE } from './cruces';
 import { deDespues } from './despues';
 import { habilidadesDe } from './habilidades';
@@ -80,6 +80,18 @@ const GUIAS: Record<number, Mia> = {
     teclas: { P: 'Al matar, pegas más un rato, y más si es un campeón. Da un último golpe a un minion antes de pelear.', Q: 'Cuanto más la cargas, más lejos y más daño, pero vas lento. Cada enemigo que atraviesa le quita fuerza.', W: 'Tus golpes ponen marcas, hasta tres. Activa, la siguiente Q remata a quien le quede poca vida.', E: 'Frena y baja las curas. Cuesta mucho maná: con marcas o para salvarte.', R: 'Sujeta, salta a los que tenga cerca y pone las marcas sola. También es tu única defensa.' },
     combos: [['Cambio corto', 'Dos golpes, E, otro golpe y Q.'], ['A matar', 'Tres golpes, E, tres golpes, W y Q cargada.'], ['Desde el 6', 'R, golpes mientras suben las marcas y Q al llegar a tres.']],
     evita: ['Tirar la Q y la E a quien no tiene marcas.', 'Cargar la Q a tiro de su control: te la cortan.', 'Gastar la R para rematar si aún queda quien pueda saltarte.'] },
+  22: { es: 'Frena con cada golpe y pega de lejos. No tiene salto: vive de que no lleguen hasta ti.', ganas: 'Golpeando siempre que puedas sin que te toquen, y con la flecha: una buena decide la pelea.',
+    teclas: { P: 'Todo golpe frena, y a quien ya va frenado le pegas más. Los críticos no hacen más daño: frenan más.', Q: 'Se carga pegando. Enciéndela con las cargas llenas y cuando vayas a poder quedarte pegando.', W: 'Abanico de flechas: cada una se para en el primero que toca. Es tu cambio corto. Tira desde un lado, no a través de los minions.', E: 'Un halcón que enseña el mapa, con dos usos guardados. A su jungla antes de empujar, o al dragón.', R: 'Cruza el mapa entero y aturde más cuanto más lejos va. De cerca, sirve para que no te maten.' },
+    combos: [['Cambio corto', 'Golpe, W y otro golpe si no contesta.'], ['A matar', 'W, golpes hasta llenar las cargas, Q y a perseguir.'], ['Desde el 6', 'R desde lejos, W al llegar y Q mientras sigue aturdido.']],
+    evita: ['Tirar la flecha a media pantalla a quien aún tiene su salto.', 'Pelear sin ver a su jungla: si llegan, no sales.', 'Guardar los halcones: con dos listos, estás perdiendo uno.'] },
+  15: { es: 'Limpia oleadas como nadie y le da velocidad a todo el equipo. Llega poco lejos y pide objetos.', ganas: 'Empujando antes que ellos y llegando primero a todo. Y con la E: cada cosa gorda que te comes es un cambio ganado.',
+    teclas: { P: 'Pegar a un campeón te hace correr un momento. Golpe y paso, golpe y paso.', Q: 'Va y vuelve. Pierde fuerza con cada minion, así que tírala con él despejado o de lado.', W: 'Te deja pegar otra vez enseguida, y durante unos segundos tus golpes rebotan. Es tu limpieza y tu daño en pelea.', E: 'Para la siguiente habilidad y te cura. No cuesta maná, pero tarda en volver: guárdala para la que duele.', R: 'Velocidad para todos. Para entrar, para perseguir y también para huir. Pegando te vuelve antes lo demás.' },
+    combos: [['Cambio corto', 'Golpe, W, golpe y Q al irte.'], ['A matar', 'R, golpe, W, golpes y Q cuando se vaya en línea recta.'], ['Limpiar', 'W cuando estén juntos y Q a lo largo de la fila.']],
+    evita: ['Gastar la E en una habilidad pequeña con el gancho aún guardado.', 'Quedarte arriba tras empujar: limpia y muévete.', 'Usar la R tú para rematar cuando tu equipo la necesita para entrar.'] },
+  236: { es: 'Pega fortísimo pronto y de cerca. Cada habilidad te da un disparo doble, y a partir del 25 se va apagando.', ganas: 'Matando entre el 2 y el 6 y cerrando pronto. No juegues a esperar.',
+    teclas: { P: 'Tras cada habilidad, el siguiente golpe es doble. Y si te curan, te ponen escudo o tienes a alguien sujeto al lado, los dos siguientes pegan más.', Q: 'Un láser que atraviesa: apunta a un minion para darle a él detrás.', W: 'Marca a quien toque y te hace correr mientras le pegáis. Vale también para cargar un disparo doble.', E: 'Tu entrada y tu salida. Cada disparo doble la trae antes: pegando a campeones, muchísimo.', R: 'Muchos disparos en línea. Para rematar al que huye o limpiar de lejos, y puedes usar la E a la vez.' },
+    combos: [['Cambio corto', 'E, golpe doble, Q, golpe doble y fuera.'], ['A matar', 'E, golpe, W, golpe, Q, golpe, y otra E, que ya habrá vuelto.'], ['Con tu support', 'Cuando sujete a alguien, E a su lado y golpes: van cargados.']],
+    evita: ['Tirar dos habilidades seguidas sin golpe en medio.', 'Entrar con la E si aún tienen su agarre.', 'Empezar la pelea grande con la R: te quedas quieto en una línea.'] },
 };
 export const CON_GUIA = Object.keys(GUIAS).map(Number);
 
@@ -98,7 +110,7 @@ export function guiaDe(x: { mio: number; rol: Rol; rival?: number; fichas: Recor
     teclas: g ? (['P', 'Q', 'W', 'E', 'R'] as const).map(t => ({ tecla: t, nombre: hab[t]?.nombre ?? '', segundos: hab[t]?.segundos ?? 0, texto: g.teclas[t] })) : [],
     habilidades: habilidadesDe(mio, rol, x.partidas), fuerza: [...linea?.fuerza ?? [], ...luego?.fuerza ?? []], momento: linea?.momento ?? '', pico: luego?.pico ?? '',
     delante: luego?.delante ?? '', detras: luego?.detras ?? '', pelea: luego?.pelea ?? '', media: mediaDe(mio), parche: cifras.parche,
-    modos: variantesDe(mio, rol).map(v => ({ id: v.id, nombre: v.nombre, para: v.para, motivo: '', mejor: false, puesta: false, ...datosDe(mio, v), tuyas: { n: 0, g: 0 }, objetos: v.base.filter(o => x.objetos?.[o]).map(o => ({ id: o, nombre: x.objetos![o].nombre })) })),
+    modos: variantesDe(mio, rol).map(v => ({ id: v.id, nombre: v.nombre, para: v.para, motivo: '', mejor: false, puesta: false, ...datosDe(mio, v), tuyas: { n: 0, g: 0 }, runas: runasDe(mio, rol, v), objetos: v.base.filter(o => x.objetos?.[o]).map(o => ({ id: o, nombre: x.objetos![o].nombre })) })),
     tier: tierDe(rol, mio),
     peores: con.slice(0, 6), mejores: con.slice(-6).reverse(), vistos: todos.filter(c => c.n >= 2).sort((a, b) => b.n - a.n).slice(0, 6),
     parejas: { bien: parejas.slice(0, 4), mal: parejas.slice(-4).reverse(), cuidado: enfrente.slice(-4).reverse().filter(s => s.puntos < 0) },

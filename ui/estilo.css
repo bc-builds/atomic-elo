@@ -36,6 +36,7 @@ section, .dos { margin: 0 0 28px; }
 .vacio { margin: 0; background: var(--n); width: fit-content; }
 .filtros { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 28px; }
 .pie { margin: 14px 0 0; font-size: 13px; }
+.pie a { color: inherit; text-underline-offset: 4px; }
 .panel .grupo { margin-bottom: 14px; }
 .panel form .grupo { margin: 18px 0 0; }
 

@@ -1,8 +1,8 @@
-// Saca las cifras de tus diecisiete campeones, y dónde se juega cada uno de los demás, de las páginas públicas de RiftMind y las deja en un JSON. Lo ejecuta GitHub dos veces por semana.
+// Saca las cifras de tus veinte campeones, y dónde se juega cada uno de los demás, de las páginas públicas de RiftMind y las deja en un JSON. Lo ejecuta GitHub dos veces por semana.
 // Uso: node cifras-parche.mjs salida.json
 import { writeFileSync } from 'node:fs';
 
-const TOP = { Irelia: 39, Camille: 164, Yone: 777, Kayle: 10, DrMundo: 36, Mordekaiser: 82 }, BOT = { Vayne: 67, Kaisa: 145, Jinx: 222, Ezreal: 81, Yunara: 804, Yasuo: 157, Corki: 42, Aphelios: 523, Jhin: 202, Xayah: 498, Varus: 110 };
+const TOP = { Irelia: 39, Camille: 164, Yone: 777, Kayle: 10, DrMundo: 36, Mordekaiser: 82 }, BOT = { Vayne: 67, Kaisa: 145, Jinx: 222, Ezreal: 81, Yunara: 804, Yasuo: 157, Corki: 42, Aphelios: 523, Jhin: 202, Xayah: 498, Varus: 110, Ashe: 22, Sivir: 15, Lucian: 236 };
 const WEB = 'https://riftmind.gg', espera = ms => new Promise(f => setTimeout(f, ms)), num = s => Number(s.replace(/,/g, '').replace('−', '-'));
 const pide = async (u, intento = 0) => {
   const r = await fetch(u, { signal: AbortSignal.timeout(20000) });

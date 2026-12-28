@@ -110,6 +110,8 @@ export interface Ajustes {
   adcPuestos: boolean;
   /** y los cuatro que vinieron después */
   adcMas: boolean;
+  /** y Ashe, Sivir y Lucian */
+  adcOtros: boolean;
   /** dejar que la app lleve la repetición al minuto: toca una línea de game.cfg */
   saltar: boolean;
   /** grabar las partidas para verlas en la app, y cuánto pueden ocupar entre todas, en GB */
@@ -204,7 +206,7 @@ export interface Consejo { de: { id: number; nombre: string }; a: { id: number; 
 /** Una build ya jugada: lo que te recomendaba y lo que cambiaste tú, de cuál a cuál */
 export interface Hecha { partida: number; fecha: number; mio: number; rol: Rol; puesto: number[]; cambios: [number, number][] }
 /** Una manera de hacerse un campeón. «mejor» es la recomendada en esta partida; «puesta», la que se está usando */
-export interface Modo { id: string; nombre: string; para: string; motivo: string; mejor: boolean; puesta: boolean; uso?: number; gana?: number; tuyas: { n: number; g: number }; objetos: { id: number; nombre: string }[] }
+export interface Modo { id: string; nombre: string; para: string; motivo: string; mejor: boolean; puesta: boolean; uso?: number; gana?: number; tuyas: { n: number; g: number }; objetos: { id: number; nombre: string }[]; /** la clave y las dos de la segunda rama */ runas: string }
 export interface Build {
   /** cuál de sus builds es, y todas */ variante?: string; modos?: Modo[];
   mio: number; rival: number; rol: Rol;

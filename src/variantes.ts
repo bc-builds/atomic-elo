@@ -3,7 +3,8 @@ import type { Modo, Partida, Rol } from './tipos';
 
 // Las builds que de verdad se hacen con cada campeón, cada una con sus runas, y cuál va mejor en esta partida.
 // Objetos, orden y uso: MetaBot (Esmeralda+) y RiftMind, clasificatorias del parche 26.24, 27 y 28 de diciembre de 2026.
-// Cuándo conviene cada una está puesto a mano, por lo que hacen sus objetos
+// Cuándo conviene cada una está puesto a mano, por lo que hacen sus objetos. Las runas propias de una build, también: nadie publica runas por objetos.
+// Salen de cruzar qué páginas y qué primeros objetos se juegan las mismas veces, unas cuantas partidas de pros y lo que hace cada runa
 
 /** Además de lo que ya mira la build: si son blandos, si pegan de lejos, si se te echan encima y si a tu equipo le falta daño mágico */
 type Senal = Necesidad | 'blandos' | 'lejos' | 'encima' | 'faltaMagico';
@@ -14,7 +15,46 @@ export interface Variante {
   /** los tres con los que se cuenta, si no son los primeros de la base */ trio?: number[];
   clase?: Clase; botas?: number; extra?: [number, number][]; runas?: PaginaRunas;
 }
-const PRECISION = 8000, INSPIRACION = 8300, VALOR = 8400, BRUJERIA = 8200, DOMINACION = 8100, AD = 5008, VEL = 5005, VIDA = 5011;
+const PRECISION = 8000, INSPIRACION = 8300, VALOR = 8400, BRUJERIA = 8200, DOMINACION = 8100, AD = 5008, VEL = 5005, VIDA = 5011, VIDA_NIVEL = 5001;
+
+/** La página de cada uno si su build no pide otra. Arriba, las más usadas del 26.24 (Mobalytics y OP.GG); donde otra runa de la misma fila la lleva al menos uno de cada cuatro
+ *  y gana dos puntos más, va esa (MetaBot, 27 de diciembre) */
+export const PAGINAS: Record<number, PaginaRunas> = {
+  39: [PRECISION, [8010, 9111, 9104, 8299], INSPIRACION, [8313, 8316], [VEL, AD, VIDA]],
+  164: [VALOR, [8437, 8401, 8444, 8451], INSPIRACION, [8304, 8345], [AD, AD, VIDA]],
+  777: [PRECISION, [8008, 9101, 9104, 8299], VALOR, [8444, 8451], [VEL, AD, VIDA]],
+  10: [PRECISION, [8005, 9101, 9104, 8299], BRUJERIA, [8234, 8236], [VEL, AD, VIDA]],
+  36: [VALOR, [8437, 8446, 8444, 8451], INSPIRACION, [8304, 8345], [AD, VIDA_NIVEL, VIDA_NIVEL]],
+  82: [PRECISION, [8010, 9111, 9105, 8299], VALOR, [8473, 8453], [AD, AD, VIDA]],
+};
+/** Abajo, de las dos páginas enteras más jugadas, la que más gana (MetaBot, Esmeralda+, 28 de diciembre) */
+export const PAGINAS_BOT: Record<number, PaginaRunas> = {
+  67: [PRECISION, [8008, 9111, 9104, 8014], VALOR, [8429, 8451], [VEL, AD, VIDA]],
+  145: [PRECISION, [8008, 9111, 9103, 8017], INSPIRACION, [8321, 8347], [VEL, AD, VIDA]],
+  222: [PRECISION, [8008, 8009, 9103, 8017], INSPIRACION, [8321, 8347], [VEL, AD, VIDA]],
+  81: [PRECISION, [8008, 8009, 9103, 8017], INSPIRACION, [8321, 8316], [VEL, AD, VIDA]],
+  804: [PRECISION, [8008, 9111, 9103, 8017], INSPIRACION, [8321, 8347], [VEL, AD, VIDA]],
+  157: [PRECISION, [8008, 9111, 9104, 8299], VALOR, [8444, 8451], [VEL, AD, VIDA]],
+  42: [PRECISION, [8010, 8009, 9103, 8017], INSPIRACION, [8321, 8347], [AD, AD, VIDA]],
+  523: [PRECISION, [8005, 9111, 9103, 8017], INSPIRACION, [8321, 8347], [VEL, AD, VIDA]],
+  202: [PRECISION, [8021, 8009, 9103, 8017], INSPIRACION, [8321, 8316], [AD, AD, VIDA]],
+  498: [PRECISION, [8008, 8009, 9103, 8017], INSPIRACION, [8321, 8347], [VEL, AD, VIDA_NIVEL]],
+  110: [PRECISION, [8005, 9111, 9103, 8299], INSPIRACION, [8321, 8345], [VEL, AD, VIDA]],
+  22: [PRECISION, [8008, 8009, 9103, 8017], INSPIRACION, [8321, 8410], [VEL, AD, VIDA]],
+  15: [PRECISION, [8008, 8009, 9103, 8017], INSPIRACION, [8321, 8347], [VEL, AD, VIDA]],
+  236: [PRECISION, [8005, 8009, 9103, 8017], INSPIRACION, [8321, 8347], [VEL, AD, VIDA]],
+};
+/** Para decirlas junto a cada build sin el cliente abierto: piedra clave y las dos de la segunda rama */
+const NOMBRES: Record<number, string> = {
+  8005: 'Ataque intensificado', 8008: 'Compás letal', 8021: 'Pies veloces', 8010: 'Conquistador', 8437: 'Garras del inmortal', 8229: 'Cometa arcano', 8992: 'Toque de muerte ígnea',
+  8009: 'Claridad mental', 8017: 'Derribado', 8313: 'Tónico triple', 8316: 'Manitas', 8304: 'Calzado mágico', 8345: 'Entrega de galletas', 8321: 'Reembolso', 8347: 'Perspicacia cósmica', 8410: 'Velocidad de acercamiento',
+  8401: 'Golpe de escudo', 8429: 'Condicionamiento', 8444: 'Fuerzas renovadas', 8473: 'Revestimiento de huesos', 8451: 'Sobrecrecimiento', 8453: 'Revitalizar', 8242: 'Inquebrantable',
+  8210: 'Trascendencia', 8234: 'Celeridad', 8236: 'Se avecina tormenta', 8143: 'Impacto repentino', 8135: 'Cazador de tesoros',
+};
+export function runasDe(mio: number, rol: Rol, v: Variante): string {
+  const p = v.runas ?? (rol === 'BOTTOM' ? PAGINAS_BOT : PAGINAS)[mio];
+  return p ? `${NOMBRES[p[1][0]]}, con ${p[3].map(i => NOMBRES[i]).join(' y ')}` : '';
+}
 
 const ARRIBA: Record<number, Variante[]> = {
   39: [
@@ -24,13 +64,13 @@ const ARRIBA: Record<number, Variante[]> = {
   ],
   164: [
     { id: 'lateral', nombre: 'De lateral', para: 'Contra daño físico y duelos largos', base: [3078, 3074, 6333], uso: 29.9, gana: 57.6, cuando: { fisico: 1.2, ataques: .4 } },
-    { id: 'aguante', nombre: 'Entrar y salir viva', para: 'Contra asesinos y mucho control', base: [3078, 3074, 3053], uso: 12.2, gana: 59.2, cuando: { explosion: 1.6, cc: 1, aguantar: .8 } },
+    { id: 'aguante', nombre: 'Entrar y salir viva', para: 'Contra asesinos y mucho control', base: [3078, 3074, 3053], uso: 12.2, gana: 59.2, cuando: { explosion: 1.6, cc: 1, aguantar: .8 }, runas: [VALOR, [8437, 8401, 8473, 8242], INSPIRACION, [8345, 8304], [AD, AD, VIDA]] },
     { id: 'habilidades', nombre: 'Pelea larga', para: 'Contra equipos que aguantan mucho', base: [3078, 3074, 3161], uso: 11.2, gana: 60.4, cuando: { tanques: 1.7 } },
   ],
   777: [
     { id: 'hoja', nombre: 'Crítico con la Hoja', para: 'La normal, y la mejor contra tanques', base: [3153, 6673, 3031], uso: 23, gana: 58.9, cuando: { tanques: 1.2 } },
-    { id: 'aguante', nombre: 'Crítico y aguante', para: 'Contra daño físico que te revienta', base: [6673, 3031, 6333], uso: 11.9, gana: 60.3, cuando: { fisico: 1.2, explosion: 1.1 }, runas: [PRECISION, [8008, 9111, 9104, 8299], VALOR, [8473, 8451], [VEL, AD, VIDA]] },
-    { id: 'primera', nombre: 'Primera línea', para: 'Si nadie de tu equipo aguanta', base: [3153, 6673, 6333], uso: 9.6, gana: 59, cuando: { aguantar: 1.5, tanques: .5, fisico: .6 } },
+    { id: 'aguante', nombre: 'Crítico y aguante', para: 'Contra daño físico que te revienta', base: [6673, 3031, 6333], uso: 11.9, gana: 60.3, cuando: { fisico: 1.2, explosion: 1.1 }, runas: [PRECISION, [8008, 9111, 9104, 8299], VALOR, [8401, 8473], [VEL, AD, VIDA]] },
+    { id: 'primera', nombre: 'Primera línea', para: 'Si nadie de tu equipo aguanta', base: [3153, 6673, 6333], uso: 9.6, gana: 59, cuando: { aguantar: 1.5, tanques: .5, fisico: .6 }, runas: [PRECISION, [8008, 9111, 9104, 8299], VALOR, [8473, 8451], [VEL, AD, VIDA]] },
   ],
   10: [
     { id: 'normal', nombre: 'Golpes y habilidades', para: 'La normal: vale para casi todo', base: [3115, 2510, 3089], uso: 23.9, gana: 64.6, cuando: { tanques: .6, encima: .4 } },
@@ -42,7 +82,7 @@ const ARRIBA: Record<number, Variante[]> = {
     { id: 'espinas', nombre: 'Espinas', para: 'Contra los que viven del básico y se curan', base: [3083, 3084, 3075], uso: 13.3, gana: 55.5, cuando: { curas: .7, ataques: 1.4, fisico: .7 } },
   ],
   82: [
-    { id: 'quemar', nombre: 'Quemar', para: 'Contra equipos que aguantan mucho', base: [3116, 4633, 6653], uso: 19.1, gana: 58.2, cuando: { tanques: 1.5 } },
+    { id: 'quemar', nombre: 'Quemar', para: 'Contra equipos que aguantan mucho', base: [3116, 4633, 6653], uso: 19.1, gana: 58.2, cuando: { tanques: 1.5 }, runas: [PRECISION, [8010, 9111, 9105, 8299], BRUJERIA, [8210, 8236], [AD, AD, VIDA]] },
     { id: 'espiritu', nombre: 'Contra magia', para: 'Contra mucho daño mágico', base: [3116, 4633, 3065], uso: 12.4, gana: 58.7, cuando: { magico: 1.9 } },
     { id: 'espinas', nombre: 'Espinas', para: 'Contra los que viven del básico y se curan', base: [3116, 4633, 3075], uso: 13.8, gana: 55.1, cuando: { curas: .6, ataques: 1.1, fisico: .6 } },
   ],
@@ -73,7 +113,7 @@ const ABAJO: Record<number, Variante[]> = {
     { id: 'tanques', nombre: 'Contra tanques', para: 'Con dos o más que aguantan', base: [6672, 3085, 3036, 3031], trio: [3031, 3036, 3085], uso: 23.8, gana: 60.9, cuando: { tanques: 1.9 } },
   ],
   157: [
-    { id: 'aguante', nombre: 'Crítico y aguante', para: 'La normal, y la mejor contra daño físico', base: [6673, 3031, 6333], uso: 25.8, gana: 55.9, cuando: { fisico: 1, explosion: .6 } },
+    { id: 'aguante', nombre: 'Crítico y aguante', para: 'La normal, y la mejor contra daño físico', base: [6673, 3031, 6333], uso: 25.8, gana: 55.9, cuando: { fisico: 1, explosion: .6 }, runas: [PRECISION, [8008, 9111, 9104, 8299], VALOR, [8401, 8473], [VEL, AD, VIDA]] },
     { id: 'hoja', nombre: 'Crítico con la Hoja', para: 'Con dos o más que aguantan', base: [3153, 6673, 3031], uso: 19.7, gana: 54.7, cuando: { tanques: 1.7 } },
   ],
   42: [
@@ -83,22 +123,38 @@ const ABAJO: Record<number, Variante[]> = {
   ],
   523: [
     { id: 'recaudadora', nombre: 'Crítico con Recaudadora', para: 'La normal, y la mejor contra blandos', base: [6676, 3031, 3036], uso: 27.3, gana: 59.4, cuando: { blandos: .8 } },
-    { id: 'huracan', nombre: 'Pelea de equipo', para: 'Si van juntos y al cuerpo a cuerpo', base: [6676, 3031, 3085, 3036], trio: [3031, 3036, 3085], uso: 12.5, gana: 60.2, cuando: { encima: 1.4, tanques: .7 }, runas: [PRECISION, [8010, 9111, 9103, 8017], INSPIRACION, [8321, 8313], [VEL, AD, VIDA]] },
+    { id: 'huracan', nombre: 'Pelea de equipo', para: 'Si van juntos y al cuerpo a cuerpo', base: [6676, 3031, 3085, 3036], trio: [3031, 3036, 3085], uso: 12.5, gana: 60.2, cuando: { encima: 1.4, tanques: .7 }, runas: [PRECISION, [8010, 9111, 9103, 8017], INSPIRACION, [8321, 8347], [VEL, AD, VIDA]] },
     { id: 'navaja', nombre: 'Moverse', para: 'Contra asesinos y gente que pega de lejos', base: [3095, 3031, 3036], uso: 12.5, gana: 60.1, cuando: { explosion: 1.2, lejos: .9 } },
   ],
   202: [
     { id: 'soberbia', nombre: 'Soberbia', para: 'Contra equipos blandos: cada muerte te hace pegar más', base: [6697, 3046, 3031], uso: 19.4, gana: 55.8, cuando: { blandos: 1.1 } },
     { id: 'canon', nombre: 'De lejos', para: 'Contra asesinos y mucho control', base: [6676, 3094, 3031], uso: 22.4, gana: 54.6, cuando: { explosion: 1.3, cc: .8, encima: .4 } },
     { id: 'tanques', nombre: 'Contra tanques', para: 'Con dos o más que aguantan', base: [6676, 3031, 3036], uso: 20.9, gana: 54.6, cuando: { tanques: 2 } },
+    { id: 'fantasma', nombre: 'Quemar de lejos', para: 'Contra blandos y con alguien que aguante delante', base: [3142, 3095, 3094], uso: 3.2, gana: 54.9, cuando: { blandos: 1, lejos: .8, aguantar: -.6, encima: -.8, tanques: -1 }, runas: [BRUJERIA, [8992, 8226, 8234, 8236], PRECISION, [8009, 8017], [AD, AD, VIDA]] },
   ],
   498: [
     { id: 'navori', nombre: 'Crítico y plumas', para: 'La normal: vale para casi todo', base: [3032, 6675, 3031], uso: 43.7, gana: 57.5, cuando: { blandos: .5 } },
-    { id: 'tanques', nombre: 'Pelea larga', para: 'Con dos o más que aguantan', base: [3032, 6675, 3036], uso: 26.9, gana: 58, cuando: { tanques: 2.1 }, runas: [PRECISION, [8010, 8009, 9103, 8017], INSPIRACION, [8321, 8345], [VEL, AD, VIDA]] },
+    { id: 'tanques', nombre: 'Pelea larga', para: 'Con dos o más que aguantan', base: [3032, 6675, 3036], uso: 26.9, gana: 58, cuando: { tanques: 2.1 }, runas: [PRECISION, [8010, 9111, 9103, 8017], INSPIRACION, [8321, 8347], [VEL, AD, VIDA]] },
   ],
   110: [
-    { id: 'vida', nombre: 'Vida y crítico', para: 'La normal: aguantas si te saltan', base: [3032, 2501, 3085], uso: 21.4, gana: 55.4, cuando: { explosion: .9, encima: .6 }, runas: [PRECISION, [8005, 9111, 9103, 8299], INSPIRACION, [8321, 8345], [VEL, AD, VIDA]] },
-    { id: 'impacto', nombre: 'Al impacto', para: 'Contra equipos que aguantan mucho', base: [3087, 3124, 3302], uso: 27.2, gana: 53, clase: 'impacto', extra: [[3153, 5], [3091, 3.5], [6665, 3.5]], cuando: { tanques: 1.8 } },
+    { id: 'vida', nombre: 'Vida y crítico', para: 'La normal: aguantas si te saltan', base: [3032, 2501, 3085], uso: 21.4, gana: 55.4, cuando: { explosion: .9, encima: .6 } },
+    { id: 'impacto', nombre: 'Al impacto', para: 'Contra equipos que aguantan mucho', base: [3087, 3124, 3302], uso: 27.2, gana: 53, clase: 'impacto', extra: [[3153, 5], [3091, 3.5], [6665, 3.5]], cuando: { tanques: 1.8 }, runas: [PRECISION, [8008, 9111, 9104, 8017], INSPIRACION, [8321, 8347], [VEL, AD, VIDA]] },
     { id: 'letal', nombre: 'Flechazos de lejos', para: 'Contra blandos y con alguien que aguante delante', base: [3142, 3004, 3814], uso: 3.2, clase: 'letal', botas: 3158, cuando: { blandos: 1.4, aguantar: -1, encima: -.5, tanques: -1 }, runas: [BRUJERIA, [8229, 8226, 8210, 8237], INSPIRACION, [8321, 8345], [AD, AD, VIDA]] },
+  ],
+  22: [
+    { id: 'optica', nombre: 'Crítico con Óptica', para: 'La normal: pega de lejos y frena', base: [2523, 3046, 3031], uso: 27, gana: 56.7, cuando: { blandos: .5, lejos: .4 } },
+    { id: 'tanques', nombre: 'Contra tanques', para: 'Con dos o más que aguantan', base: [2523, 3046, 3036, 3031], trio: [3031, 3036, 3046], uso: 12.3, gana: 58.1, cuando: { tanques: 2 } },
+    { id: 'huracan', nombre: 'Frenar a todos', para: 'Si van juntos y al cuerpo a cuerpo', base: [2523, 3085, 3031], uso: 3.2, gana: 56.6, cuando: { encima: 1.4 } },
+  ],
+  15: [
+    { id: 'yuntal', nombre: 'Crítico y rebotes', para: 'La normal: vale para casi todo', base: [3032, 6675, 3031], uso: 37.2, gana: 58.6, cuando: { blandos: .6, encima: .4 } },
+    { id: 'tanques', nombre: 'Contra tanques', para: 'Con dos o más que aguantan', base: [3032, 6675, 3036, 3031], trio: [3031, 3036, 6675], uso: 21.9, gana: 61.1, cuando: { tanques: 2 } },
+    { id: 'segador', nombre: 'Limpiar de lejos', para: 'Contra los que no te dejan acercarte: más Q y más W', base: [3508, 6675, 3031], uso: 9.1, gana: 54.8, cuando: { lejos: 1.3 } },
+  ],
+  236: [
+    { id: 'navori', nombre: 'Crítico y saltos', para: 'La normal: la E casi no se acaba', base: [3508, 6675, 3031], uso: 47, gana: 54.4, cuando: { blandos: .9 } },
+    { id: 'tanques', nombre: 'Contra tanques', para: 'Con dos o más que aguantan', base: [3508, 3031, 3036], uso: 23, gana: 57, cuando: { tanques: 2 } },
+    { id: 'cuchilla', nombre: 'Con Cuchilla negra', para: 'Contra los que te revientan: pegas y aguantas', base: [3508, 6675, 3071], uso: 7.7, gana: 52.7, cuando: { explosion: 1.3, encima: .8 }, runas: [PRECISION, [8005, 8009, 9103, 8017], VALOR, [8473, 8451], [VEL, AD, VIDA]] },
   ],
 };
 export const variantesDe = (mio: number, rol: Rol): Variante[] => (rol === 'TOP' ? ARRIBA : rol === 'BOTTOM' ? ABAJO : {})[mio] ?? [];
@@ -160,5 +216,5 @@ export function encajes(x: Entrada, nec: Record<Necesidad, { cuanto: number; qui
   }).sort((a, b) => b.nota - a.nota);
 }
 /** Para enseñarlas: la primera es la recomendada */
-export const modosDe = (x: Entrada, l: ReturnType<typeof encajes>, puesta: string): Modo[] => l.map(({ v, motivo, tuyas: t }, i) => ({ id: v.id, nombre: v.nombre, para: v.para, motivo, mejor: i === 0, puesta: v.id === puesta, ...datosDe(x.mio, v), tuyas: t,
+export const modosDe = (x: Entrada, l: ReturnType<typeof encajes>, puesta: string): Modo[] => l.map(({ v, motivo, tuyas: t }, i) => ({ id: v.id, nombre: v.nombre, para: v.para, motivo, mejor: i === 0, puesta: v.id === puesta, ...datosDe(x.mio, v), tuyas: t, runas: runasDe(x.mio, x.rol, v),
   objetos: v.base.filter(o => x.objetos[o]).map(o => ({ id: o, nombre: x.objetos[o].nombre })) }));

@@ -16,7 +16,7 @@ import { buscarCliente } from '../src/lcu';
 import { formato, METAS } from '../src/metricas';
 import { leerPartida } from '../src/partida';
 import { META } from '../src/meta';
-import { datosDe, ponCores, sonCores, variantesDe } from '../src/variantes';
+import { datosDe, ponCores, sonCores, runasDe as textoRunas, variantesDe } from '../src/variantes';
 import { ponMeta, tierDe } from '../src/tier';
 import { barra, traerMaestria, valeMaestria } from '../src/maestria';
 import { lectura, duelo, recomendar, situacion, type Mesa } from '../src/picks';
@@ -906,9 +906,9 @@ test('cliente: lee el lockfile y se identifica por HTTPS', async () => {
   srv.closeAllConnections(); srv.close();
 });
 
-const DE_BOT = [67, 145, 222, 81, 804, 157, 42, 523, 202, 498, 110];
+const DE_BOT = [67, 145, 222, 81, 804, 157, 42, 523, 202, 498, 110, 22, 15, 236];
 const bot = (mio: number, rival: number, socio = 0, sop = 0, extra: any = {}) => planDeBot({ mio, rival, rol: 'BOTTOM', socio, sop, fichas: {}, nombre: String, ...extra });
-test('plan de bot: los once con y contra todos, sin huecos', () => {
+test('plan de bot: los catorce con y contra todos, sin huecos', () => {
   assert.deepEqual([...CON_PLAN_BOT.mios].sort(), [...DE_BOT].sort());
   for (const mio of DE_BOT) for (const rival of CON_PLAN_BOT.tiradores) for (const s of CON_PLAN_BOT.supports) {
     const p = bot(mio, rival, s, s)!;
@@ -937,8 +937,9 @@ test('bot: tus partidas con y contra cada support', () => {
 test('ADC de serie: se ponen una vez y no pisan los tuyos', () => {
   const con = (ajustes: any) => { const c = mkdtempSync(join(tmpdir(), 'elo-')); writeFileSync(join(c, 'datos.json'), JSON.stringify({ ajustes })); return new Almacen(c).datos.ajustes.pool.BOTTOM; };
   assert.deepEqual(con({ pool: { TOP: [39], BOTTOM: [] } }), DE_BOT); assert.deepEqual(con({ pool: { TOP: [39], BOTTOM: [51] } }), [51]); assert.deepEqual(con({ adcPuestos: true, pool: { TOP: [39], BOTTOM: [] } }), []);
-  const antes = [67, 145, 222, 81, 804, 157, 42]; // los cuatro nuevos llegan una vez a quien llevaba los de antes
-  assert.deepEqual(con({ adcPuestos: true, pool: { TOP: [39], BOTTOM: antes } }), DE_BOT); assert.deepEqual(con({ adcPuestos: true, adcMas: true, pool: { TOP: [39], BOTTOM: antes } }), antes);
+  const antes = [67, 145, 222, 81, 804, 157, 42]; // los nuevos llegan una vez a quien llevaba los de antes
+  assert.deepEqual(con({ adcPuestos: true, pool: { TOP: [39], BOTTOM: antes } }), DE_BOT); assert.deepEqual(con({ adcPuestos: true, adcMas: true, adcOtros: true, pool: { TOP: [39], BOTTOM: antes } }), antes);
+  assert.deepEqual(con({ adcPuestos: true, adcMas: true, pool: { TOP: [39], BOTTOM: antes } }), [...antes, 22, 15, 236]); // quien quitó los cuatro no los recupera
   assert.deepEqual(con({ adcPuestos: true, pool: { TOP: [39], BOTTOM: [67, 145] } }), [67, 145]);
 });
 test('champ select: se sabe quién es tu support', () => {
@@ -953,8 +954,8 @@ test('tarjeta de carga de bot: su support, el tuyo y sin pasarse', () => {
 const FD: any = { 1: { dano: 'fisico', roles: ['fighter'], aguante: 2, cc: 1 }, 54: { dano: 'magico', roles: ['tank'], aguante: 3, cc: 3 }, 103: { dano: 'magico', roles: ['mage', 'assassin'], aguante: 1, cc: 2 }, 51: { dano: 'fisico', roles: ['marksman'], aguante: 1, cc: 1 }, 238: { dano: 'fisico', roles: ['assassin'], aguante: 1, cc: 0 }, 117: { dano: 'magico', roles: ['support'], aguante: 1, cc: 2 }, 114: { dano: 'fisico', roles: ['fighter'], aguante: 1, cc: 1 }, 64: { dano: 'fisico', roles: ['fighter'], aguante: 2, cc: 1 }, 119: { dano: 'fisico', roles: ['marksman'], aguante: 1, cc: 1 } };
 for (const [c, r] of [[10, 'mage'], [222, 'marksman']] as any) FD[c] = { dano: 'fisico', roles: [r], aguante: 1, cc: 1 };
 const des = (mio: number, rol: any, extra: any = {}) => planDespues({ mio, rol, rival: 0, rivales: [], aliados: [], fichas: FD, partidas: [], puuid: 'yo', nombre: c => 'C' + c, ...extra });
-test('después de la línea: los diecisiete, sin huecos ni con el draft vacío', () => {
-  assert.equal(CON_DESPUES.length, 17);
+test('después de la línea: los veinte, sin huecos ni con el draft vacío', () => {
+  assert.equal(CON_DESPUES.length, 20);
   for (const c of CON_DESPUES) for (const rol of ['TOP', 'BOTTOM']) for (const rivales of [[], [114, 238, 54, 51]]) {
     const x = des(c, rol, { rivales })!; assert.equal(x.tramos.length, 3); assert.equal(x.tramos.filter(t => t.fuerte).length, 1, String(c)); assert.ok(x.pico && x.pelea && x.delante && x.detras && x.recuerda.length <= 30); assert.ok(!JSON.stringify(x).includes('undefined'));
   }
@@ -1523,7 +1524,7 @@ test('roles: lo que juegas tú no dice dónde va el del rival', () => {
   assert.equal(v.get(157), undefined); assert.equal(v.get(122)!.TOP, 60); assert.equal(repartir([{ campeon: 157, real: null }], v, {})[0].rol, 'MIDDLE');
 });
 
-test('guía: los diecisiete tienen de todo, y sin partidas ni cliente no se rompe', () => {
+test('guía: los veinte tienen de todo, y sin partidas ni cliente no se rompe', () => {
   assert.deepEqual([...CON_GUIA].sort(), [...SERIE_POOL.TOP, ...SERIE_POOL.BOTTOM].sort());
   const g = (mio: number, rol: any, extra: any = {}) => guiaDe({ mio, rol, fichas: {}, partidas: [], puuid: 'a', nombre: String, ...extra });
   for (const [rol, l] of Object.entries(SERIE_POOL)) for (const c of l) {
@@ -1645,6 +1646,28 @@ test('variantes: la recomendada cambia con la partida, y la que eliges tú se re
   const mia = va(110, 'BOTTOM', tanques, { variante: 'letal' }); assert.equal(mia.modos!.filter(m => m.puesta).length, 1); assert.equal(mia.modos!.find(m => m.puesta)!.id, 'letal'); assert.equal(mia.modos![0].id, 'impacto'); assert.ok(!lleva(mia).includes(3124)); assert.equal(mia.botas!.id, 3158);
   const r = await runasDe(110, [AD], { rol: 'BOTTOM', variante: 'letal' }); assert.equal(idsDe(r)[0], 8229); assert.match(r.motivos[8229], /Flechazos/); assert.notEqual(idsDe(await runasDe(110, [AD], { rol: 'BOTTOM' }))[0], 8229);
   assert.equal(va(266, 'TOP', tanques).modos, undefined); // de los que no tengo builds, como siempre
+});
+test('variantes: cada build enseña sus runas, y todas son páginas que el cliente acepta', async () => {
+  const D = await DR();
+  for (const [rol, l] of [['TOP', POOL], ['BOTTOM', DE_BOT]] as const) for (const c of l) {
+    const v = variantesDe(c, rol); assert.ok(v.length >= 2, String(c));
+    for (const x of v) {
+      const t = textoRunas(c, rol, x), r = await runasDe(c, [], { rol, variante: x.id }); assert.ok(t && !/undefined/.test(t), `${c} ${x.id}: ${t}`);
+      assert.equal(r.runas.length, 9); assert.equal(t.split(',')[0], r.runas[0].nombre, `${c} ${x.id}`);
+      if (x.runas) assert.ok(ordenar(D, x.runas[0], x.runas[2], [...x.runas[1], ...x.runas[3]], x.runas[4]), `${c} ${x.id}`);
+    }
+  }
+  const clave = async (c: number, variante: string) => idsDe(await runasDe(c, [AD], { rol: 'BOTTOM', variante }))[0];
+  assert.deepEqual(await Promise.all(['vida', 'impacto', 'letal'].map(v => clave(110, v))), [8005, 8008, 8229]); assert.equal(await clave(202, 'fantasma'), 8992);
+});
+test('Ashe, Sivir y Lucian: build, botas, habilidades, runas y parejas', async () => {
+  const tres = [22, 15, 236], b = tres.map(m => build(m, 'BOTTOM', [AD]));
+  assert.deepEqual(b.map(x => x.core.map(p => p.id)), [[2523, 3046, 3031], [3032, 6675, 3031], [3508, 6675, 3031]]); assert.deepEqual(b.map(x => x.botas!.id), [3006, 3006, 3008]);
+  assert.deepEqual(tres.map(m => habilidadesDe(m, 'BOTTOM', [])!.maximo), ['WQE', 'QWE', 'QEW']);
+  const TQ = [TANQUE, TANQUE, TANQUE, AP, TIRADOR]; for (const m of tres) assert.equal(build(m, 'BOTTOM', TQ).variante, 'tanques', String(m));
+  const x = (mio: number, s: number) => encaje(mio, s, 0, {}, String)[0].puntos;
+  assert.ok(x(22, 37) > x(22, 111) && x(15, 555) > x(15, 63) && x(236, 350) > x(236, 235)); // y Yuumi, al revés con Ashe que con Lucian
+  assert.ok(x(22, 350) < 0 && x(236, 350) > 0);
 });
 test('variantes: las tuyas cuentan, y las cifras nuevas entran solo si son buenas', () => {
   const p1 = (ids: number[], gana: boolean, id: number) => ({ id, puuid: 'yo', campeon: 39, rol: 'TOP', gana, builds: [[39, 'TOP', gana, ids]] }) as any;

@@ -471,16 +471,20 @@ function panelRunas(r: Runas | null, mio: number) {
   <div><h3>Fragmentos</h3><ul class="objetos">${r.runas.slice(6).map((x, i) => una(x, i + 1)).join('')}</ul></div></div>
   <p class="pie">${r.riot ? 'Parte de la página que recomienda Riot en el cliente' : `Parte de la página más usada de ${esc(campeon(r.mio))}`}${Object.keys(r.motivos).length ? ' y cambia lo que lleva un motivo debajo' : ', que aquí encaja tal cual'}. Se guardan siempre en la misma página, con el nombre de la partida. Si no te queda hueco, usa la tuya que lleve más tiempo sin cambiar.</p></section>`;
 }
+/** De dónde sale cada cosa, con enlace a la página de ese campeón: MetaBot lo pide para usar sus cifras */
+const fuentes = (c: number) => { const a = encodeURIComponent(e.campeones[c]?.alias ?? ''), de = (que: string, t: string) => `<a href="https://metabot.gg/en/league/champion/${a}/${que}" target="_blank">${t}</a>`;
+  return `<a href="https://riftmind.gg" target="_blank">RiftMind</a> y MetaBot${a ? ` (${de('build', `builds de ${esc(campeon(c))}`)} y ${de('runes', 'sus runas')})` : ''}`; };
 /** Las builds de un campeón, con la que mejor va en esta partida señalada */
 const tarjetas = (l: Modo[], elegir: boolean) => `<ul class="modos">${l.map(m => { const dentro = `<span class="arriba"><b>${esc(m.nombre)}</b>${m.mejor ? '<b class="inv">Mejor aquí</b>' : ''}</span>
   <span class="caras">${m.objetos.map(o => iconoDe({ ...o, precio: 0, motivo: '' })).join('')}</span><span>${esc(m.objetos.map(o => o.nombre).join(', '))}</span>
+  ${m.runas ? `<span>Runas: ${esc(m.runas)}</span>` : ''}
   <span><b>${esc(m.motivo || m.para)}.</b></span><span class="datos">${[m.uso != null ? `La hace el ${decimal(m.uso)}%` : 'Se ve menos', m.gana != null ? `Gana el ${decimal(m.gana)}% si la completa` : '', m.tuyas.n ? `Tú, ${m.tuyas.g} de ${m.tuyas.n}` : ''].filter(Boolean).join('. ')}</span>`;
   return `<li class="${m.puesta ? 'puesta' : ''}">${elegir ? boton('modo', m.id, dentro, 'plano', `aria-pressed="${m.puesta}"`) : `<div class="plano">${dentro}</div>`}</li>`; }).join('')}</ul>`;
 function panelModos(b: Build | null) {
   if (!b?.modos?.length) return '';
   const p = b.modos.find(m => m.puesta)!, mejor = b.modos[0];
   return `<section class="panel"><h2>Qué build hacer: ${esc(p.nombre)}</h2><p>${p === mejor ? b.conocidos ? p.motivo ? `Es la que mejor va aquí. ${esc(p.motivo)}.` : 'Nada de lo que se ve pide otra cosa, así que la que mejor sale de normal.' : 'Aún no se ven rivales: es la que mejor sale de normal.' : `La has elegido tú. Aquí recomiendo «${esc(mejor.nombre)}»${mejor.motivo ? `. ${esc(mejor.motivo)}` : ''}.`} Pulsa otra y cambian los objetos y las runas.</p>
-  ${tarjetas(b.modos, true)}<p class="pie">Uso y victorias de clasificatorias del parche, de RiftMind y MetaBot. Quien completa tres objetos suele ir ganando, así que esos porcentajes solo sirven para compararlas entre ellas.</p></section>`;
+  ${tarjetas(b.modos, true)}<p class="pie">Uso y victorias de clasificatorias del parche, de ${fuentes(b.mio)}. Quien completa tres objetos suele ir ganando, así que esos porcentajes solo sirven para compararlas entre ellas.</p></section>`;
 }
 const pieza = (a: string, v: string | number, p: PiezaBuild, extra = '') => boton(a, v, objeto(p).slice(4, -5), 'pieza', extra);
 /** Un hueco de la build que se puede cambiar. Al pulsarlo se abre debajo lo que cabe en él */
@@ -744,7 +748,7 @@ function campeones() {
   ${g.habilidades ? plegar('g.subir', `Empieza ${[...g.habilidades.empieza].join(', ')}`, panelHabilidades(g.campeon, g.habilidades)) : ''}
   ${g.parejas.bien.length ? pliegue('g.sops', 'Supports', `Lo mejor: ${g.parejas.bien.slice(0, 3).map(s => campeon(s.campeon)).join(', ')}`, `<section class="panel build"><div class="columnas">${sops('Con quién va bien', g.parejas.bien)}${sops('Con quién va mal', g.parejas.mal)}${sops('Los que más le molestan', g.parejas.cuidado)}</div><p class="pie">Puntos de victoria por encima o por debajo de lo normal para esos dos.</p></section>`) : ''}
   ${g.pelea ? pliegue('g.luego', 'Después de la línea', g.pelea, `<section class="panel build plan"><div class="columnas"><div>${punto('En pelea', g.pelea)}</div><div>${punto('Si vais por delante', g.delante)}</div><div>${punto('Si vais por detrás', g.detras)}</div></div></section>`) : ''}
-  <p class="pie">Los consejos están contrastados con las habilidades del parche 26.24 y con RiftMind y MetaBot. Los porcentajes son de partidas de verdad y se ponen al día solos.</p>`;
+  <p class="pie">Los consejos están contrastados con las habilidades del parche 26.24 y con ${fuentes(g.campeon)}. Los porcentajes son de partidas de verdad y se ponen al día solos.</p>`;
 }
 
 const CORTES = { parado: 'La has parado aquí.', cortado: 'Se ha cortado aquí.', largo: 'Era tan larga que no ha cabido entera.', rechazo: 'No ha querido seguir por aquí.' };
