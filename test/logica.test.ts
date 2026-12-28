@@ -15,7 +15,8 @@ import { Entrenador, leerDraft, leerTurno } from '../src/entrenador';
 import { buscarCliente } from '../src/lcu';
 import { formato, METAS } from '../src/metricas';
 import { leerPartida } from '../src/partida';
-import { duelo, recomendar, situacion, type Mesa } from '../src/picks';
+import { barra, traerMaestria, valeMaestria } from '../src/maestria';
+import { lectura, duelo, recomendar, situacion, type Mesa } from '../src/picks';
 import { cruceDe, CRUZ } from '../src/cruces';
 import { aplicar, cambiar, opcionesDe, pega } from '../src/cambios';
 import { colasAbiertas, leerMando, mandar } from '../src/mando';
@@ -325,10 +326,32 @@ test('picks: mira el daño y el aguante que faltan, y a su equipo', () => {
   const magicos = recomendar(mesa({ aliados: [4, 7, 9] })); assert.ok(de(magicos, 39, 'equipo') > de(magicos, 82, 'equipo'));
   const lejos = recomendar(mesa({ rivales: [riv(7, 90, 'MIDDLE'), riv(8, 90, 'BOTTOM'), riv(9, 90, 'UTILITY'), riv(4, 90, 'JUNGLE')] })); assert.ok(de(lejos, 82, 'contra') < 0 && de(lejos, 39, 'contra') > 0);
 });
+test('maestría: se lee del cliente, puntúa y sin ella no se inventa nada', async () => {
+  const hoy = Date.now(), M = (puntos: number, dias = 1) => ({ nivel: 9, puntos, fecha: hoy - dias * 86_400_000 });
+  const v = (x: any) => valeMaestria(x, hoy).puntos;
+  assert.ok(v(undefined) < v(M(5000)) && v(M(5000)) < v(M(60_000)) && v(M(60_000)) < v(M(300_000)) && v(M(9e6)) <= 8);
+  assert.ok(v(M(300_000, 200)) < v(M(300_000))); assert.match(valeMaestria(M(148_200, 95), hoy).texto, /Maestría 9, con 148 mil puntos\. Llevas 3 meses/);
+  assert.deepEqual([barra(0), barra(600_000), barra(9e6)], [0, 100, 100]);
+  const fuente = (rutas: Record<string, any>) => ({ get: async (r: string) => { if (r in rutas) return rutas[r]; throw new Error('404'); } }) as any, uno = [{ championId: 39, championLevel: 12, championPoints: 148_000, lastPlayTime: 5 }, { championId: 0 }];
+  assert.deepEqual(await traerMaestria(fuente({ '/lol-champion-mastery/v1/local-player/champion-mastery': uno }), 0), { 39: { nivel: 12, puntos: 148_000, fecha: 5 } });
+  assert.ok(await traerMaestria(fuente({ '/lol-collections/v1/inventories/7/champion-mastery': uno }), 7)); assert.equal(await traerMaestria(fuente({}), 7), null);
+  const con = recomendar(mesa({}, { maestrias: { 39: M(400_000) } })), sin = recomendar(mesa());
+  assert.ok(de(con, 39, 'maestria') > 0 && de(con, 82, 'maestria') < 0); assert.ok(con.find(x => x.campeon === 39)!.maestria!.barra > 80);
+  assert.ok(sin.every(x => !x.maestria && !x.partes.some(y => y.clave === 'maestria')));
+  // ganar o perder con él ya no toca esa nota
+  const gana = (g: boolean) => de(recomendar(mesa({}, { maestrias: { 39: M(50_000) }, partidas: Array.from({ length: 9 }, () => p({ campeon: 39, gana: g })) })), 39, 'maestria'); assert.equal(gana(true), gana(false));
+});
+test('draft: los cinco tuyos por rol, quién ha bloqueado, y qué falta', () => {
+  const d = leerDraft({ localPlayerCellId: 0, myTeam: [{ cellId: 0, championId: 0, championPickIntent: 39, assignedPosition: 'top' }, { cellId: 1, championId: 64, assignedPosition: 'jungle' }, { cellId: 2, championId: 0, championPickIntent: 103, assignedPosition: 'middle' }], theirTeam: [],
+    actions: [[{ type: 'pick', actorCellId: 1, championId: 64, completed: true }], [{ type: 'pick', actorCellId: 0, championId: 39, completed: false }]], bans: { myTeamBans: [1, 0], theirTeamBans: [1, 2] } }, new Map(), {});
+  assert.deepEqual(d.equipo, [{ campeon: 39, rol: 'TOP', cerrado: false, yo: true }, { campeon: 64, rol: 'JUNGLE', cerrado: true }, { campeon: 103, rol: 'MIDDLE', cerrado: false }]); assert.deepEqual(d.vetos, [1, 2]);
+  const x = lectura(mesa({ mio: 39, aliados: [1, 3], rivales: [riv(5), riv(6), riv(4)] }).draft, FI); assert.ok(x.falta.includes('alguien que aguante') && x.falta.includes('daño mágico'), String(x.falta));
+  assert.deepEqual(lectura(mesa({ mio: 39 }).draft, FI), { falta: [], suyo: [] });
+});
 test('picks: tus partidas cuentan, y lo baneado o cogido no sale', () => {
   const m = (gana: boolean, oro15: number) => Array.from({ length: 12 }, () => p({ campeon: 164, gana, metricas: { ...p({}).metricas, oro15 } }));
   const bien = recomendar(mesa({}, { partidas: m(true, 600) })), mal = recomendar(mesa({}, { partidas: m(false, -600) }));
-  assert.equal(bien[0].campeon, 164); assert.ok(de(bien, 164, 'linea') > 0 && de(mal, 164, 'linea') < 0 && de(mal, 164, 'tu') < 0);
+  assert.equal(bien[0].campeon, 164); assert.ok(de(bien, 164, 'linea') > 0 && de(mal, 164, 'linea') < 0);
   assert.ok(!recomendar(mesa({ fuera: [36, 82] })).some(x => [36, 82].includes(x.campeon)));
   assert.ok(recomendar(mesa({ mio: 54 })).some(x => x.campeon === 54)); // lo que marcas se valora aunque no sea de tu pool
   const vs = [[1, 'TOP', false, []], [39, 'TOP', true, []]] as any; assert.ok(de(recomendar(mesa({ rivales: [riv(1)] }, { rival: 1, partidas: Array.from({ length: 6 }, () => p({ builds: vs })) })), 39, 'rival') > 0);

@@ -357,3 +357,22 @@ h2.aparte { width: fit-content; margin: 34px 0 12px -10px; }
 @media (max-width: 1300px) { #nav .accion { padding-inline: 9px; } }
 .lecciones li p { margin: 10px 0 6px; }
 .charla .cab { padding-bottom: 14px; }
+
+/* la selección en directo */
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mesa ol { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--b); }
+.mesa li, .mesa .lados { display: grid; grid-template-columns: minmax(0, 1fr) 90px minmax(0, 1fr); align-items: center; }
+.mesa li { border-bottom: 1px solid var(--b); }
+.mesa .lados { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; }
+.mesa .rol { text-align: center; font-size: 13px; }
+.mesa .uno, .mesa .plano { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.mesa .uno { min-height: 54px; }
+.mesa .suyo, .mesa .plano { flex-direction: row-reverse; text-align: right; }
+.mesa .uno > .plano { width: 100%; min-height: 54px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.mesa .plano:hover b, .mesa .plano:focus-visible b { text-decoration: underline; text-underline-offset: 4px; }
+.mesa small { display: block; font-size: 12px; font-weight: 400; }
+.mesa .tuya { background: var(--b); color: var(--n); margin: 0 -12px; padding: 0 12px; }
+.mesa .lectura { margin-top: 14px; }
+.mesa .lectura p { margin: 0 0 4px; }
+.maestria { width: 104px; margin-left: auto; font-size: 12px; }
+.maestria .avance { height: 10px; padding: 2px; margin-top: 4px; }

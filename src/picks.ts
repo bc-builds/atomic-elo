@@ -1,9 +1,10 @@
-import { conPeso, miTipo } from './aprender';
+import { miTipo } from './aprender';
 import { tipoRival } from './linea';
 import { claseDe, necesidades, type Clase } from './build';
 import { encaje } from './bot';
 import { duelo } from './cruces';
-import type { Draft, Ficha, Partida, ParteNota, Pick, Rol } from './tipos';
+import { barra, valeMaestria } from './maestria';
+import type { Draft, Ficha, Maestria, Partida, ParteNota, Pick, Rol } from './tipos';
 
 // Qué campeón de los tuyos encaja mejor en este momento del draft. Son puntos, no un porcentaje de victoria
 
@@ -34,10 +35,10 @@ const SUFRE: Record<Enemigo, string> = { cc: 'Su control le hace daño', explosi
 const CASTIGA: Record<Enemigo, string> = { cc: 'Aguanta bien su control', explosion: 'No lo pueden reventar', tanques: 'Funde a sus tanques', magico: 'Aguanta bien su daño mágico', lejos: 'Llega a sus campeones de atrás', cuerpo: 'Van mucho al cuerpo a cuerpo y le viene bien' };
 const PIDE: Record<Aliado, string> = { cc: 'Aprovecha el control de', frente: 'Tiene por delante a', proteccion: 'Lo protege' };
 
-export interface Mesa { draft: Draft; rol: Rol; rival: number; aMano: boolean; /** abajo: tu support y el suyo */ socio?: number; sop?: number; pool: number[]; partidas: Partida[]; puuid: string; fichas: Record<number, Ficha>; nombre: (id: number) => string }
+export interface Mesa { draft: Draft; rol: Rol; rival: number; aMano: boolean; /** abajo: tu support y el suyo */ socio?: number; sop?: number; pool: number[]; /** null si el cliente no la da */ maestrias?: Record<number, Maestria> | null; partidas: Partida[]; puuid: string; fichas: Record<number, Ficha>; nombre: (id: number) => string }
 
 const acotar = (x: number, t: number) => Math.min(t, Math.max(-t, x));
-const NOMBRES = { tu: 'Tú con él', linea: 'Tu línea', rival: 'Rival', ciego: 'Sin saber rival', equipo: 'Tu equipo', contra: 'Su equipo' } as const;
+const NOMBRES = { maestria: 'Maestría', linea: 'Tu línea', rival: 'Rival', ciego: 'Sin saber rival', equipo: 'Tu equipo', contra: 'Su equipo' } as const;
 
 /** Tu pool y lo que juegas de verdad en ese rol, sin lo baneado ni lo cogido. El que tengas marcado entra siempre */
 export function candidatos(d: Draft, rol: Rol, pool: number[], partidas: Partida[], puuid: string): number[] {
@@ -69,11 +70,10 @@ export function recomendar(m: Mesa): Pick[] {
       if (Math.abs(puntos) >= .5) partes.push({ clave, puntos: Math.round(puntos * 10) / 10, texto });
     };
     const r = PROPIOS[c] ?? POR_CLASE[claseDe(c, F[c])], mias = m.partidas.filter(p => p.puuid === m.puuid && p.rol === m.rol && p.campeon === c);
-    const n = mias.length, ganadas = mias.filter(p => p.gana).length;
 
-    // lo bien que lo llevas: con pocas partidas se acerca a cero
-    if (n < 3) pon('tu', -3, n ? `Solo lo has jugado ${n} ${n === 1 ? 'vez' : 'veces'}` : 'No lo has jugado en tus partidas guardadas');
-    else { const w = conPeso(mias, p => p.gana ? 1 : 0); pon('tu', acotar(((w.media * w.total + 5) / (w.total + 10) - .5) * 40, 8), `Ganas ${ganadas} de ${n}`); }
+    // lo que lo tienes por la mano, según tu maestría en el cliente
+    const M = m.maestrias?.[c];
+    if (m.maestrias) { const v = valeMaestria(M, Date.now()); pon('maestria', v.puntos, v.texto); }
     const oros = mias.map(p => p.metricas.oro15).filter((x): x is number => x != null), oro = oros.reduce((s, x) => s + x, 0) / (oros.length || 1);
     if (oros.length >= 3) pon('linea', acotar(oro * oros.length / (oros.length + 4) / 120, 5), `Sacas ${oro > 0 ? '+' : ''}${Math.round(oro)} de oro de media al 15`);
 
@@ -119,8 +119,26 @@ export function recomendar(m: Mesa): Pick[] {
     // contra su equipo entero
     for (const [k, w] of Object.entries(r.sufre) as [Enemigo, number][]) pon('contra', -w * Math.min(1, rivalTiene[k].cuanto), `${SUFRE[k]}: ${quien(rivalTiene[k].quien)}`);
     for (const [k, w] of Object.entries(r.castiga) as [Enemigo, number][]) pon('contra', w * Math.min(1, rivalTiene[k].cuanto), `${CASTIGA[k]}: ${quien(rivalTiene[k].quien)}`);
-    return { campeon: c, puntos: Math.round(partes.reduce((s, p) => s + p.puntos, 0)), partes: partes.sort((a, b) => Math.abs(b.puntos) - Math.abs(a.puntos)) };
+    return { campeon: c, puntos: Math.round(partes.reduce((s, p) => s + p.puntos, 0)), partes: partes.sort((a, b) => Math.abs(b.puntos) - Math.abs(a.puntos)),
+      ...(m.maestrias ? { maestria: { nivel: M?.nivel ?? 0, puntos: M?.puntos ?? 0, barra: barra(M?.puntos ?? 0) } } : {}) };
   }).sort((a, b) => b.puntos - a.puntos);
+}
+
+/** Qué le falta a tu equipo y qué trae el suyo, en dos palabras. Con menos de dos campeones no se dice nada */
+export function lectura(d: Draft, fichas: Record<number, Ficha>): { falta: string[]; suyo: string[] } {
+  const F = fichas, mios = [...new Set([...d.aliados, d.mio])].filter(c => F[c]), rivales = d.rivales.map(r => r.campeon).filter(c => F[c]), falta: string[] = [], suyo: string[] = [];
+  if (mios.length >= 2) {
+    if (!mios.some(c => F[c].roles[0] === 'tank' || F[c].aguante >= 3)) falta.push('alguien que aguante');
+    if (!mios.some(c => F[c].cc >= 2)) falta.push('control');
+    const pegan = mios.filter(c => F[c].roles[0] !== 'support');
+    for (const [t, no] of [['fisico', 'daño mágico'], ['magico', 'daño físico']]) if (pegan.length >= 2 && pegan.every(c => F[c].dano === t)) falta.push(no);
+  }
+  if (rivales.length >= 2) {
+    const n = necesidades({ mio: 0, rol: d.rol ?? 'TOP', rival: 0, rivales, aliados: [], fichas: F, objetos: {}, partidas: [], nombre: String });
+    for (const [k, texto] of [['cc', 'mucho control'], ['explosion', 'quien te reviente'], ['tanques', 'mucho aguante'], ['curas', 'muchas curas']] as const) if (n[k].cuanto >= .5) suyo.push(texto);
+    if (rivales.length >= 3) for (const [k, texto] of [['magico', 'casi todo daño mágico'], ['fisico', 'casi todo daño físico']] as const) if (n[k].cuanto >= .8) suyo.push(texto);
+  }
+  return { falta, suyo };
 }
 
 /** En qué situación eliges */

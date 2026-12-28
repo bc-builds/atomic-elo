@@ -24,7 +24,8 @@ import { aconsejar, Consejero, seguir, verRivales } from './viva';
 import { cifras, cruceDe } from './cruces';
 import type { Fuentes } from './coach';
 import { guiaDe } from './guias';
-import { candidatos, recomendar, situacion } from './picks';
+import { traerMaestria } from './maestria';
+import { candidatos, lectura, recomendar, situacion } from './picks';
 import { cuantas, enSesion } from './sesion';
 import { crear, esFallo, FALLOS, progreso, revisar, veces, type Fallo } from './objetivo';
 import { apuntar, limpiar, registro } from './registro';
@@ -36,7 +37,7 @@ import { colocar, iguales, leerHechizos, ponerHechizos, puestos, type DatosHechi
 import { buscarPagina, importar, leerRunas, mismas, recomendarRunas, type DatosRunas } from './runas';
 import { TEMAS } from './semana';
 import { aRol, contar, repartir, rivalDe } from './roles';
-import type { FichaRival, Habilidades, Jugador, Mando, Apunte, Aviso, Baneo, Build, Compra, Despues, Draft, Estado, Ficha, Fuente, Leccion, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Rol, Runas, Turno, Vivo } from './tipos';
+import type { FichaRival, Habilidades, Jugador, Mando, Apunte, Aviso, Baneo, Build, Compra, Despues, Draft, Estado, Ficha, Fuente, Leccion, Maestria, Objeto, Meta, Metrica, MiRol, Partida, Pick, Plan, Puesto, Rol, Runas, Turno, Vivo } from './tipos';
 import { draftDe, enGrieta, pistaDe, Seguidor, rivalEnVivo, yoEnVivo } from './vivo';
 
 const EN_JUEGO = ['GameStart', 'InProgress', 'Reconnect'];
@@ -55,7 +56,11 @@ export function leerDraft(j: any, vistas: ReturnType<typeof contar>, riot: Recor
   // el campeón que marcas en tu turno sin bloquearlo solo sale en tu acción de elegir
   const marcado = (j.actions ?? []).flat().filter((a: any) => a.type === 'pick' && a.actorCellId === j.localPlayerCellId && a.championId > 0).at(-1)?.championId;
   const otros = (j.myTeam ?? []).filter((p: any) => p !== yo).map((p: any) => ({ campeon: p.championId || p.championPickIntent || 0, real: aRol(p.assignedPosition) })).filter((p: any) => p.campeon > 0);
-  return { rol: aRol(yo?.assignedPosition), socio: socioEn(otros, vistas, riot), mio: yo?.championId || marcado || yo?.championPickIntent || 0,
+  const elige = (p: any) => (j.actions ?? []).flat().find((a: any) => a.type === 'pick' && a.actorCellId === p?.cellId), mio = yo?.championId || marcado || yo?.championPickIntent || 0, miRol = aRol(yo?.assignedPosition);
+  const cerrados = new Set((j.myTeam ?? []).filter((p: any) => p.championId > 0 && elige(p)?.completed !== false).map((p: any) => p.championId));
+  // tú solo entras si se sabe tu rol: sin él, colocarte sería adivinar
+  const equipo: Puesto[] = repartir([...otros, ...(yo && miRol ? [{ campeon: mio, real: miRol }] : [])], vistas, riot).map(r => ({ campeon: r.campeon, rol: r.rol, cerrado: cerrados.has(r.campeon), ...(miRol && r.rol === miRol ? { yo: true } : {}) }));
+  return { rol: miRol, equipo, vetos: [...new Set<number>(vetos)], socio: socioEn(otros, vistas, riot), mio,
     aliados: (j.myTeam ?? []).filter((p: any) => p !== yo).map((p: any) => p.championId || p.championPickIntent || 0).filter((x: number) => x > 0),
     // desde el parche 27.1 el cliente enseña los roles rivales en los últimos segundos: si vienen, mandan
     rivales: repartir((j.theirTeam ?? []).filter((p: any) => p.championId > 0).map((p: any) => ({ campeon: p.championId, real: aRol(p.assignedPosition) })), vistas, riot),
@@ -120,6 +125,8 @@ export class Entrenador {
   private build: Build | null = null;
   private elegido: { mio: number; rival: number; rol: Rol | null; socio: number; sop: number } = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 };
   private picks: Pick[] = [];
+  private maestrias: Record<number, Maestria> | null = null;
+  private lectura: Estado['lectura'] = null;
   datosRunas: DatosRunas = { nombres: {}, estilos: {} };
   datosHechizos: DatosHechizos = {};
   private conHechizos: [number, number] | null = null; // los últimos puestos en este draft
@@ -167,7 +174,7 @@ export class Entrenador {
     const { pistas, rolesRiot, ...d } = this.d;
     return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, subidas, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
       fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, picks: this.picks,
-      situacion: this.picks.length ? situacion(this.mesa()) : '', enTienda: this.enTienda, plan: this.plan, despues: this.despues, lecciones: this.lecciones, baneos: this.baneos, runas: this.runas, enRunas: this.enRunas, mando: this.mando, colas: this.colas, ficha: this.ficha, jugadores: this.jugadores, habilidades: this.habilidades, consejo: this.dePartida && this.build?.mio === this.dePartida.mio && this.build.rol === this.dePartida.rol ? this.consejero.consejo : null, teclas: this.teclas(), repasada: this.repasada, viendo: this.viendo, cifras };
+      situacion: this.picks.length ? situacion(this.mesa()) : '', lectura: this.lectura, maestrias: this.maestrias, enTienda: this.enTienda, plan: this.plan, despues: this.despues, lecciones: this.lecciones, baneos: this.baneos, runas: this.runas, enRunas: this.enRunas, mando: this.mando, colas: this.colas, ficha: this.ficha, jugadores: this.jugadores, habilidades: this.habilidades, consejo: this.dePartida && this.build?.mio === this.dePartida.mio && this.build.rol === this.dePartida.rol ? this.consejero.consejo : null, teclas: this.teclas(), repasada: this.repasada, viendo: this.viendo, cifras };
   }
 
   /** Un paso del bucle. No lanza nunca: sin cliente, simplemente se queda desconectado */
@@ -189,7 +196,7 @@ export class Entrenador {
           this.d.hechas = [...this.d.hechas, hecha(this.partidaActual, Date.now(), r, this.cambios[`${r.mio}|${r.rol}`] ?? [])].slice(-300);
         this.enEsta = false; this.deEsta = this.dePartida = this.recetaPartida = this.entradaPartida = null; this.consejero.quita(); this.descartados = []; this.mirado = -99;
         if (EN_JUEGO.includes(antes)) { this.cambios = {}; this.conCambios(); } }
-      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; this.conHechizos = null; this.hechizosAMano = false; this.delDraft = {}; this.cambios = {}; }
+      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; this.conHechizos = null; this.hechizosAMano = false; this.delDraft = {}; this.cambios = {}; this.maestrias = await traerMaestria(this.fuente, this.invocador) ?? this.maestrias; }
       // durante la partida se queda lo último del draft, para poder mirar la build
       if (!EN_JUEGO.includes(fase) && (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft))) {
         if (draft?.mio !== this.draft?.mio) this.elegido.mio = 0;
@@ -364,7 +371,7 @@ export class Entrenador {
   // ---- el chequeo: qué ha hecho la app en esta partida ----
   private apuntarDraft() {
     const d = this.draft;
-    if (d?.mio) { const rol = d.rol ?? this.habitual(); this.delDraft.draft = { mio: d.mio, rol: d.rol, rival: rivalDe(d, rol, this.elegido.rival), ...this.supports(rol), rivales: d.rivales.map(r => [r.campeon, r.rol]) }; }
+    if (d?.mio) { const rol = d.rol ?? this.habitual(); this.delDraft.draft = { mio: d.mio, rol: d.rol, rival: rivalDe(d, rol, this.elegido.rival), ...this.supports(rol), rivales: d.rivales.map(r => [r.campeon, r.rol]), maestrias: Object.keys(this.maestrias ?? {}).length }; }
     if (this.enTienda) this.delDraft.tienda = this.enTienda;
     if (this.delDraft.runas) { if (this.runasAMano) this.delDraft.runas.aMano = true; if (this.hechizosAMano) this.delDraft.runas.hechizosAMano = true; }
   }
@@ -432,6 +439,8 @@ export class Entrenador {
       const l = (x?.recommendedPositions ?? []).map(aRol).filter((r: Rol | null): r is Rol => !!r);
       if (l.length) this.d.rolesRiot[id] = l;
     }
+    this.maestrias = await traerMaestria(f, this.invocador);
+    apuntar(`maestría: ${this.maestrias ? `${Object.keys(this.maestrias).length} campeones` : 'el cliente no la da'}`);
     this.fuente = f;
     this.o.cambia();
     void this.sincronizar();
@@ -459,7 +468,7 @@ export class Entrenador {
   private mesa() {
     const d = this.draft!, rol = d.rol ?? this.elegido.rol ?? this.habitual(), rival = rivalDe(d, rol, this.elegido.rival);
     return { draft: d, rol, rival, ...this.supports(rol), aMano: !!rival && rival === this.elegido.rival, pool: rol === 'TOP' || rol === 'BOTTOM' ? this.d.ajustes.pool[rol] : [], partidas: this.d.partidas, puuid: this.d.puuid,
-      fichas: this.fichas, nombre: this.llama };
+      fichas: this.fichas, nombre: this.llama, maestrias: this.maestrias };
   }
   private async traerFichas(ids: number[]) {
     await Promise.all([...new Set(ids)].filter(c => !this.fichas[c]).map(async c => {
@@ -480,6 +489,8 @@ export class Entrenador {
       await this.traerFichas([...candidatos(m.draft, m.rol, m.pool, m.partidas, m.puuid), ...m.draft.aliados, ...m.draft.rivales.map(x => x.campeon)]);
       this.picks = recomendar(m);
     }
+    if (this.draft) await this.traerFichas([...this.draft.aliados, ...(this.draft.mio ? [this.draft.mio] : []), ...this.draft.rivales.map(x => x.campeon)]);
+    this.lectura = this.draft ? lectura(this.draft, this.fichas) : null;
     const d = this.draft, e = this.elegido, rol = d?.rol ?? e.rol ?? this.habitual(), mio = e.mio || d?.mio || 0, rival = rivalDe(d, rol, e.rival);
     this.baneos = !d || d.banea ? recomendarBaneos({ rol, mio, pool: rol === 'TOP' || rol === 'BOTTOM' ? this.d.ajustes.pool[rol] : [], rivales: rol === 'BOTTOM' ? RIVALES_BOT : RIVALES_TOP, fuera: [...(d?.fuera ?? []), ...(d?.aliados ?? [])], partidas: this.d.partidas, puuid: this.d.puuid,
       nombre: this.llama }) : [];

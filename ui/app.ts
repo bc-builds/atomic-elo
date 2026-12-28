@@ -13,7 +13,7 @@ import { mediaBot, repasarBot } from '../src/repasobot';
 import { chequear, resumen } from '../src/chequeo';
 import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
-import type { Baneo, Build, CruceGuia, Despues, Estado, Guia, Habilidades, Jugada, Leccion, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
+import type { Baneo, Build, CruceGuia, Despues, Draft, Estado, Guia, Habilidades, Jugada, Leccion, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, Pick, PiezaBuild, Plan, Rol, Runas, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 import { POOL } from '../src/pool';
 import { reloj } from '../src/texto';
@@ -570,7 +570,7 @@ function panelBuild(b: Build | null, mio: number, support: boolean) {
   <p class="pie">${b.vistas ? `También mira ${plural(b.vistas, 'build', 'builds')} de ${esc(campeon(b.mio))} en tus partidas guardadas.` : `No hay partidas guardadas con ${esc(campeon(b.mio))}: va con su base de siempre.`}</p></div></div></section>`;
 }
 
-const COLUMNAS: [ParteNota['clave'][], string][] = [[['tu'], 'Tú con él'], [['linea'], 'Tu línea'], [['rival', 'ciego'], 'Rival'], [['equipo'], 'Tu equipo'], [['contra'], 'Su equipo']];
+const COLUMNAS: [ParteNota['clave'][], string][] = [[['linea'], 'Tu línea'], [['rival', 'ciego'], 'Rival'], [['equipo'], 'Tu equipo'], [['contra'], 'Su equipo']];
 const signo = (n: number) => n > 0 ? `+${n}` : String(n);
 function panelBaneos(l: Baneo[], mio: number, toca: boolean) {
   if (!l.length) return toca ? `<section class="panel"><h2>A quién banear</h2><p>Con lo que sé de tus partidas no destaca ninguno. Banea al que peor lleves.</p></section>` : '';
@@ -585,17 +585,35 @@ function panelLecciones(l: Leccion[], mio: number, rival: number) {
 }
 function panelPicks(mio: number, r: Rol) {
   if (!e.draft?.turno || e.draft.turno.hecho) return '';
-  const l = e.picks.slice(0, 8), m = l[0];
+  const marco = e.picks.findIndex(p => p.campeon === mio), l = marco > 7 ? [...e.picks.slice(0, 7), e.picks[marco]] : e.picks.slice(0, 8), m = l.find(p => p.campeon === mio) ?? l[0]; // los motivos, del que pulses
   if (!m) return `<section class="panel"><h2>Qué pickear</h2>${vacio('No tengo campeones tuyos de este rol. Añádelos en Ajustes, en «Mis campeones».')}</section>`;
   const razon = (p: ParteNota) => `<li><b>${signo(Math.round(p.puntos))}</b><span>${esc(p.texto)}</span></li>`, entre = (x: ParteNota) => Math.abs(Math.round(x.puntos)) >= 1;
   const si = m.partes.filter(x => x.puntos > 0 && entre(x)).slice(0, 5), no = m.partes.filter(x => x.puntos < 0 && entre(x)).slice(0, 3);
+  const puesto = e.picks.indexOf(m) + 1, puede = ['elegir', 'marcar'].includes(e.mando.que) && libre(m.campeon), marcado = e.mando.marcado === m.campeon;
+  const maestria = (p: Pick) => !p.maestria ? '–' : `<div class="maestria"><span>${p.maestria.nivel ? `<b>${p.maestria.nivel}</b> ${decimal(Math.round(p.maestria.puntos / 1000))} mil` : 'Nunca'}</span><div class="avance" style="--p:${p.maestria.barra}%"><i></i></div></div>`;
   return `<section class="panel picks"><h2>Qué pickear</h2><p>${esc(e.situacion)}</p>
-  <div class="columnas"><div><h3><span class="inv">${esc(campeon(m.campeon))}</span></h3>${si.length ? `<ul class="razones">${si.map(razon).join('')}</ul>` : ''}${no.length ? `<h3>Ojo con esto</h3><ul class="razones">${no.map(razon).join('')}</ul>` : ''}</div>
-  <div><table class="pool"><thead><tr><th>${ROLES[r]}</th>${COLUMNAS.map(c => `<th>${c[1]}</th>`).join('')}<th>Total</th></tr></thead><tbody>${l.map(p => `<tr><td>${boton('mio', p.campeon, `${cara(p.campeon)}<span>${esc(campeon(p.campeon))}</span>`, 'enlace', `aria-pressed="${mio === p.campeon}"`)}</td>${COLUMNAS.map(([k]) => {
+  <div class="columnas"><div><h3><span class="inv">${esc(campeon(m.campeon))}</span></h3><p>${puesto === 1 ? 'Tu mejor opción ahora mismo.' : `Tu opción ${puesto} de ${e.picks.length}. La mejor es ${esc(campeon(l[0].campeon))}.`}</p>
+  ${puede ? `<div class="grupo">${boton('mandoMarca', m.campeon, marcado ? 'Marcado en el cliente' : 'Marcarlo en el cliente', 'accion', marcado ? 'disabled' : '')}</div>` : ''}
+  ${si.length ? `<h3>A favor</h3><ul class="razones">${si.map(razon).join('')}</ul>` : ''}${no.length ? `<h3>Ojo con esto</h3><ul class="razones">${no.map(razon).join('')}</ul>` : ''}</div>
+  <div><table class="pool"><thead><tr><th>${ROLES[r]}</th><th>Maestría</th>${COLUMNAS.map(c => `<th>${c[1]}</th>`).join('')}<th>Total</th></tr></thead><tbody>${l.map(p => `<tr class="${p === m ? 'visto' : ''}"><td>${boton('mio', p.campeon, `${cara(p.campeon)}<span>${esc(campeon(p.campeon))}</span>`, 'enlace', `aria-pressed="${p === m}"`)}</td><td data-globo="${esc(p.partes.find(x => x.clave === 'maestria')?.texto ?? (p.maestria ? 'Ni suma ni resta' : 'El cliente no ha dado tu maestría'))}">${maestria(p)}</td>${COLUMNAS.map(([k]) => {
     const suyas = p.partes.filter(x => k.includes(x.clave));
     return `<td data-globo="${esc(suyas.map(x => x.texto).join('. ') || 'Sin datos o ni suma ni resta')}">${suyas.length ? signo(Math.round(suyas.reduce((s, x) => s + x.puntos, 0))) : '–'}</td>`;
   }).join('')}<td><b>${signo(p.puntos)}</b></td></tr>`).join('')}</tbody></table>
-  <p class="pie">Son puntos para comparar entre ellos, no un porcentaje de victoria. Pasa el ratón por un número y te dice por qué. Púlsalo para ver su build.</p></div></div></section>`;
+  <p class="pie">${m.maestria ? 'La maestría es la de tu cliente y cuenta en el total.' : 'El cliente no ha dado tu maestría, así que no cuenta.'} Son puntos para comparar, no un porcentaje de victoria. Pulsa un campeón y te digo por qué.</p></div></div></section>`;
+}
+/** Los dos equipos en directo, rol a rol */
+function panelMesa(d: Draft, rival: number) {
+  const uno = (c: number, t: string) => `${cara(c)}<span><b>${esc(campeon(c))}</b>${t ? `<small>${t}</small>` : ''}</span>`, hueco = (t: string) => `<span class="cara" aria-hidden="true">?</span><span>${t}</span>`;
+  const filas = (['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as Rol[]).map(r => {
+    const a = d.equipo?.find(x => x.rol === r), b = d.rivales.find(x => x.rol === r);
+    return `<li class="${d.rol === r ? 'tuya' : ''}"><div class="uno">${a?.campeon ? uno(a.campeon, a.cerrado ? a.yo ? 'Tú' : '' : a.yo ? 'Tú, sin bloquear' : 'Quiere jugarlo') : hueco(a?.yo ? 'Tú eliges' : 'Por elegir')}</div><b class="rol">${ROLES[r]}</b>
+    <div class="uno suyo">${b ? boton('rival', b.campeon, uno(b.campeon, b.campeon === rival ? 'Tu rival' : b.real ? 'Rol confirmado' : `${b.seguro}% seguro`), 'plano', `aria-pressed="${b.campeon === rival}" aria-label="${esc(campeon(b.campeon))}. Marcarlo como tu rival"`) : hueco('Por elegir')}</div></li>`;
+  }).join('');
+  const x = e.lectura, dice = (t: string, l?: string[]) => l?.length ? `<p><b>${t}</b> ${esc(l.join(', '))}.</p>` : '';
+  return `<section class="panel mesa"><div class="cab"><h2>La partida, en directo</h2><b>${d.rol ? `Vas de ${ROLES[d.rol]}` : ''}</b></div>
+  <div class="lados" aria-hidden="true"><span>Tu equipo</span><span>El suyo</span></div><ol>${filas}</ol>
+  <div class="lectura">${dice('Os falta', x?.falta)}${dice('Ellos traen', x?.suyo)}</div>
+  <p class="pie">${[d.vetos?.length ? `Baneados: ${d.vetos.map(c => esc(campeon(c))).join(', ')}.` : '', d.rivales.some(b => !b.real) ? 'El rol de cada rival es una estimación: si el tuyo es otro, púlsalo.' : ''].filter(Boolean).join(' ')}</p></section>`;
 }
 
 function draft() {
@@ -617,7 +635,7 @@ function draft() {
     ${mio ? `<p>${boton('estudiar', mio, `Ver la guía de ${esc(campeon(mio))}`)}</p>` : ''}${mio && rival ? `<p>${mu.length ? `Has ganado ${mu.filter(p => p.gana).length} de ${mu.length}. Oro al 15 de media: ${formato('oro15', media(mu.map(p => p.metricas.oro15)))}.` : 'Nunca has jugado este matchup, al menos en el historial guardado.'}</p>${notaMatchup(mio, rival)}` : vacio('Elige los dos campeones para ver tu historial y tus notas.')}</section></div>`;
   /** qué toca ahora: lo abierto va primero y lo demás, plegado debajo */
   const momento = e.jugadores?.length || e.fase === 'InProgress' ? 'partida' : !d ? 'fuera' : d.banea && !d.turno?.hecho ? 'banear' : d.turno && !d.turno.hecho ? 'elegir' : 'preparar';
-  const bloques = () => {
+  const bloques = (medio = '') => {
     const l: [k: string, abre: string, asoma: string, html: string][] = [
       ['ficha', 'partida', e.ficha?.rango ?? '', panelFicha()],
       ['picks', 'elegir', e.picks.slice(0, 3).map(p => campeon(p.campeon)).join(', '), panelPicks(mio, d?.rol ?? r)],
@@ -634,8 +652,11 @@ function draft() {
     ];
     const abre = (x: typeof l[number]) => x[1].split(' ').includes(momento);
     const muere = rival && momento !== 'banear' && momento !== 'elegir' ? botonMuertes({ rival }, `Cómo mueres contra ${esc(campeon(rival))}`) : '';
-    return [...l.filter(abre), ...l.filter(x => !abre(x))].map(x => x[0] === 'mano' ? pliegue(`draft.${momento}.mano`, 'Campeón y rival', x[2], x[3], abre(x)) : plegar(`draft.${momento}.${x[0]}`, x[2], x[3], abre(x))).join('') + (muere && `<p class="expres">${muere}</p>`);
+    const pinta = (y: typeof l) => y.map(x => x[0] === 'mano' ? pliegue(`draft.${momento}.mano`, 'Campeón y rival', x[2], x[3], abre(x)) : plegar(`draft.${momento}.${x[0]}`, x[2], x[3], abre(x))).join('');
+    return pinta(l.filter(abre)) + medio + pinta(l.filter(x => !abre(x))) + (muere && `<p class="expres">${muere}</p>`);
   };
+  // eligiendo manda el reloj: sin el título grande, y la mesa justo debajo de lo que toca
+  if (d && momento !== 'partida' && momento !== 'fuera') return `<h1 class="oculto">Draft</h1>${d.rol ? '' : filtros()}${bloques(panelMesa(d, rival))}`;
   return titulo('Draft') + `<p class="sub"><span class="banda">${d ? `${d.rol ? `Vas de ${ROLES[d.rol]}. ` : ''}${rival ? `Tu rival: ${esc(campeon(rival))}` : 'Tu rival aún no ha elegido'}` : 'Fuera de selección. Se rellena sola cuando entres; mientras, puedes preparar matchups'}</span></p>${d?.rol ? '' : filtros()}${bloques()}`;
 }
 

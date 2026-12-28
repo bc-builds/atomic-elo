@@ -15,6 +15,7 @@ export function chequear(x: { a: Apunte; p?: Partida; video?: Video; nombre: (c:
   // el draft contra los diez de verdad
   if (!a.draft) pon('Draft', a.tarde ? 'no' : 'mal', a.tarde ? 'La app se abrió con la partida empezada.' : 'No se ha visto la selección de campeón.');
   else {
+    if (a.draft.maestrias != null) pon('Maestría', a.draft.maestrias ? 'bien' : 'mal', a.draft.maestrias ? `Leída de ${a.draft.maestrias} campeones.` : 'El cliente no la ha dado.');
     const mio = p?.campeon ?? a.vivo?.mio, rol = p?.rol ?? (a.vivo?.real ? a.vivo.rol : null), roles = p?.roles ? new Map(p.roles) : null, quienes = new Map(a.vivo?.rivales.filter(y => y[2]).map(y => [y[0], y[1]] as [number, Rol]));
     const de = (c: number) => roles?.get(c) ?? quienes.get(c), van = a.draft.rivales.filter(y => de(y[0])), bien = van.filter(y => de(y[0]) === y[1]).length;
     if (!mio) pon('Tu campeón', 'no', 'No se ha podido comparar con la partida.');

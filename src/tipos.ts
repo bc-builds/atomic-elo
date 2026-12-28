@@ -45,7 +45,7 @@ interface Encima { /** veces que tenía algo que enseñar, las que la ventana es
 export interface Apunte {
   fecha: number; version: string; /** de las que salen en el historial */ historial: boolean; /** la app se abrió con la partida empezada */ tarde?: boolean;
   /** lo que tenías puesto en Ajustes */ puesto: { runas: boolean; tienda: boolean; carga: boolean; overlay: boolean; compras: boolean; leerCs: boolean; grabar: boolean };
-  draft?: { mio: number; rol: Rol | null; rival: number; socio: number; sop: number; rivales: [number, Rol][] };
+  draft?: { mio: number; rol: Rol | null; rival: number; socio: number; sop: number; rivales: [number, Rol][]; /** de cuántos campeones ha dado la maestría el cliente */ maestrias?: number };
   /** «real» es que el juego ha dado las posiciones */
   vivo?: { mio: number; rol: Rol | null; real: boolean; rival: number; socio: number; sop: number; rivales: [number, Rol, boolean][]; build: boolean; plan: boolean };
   runas?: { ok: boolean; texto: string; ids: number[]; aMano?: boolean; hechizos?: string[]; hechizosAMano?: boolean };
@@ -158,11 +158,15 @@ export interface Datos {
 }
 /** «seguro» va de 0 a 100; «real» es que lo ha dicho el cliente, no la predicción */
 export interface RivalDraft { campeon: number; rol: Rol; seguro: number; real: boolean }
-export interface Draft { rol: Rol | null; mio: number; /** el support de tu equipo */ socio?: number; rivales: RivalDraft[]; aliados: number[]; fuera: number[]; turno: Turno | null; /** aún tienes que banear */ banea?: boolean; /** los que llevas puestos: tecla D y tecla F */ hechizos?: [number, number] }
+export interface Draft { rol: Rol | null; mio: number; /** el support de tu equipo */ socio?: number; rivales: RivalDraft[]; aliados: number[]; /** los cinco tuyos por rol, tú incluido */ equipo?: Puesto[]; /** baneados entre los dos */ vetos?: number[]; fuera: number[]; turno: Turno | null; /** aún tienes que banear */ banea?: boolean; /** los que llevas puestos: tecla D y tecla F */ hechizos?: [number, number] }
 /** Rivales que aún eligen antes y después de ti, y si ya has bloqueado */
 export interface Turno { antes: number; despues: number; hecho: boolean }
-export interface ParteNota { clave: 'tu' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
-export interface Pick { campeon: number; puntos: number; partes: ParteNota[] }
+export interface ParteNota { clave: 'maestria' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
+export interface Pick { campeon: number; puntos: number; partes: ParteNota[]; /** tu maestría y cuánto llena su barra. Sin ella es que el cliente no la ha dado */ maestria?: { nivel: number; puntos: number; barra: number } }
+/** «fecha» es la última vez que lo jugaste */
+export interface Maestria { nivel: number; puntos: number; fecha: number }
+/** Uno de los tuyos en la selección: «cerrado» es que ya lo ha bloqueado */
+export interface Puesto { campeon: number; rol: Rol; cerrado: boolean; yo?: boolean }
 /** Lo que el cliente dice de un campeón. «aguante» y «cc» van de 0 a 3 */
 /** Qué hacer cuando acaba la línea. «solo» es si te toca lateral; «reloj», a quién le conviene que dure */
 export interface Despues {
@@ -237,7 +241,7 @@ export interface Runas {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** tu rival de línea, solo en partida */ ficha?: FichaRival | null; /** los diez, solo en partida */ jugadores?: Jugador[]; habilidades?: Habilidades | null; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; /** qué os falta y qué trae el rival */ lectura: { falta: string[]; suyo: string[] } | null; maestrias: Record<number, Maestria> | null; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** tu rival de línea, solo en partida */ ficha?: FichaRival | null; /** los diez, solo en partida */ jugadores?: Jugador[]; habilidades?: Habilidades | null; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; /** Está Atomic Player */ player?: boolean; coach?: EstadoCoach; /** la voz natural: si está, y por dónde va la descarga */ locutor?: { que: 'no' | 'bajando' | 'abriendo' | 'lista' | 'falla'; pct: number }; version?: string; novedad?: string;
 }
