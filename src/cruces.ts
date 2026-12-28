@@ -1,6 +1,7 @@
 import { apuntar } from './registro';
 import { ponSitios } from './roles';
 import { ponMeta } from './tier';
+import { ponCores, sonCores, type Core } from './variantes';
 
 // Cifras de tus diecisiete campeones, Esmeralda+ del parche 16.24, sacadas el 23 de diciembre de 2026. Nada puesto a ojo.
 // Con pocas partidas el dato se acerca a lo que tocaría por lo que gana cada campeón
@@ -65,7 +66,7 @@ const SALE: Record<string, Record<number, number>> = {
 export const sale = (rol: string, c: number): number => SALE[rol]?.[c] ?? 0;
 
 // ---- las cifras del último parche, que se bajan solas ----
-interface Suyas { cruz: Record<number, number>; topes: [number, number]; media?: number; contra?: Record<number, number>; topesContra?: [number, number]; con?: Record<number, number>; topesCon?: [number, number]; moda?: Record<number, number> }
+interface Suyas { cruz: Record<number, number>; topes: [number, number]; media?: number; contra?: Record<number, number>; topesContra?: [number, number]; con?: Record<number, number>; topesCon?: [number, number]; moda?: Record<number, number>; cores?: Core[] }
 /** El parche con el que están revisadas a mano las builds */
 const DE_SERIE = { parche: '26.24', fecha: '2026-12-23' };
 export let cifras = { ...DE_SERIE };
@@ -94,6 +95,7 @@ export function ponCifras(j: any): boolean {
     moda[m] = x.moda ?? {};
   }
   if (j.roles && !ponSitios(j.roles)) apuntar('cifras: los roles no valen, se quedan los de antes');
+  ponCores(Object.fromEntries(buenas.flatMap(([m, x]) => sonCores(x.cores) ? [[m, x.cores]] : [])));
   if (j.meta && !ponMeta(j.meta)) apuntar('cifras: la tier list no vale, se queda la de antes');
   cifras = { parche: j.parche, fecha: j.fecha };
   return true;

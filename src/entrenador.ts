@@ -123,6 +123,8 @@ export class Entrenador {
   objetos: Record<number, Objeto> = {};
   private fichas: Record<number, Ficha> = {};
   private build: Build | null = null;
+  /** la build que has elegido de las suyas, o la que quedó al empezar la partida */
+  private modo: { mio: number; id: string } | null = null;
   private elegido: { mio: number; rival: number; rol: Rol | null; socio: number; sop: number } = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 };
   private picks: Pick[] = [];
   private maestrias: Record<number, Maestria> | null = null;
@@ -195,8 +197,8 @@ export class Entrenador {
         if (r && this.partidaActual && a?.historial && (a.visto ?? 0) > 300 && !this.d.hechas.some(h => h.partida === this.partidaActual))
           this.d.hechas = [...this.d.hechas, hecha(this.partidaActual, Date.now(), r, this.cambios[`${r.mio}|${r.rol}`] ?? [])].slice(-300);
         this.enEsta = false; this.deEsta = this.dePartida = this.recetaPartida = this.entradaPartida = null; this.consejero.quita(); this.descartados = []; this.mirado = -99;
-        if (EN_JUEGO.includes(antes)) { this.cambios = {}; this.conCambios(); } }
-      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; this.conHechizos = null; this.hechizosAMano = false; this.delDraft = {}; this.cambios = {}; this.maestrias = await traerMaestria(this.fuente, this.invocador) ?? this.maestrias; }
+        if (EN_JUEGO.includes(antes)) { this.modo = null; this.cambios = {}; this.conCambios(); } }
+      if (fase === 'ChampSelect' && antes !== fase) { this.elegido = { mio: 0, rival: 0, rol: null, socio: 0, sop: 0 }; this.metida = this.enTienda = this.enRunas = ''; this.puestas = null; this.runasAMano = false; this.conHechizos = null; this.hechizosAMano = false; this.delDraft = {}; this.cambios = {}; this.modo = null; this.maestrias = await traerMaestria(this.fuente, this.invocador) ?? this.maestrias; }
       // durante la partida se queda lo último del draft, para poder mirar la build
       if (!EN_JUEGO.includes(fase) && (fase !== antes || JSON.stringify(draft) !== JSON.stringify(this.draft))) {
         if (draft?.mio !== this.draft?.mio) this.elegido.mio = 0;
@@ -327,6 +329,8 @@ export class Entrenador {
         this.enEsta = true;
         x.rol ??= this.draft?.rol ?? null;
         this.elegido.mio = 0;
+        // las runas ya no se cambian: la build se queda en la que salió del draft
+        if (this.receta?.variante && this.receta.mio === x.mio) this.modo = { mio: x.mio, id: this.receta.variante };
         this.draft = x;
         const quien = rivalDe(x, x.rol ?? this.habitual(), 0);
         await this.calcular(() => {
@@ -498,8 +502,9 @@ export class Entrenador {
     const { socio, sop } = this.supports(rol), rivales = [...new Set([...(d?.rivales.map(r => r.campeon) ?? []), ...(rival ? [rival] : []), ...(sop ? [sop] : [])])], aliados = [...new Set([...(d?.aliados ?? []), ...(socio ? [socio] : [])])];
     await this.traerFichas([mio, ...rivales, ...aliados]);
     const x = { mio, rol, rival, socio, sop, rivales, aliados, fichas: this.fichas, objetos: this.objetos, partidas: this.d.partidas, puuid: this.d.puuid, nombre: this.llama };
-    this.entrada = { ...x, costumbres: costumbres(this.d.hechas, this.d.partidas, this.d.puuid, mio, rol, this.objetos) };
+    this.entrada = { ...x, variante: this.modo?.mio === mio ? this.modo.id : undefined, costumbres: costumbres(this.d.hechas, this.d.partidas, this.d.puuid, mio, rol, this.objetos) };
     this.receta = armar(this.entrada);
+    this.entrada.variante = this.receta?.variante;
     if (this.receta) this.receta.duelo = miDuelo(cruceDe(mio, rival), x);
     this.build = this.conLoTuyo(this.receta);
     this.lecciones = [...rol === 'BOTTOM' ? leccionesBot(x) : [], ...lecciones({ ...x, tipo: c => tipoRival(c, this.fichas[c]) })].slice(0, 6);
@@ -508,7 +513,7 @@ export class Entrenador {
     this.plan = planDeLinea(x);
     this.habilidades = habilidadesDe(mio, rol, this.d.partidas);
     this.despues = planDespues({ ...x, duelo: this.build?.duelo ?? miDuelo(cruceDe(mio, rival), x), metas: this.d.ajustes.metas[rol as MiRol] });
-    this.runas = await recomendarRunas(x, this.datosRunas, () => this.runasDeRiot(mio, rol), this.datosHechizos);
+    this.runas = await recomendarRunas({ ...x, variante: this.receta?.variante }, this.datosRunas, () => this.runasDeRiot(mio, rol), this.datosHechizos);
   }
   private conLoTuyo(b: Build | null) { return b && aplicar(b, this.cambios[`${b.mio}|${b.rol}`] ?? [], this.objetos); }
   private conCambios() { this.build = this.conLoTuyo(this.receta); if (this.recetaPartida) this.dePartida = this.conLoTuyo(this.recetaPartida); }
@@ -731,7 +736,18 @@ export class Entrenador {
         const mio = Number(x.mio) || 0, rival = Number(x.rival) || 0;
         if (!mio) throw Error('Elige un campeón.');
         await this.traerFichas([mio, rival].filter(Boolean));
-        return guiaDe({ mio, rol: rol(x.rol), rival, fichas: this.fichas, partidas: this.d.partidas, puuid: this.d.puuid, nombre: this.llama });
+        return guiaDe({ mio, rol: rol(x.rol), rival, fichas: this.fichas, partidas: this.d.partidas, puuid: this.d.puuid, nombre: this.llama, objetos: this.objetos });
+      }
+      case 'modo': {
+        const b = this.receta, id = String(x.id ?? '');
+        if (!b?.modos?.some(m => m.id === id)) throw Error('Esa build no es de este campeón.');
+        this.modo = b.modos[0].id === id && !this.enEsta ? null : { mio: b.mio, id }; // la recomendada se deja libre, por si salen más rivales
+        delete this.cambios[`${b.mio}|${b.rol}`];
+        this.runasAMano = false; // la pides tú, y va con sus runas
+        await this.calcular(() => { if (this.recetaPartida?.mio === b.mio) { this.recetaPartida = this.receta; this.dePartida = this.build; this.entradaPartida = this.entrada; } });
+        if (this.fase === 'ChampSelect') { await this.meterEnTienda(); await this.runasSolas(); }
+        this.o.cambia();
+        return;
       }
       case 'opciones': return this.build ? opcionesDe(this.build, this.objetos, Number(x.de)) : [];
       case 'cambiarObjeto': {

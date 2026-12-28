@@ -13,7 +13,7 @@ import { mediaBot, repasarBot } from '../src/repasobot';
 import { chequear, resumen } from '../src/chequeo';
 import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
-import type { Baneo, Build, CruceGuia, Despues, Draft, Estado, Guia, Habilidades, Jugada, Leccion, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, Pick, PiezaBuild, Plan, Rol, Runas, Tier, Video } from '../src/tipos';
+import type { Baneo, Build, CruceGuia, Despues, Draft, Estado, Guia, Habilidades, Jugada, Leccion, Modo, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, Pick, PiezaBuild, Plan, Rol, Runas, Tier, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 import { POOL } from '../src/pool';
 import { reloj } from '../src/texto';
@@ -471,6 +471,17 @@ function panelRunas(r: Runas | null, mio: number) {
   <div><h3>Fragmentos</h3><ul class="objetos">${r.runas.slice(6).map((x, i) => una(x, i + 1)).join('')}</ul></div></div>
   <p class="pie">${r.riot ? 'Parte de la página que recomienda Riot en el cliente' : `Parte de la página más usada de ${esc(campeon(r.mio))}`}${Object.keys(r.motivos).length ? ' y cambia lo que lleva un motivo debajo' : ', que aquí encaja tal cual'}. Se guardan siempre en la misma página, con el nombre de la partida. Si no te queda hueco, usa la tuya que lleve más tiempo sin cambiar.</p></section>`;
 }
+/** Las builds de un campeón, con la que mejor va en esta partida señalada */
+const tarjetas = (l: Modo[], elegir: boolean) => `<ul class="modos">${l.map(m => { const dentro = `<span class="arriba"><b>${esc(m.nombre)}</b>${m.mejor ? '<b class="inv">Mejor aquí</b>' : ''}</span>
+  <span class="caras">${m.objetos.map(o => iconoDe({ ...o, precio: 0, motivo: '' })).join('')}</span><span>${esc(m.objetos.map(o => o.nombre).join(', '))}</span>
+  <span><b>${esc(m.motivo || m.para)}.</b></span><span class="datos">${[m.uso != null ? `La hace el ${decimal(m.uso)}%` : 'Se ve menos', m.gana != null ? `Gana el ${decimal(m.gana)}% si la completa` : '', m.tuyas.n ? `Tú, ${m.tuyas.g} de ${m.tuyas.n}` : ''].filter(Boolean).join('. ')}</span>`;
+  return `<li class="${m.puesta ? 'puesta' : ''}">${elegir ? boton('modo', m.id, dentro, 'plano', `aria-pressed="${m.puesta}"`) : `<div class="plano">${dentro}</div>`}</li>`; }).join('')}</ul>`;
+function panelModos(b: Build | null) {
+  if (!b?.modos?.length) return '';
+  const p = b.modos.find(m => m.puesta)!, mejor = b.modos[0];
+  return `<section class="panel"><h2>Qué build hacer: ${esc(p.nombre)}</h2><p>${p === mejor ? b.conocidos ? p.motivo ? `Es la que mejor va aquí. ${esc(p.motivo)}.` : 'Nada de lo que se ve pide otra cosa, así que la que mejor sale de normal.' : 'Aún no se ven rivales: es la que mejor sale de normal.' : `La has elegido tú. Aquí recomiendo «${esc(mejor.nombre)}»${mejor.motivo ? `. ${esc(mejor.motivo)}` : ''}.`} Pulsa otra y cambian los objetos y las runas.</p>
+  ${tarjetas(b.modos, true)}<p class="pie">Uso y victorias de clasificatorias del parche, de RiftMind y MetaBot. Quien completa tres objetos suele ir ganando, así que esos porcentajes solo sirven para compararlas entre ellas.</p></section>`;
+}
 const pieza = (a: string, v: string | number, p: PiezaBuild, extra = '') => boton(a, v, objeto(p).slice(4, -5), 'pieza', extra);
 /** Un hueco de la build que se puede cambiar. Al pulsarlo se abre debajo lo que cabe en él */
 const hueco = (p: PiezaBuild) => `<li class="hueco${p.antes ? ' mia' : ''}">${pieza('cambiando', p.id, p, `aria-expanded="${cambiando === p.id}"`)}${cambiando === p.id ? cambiador(p) : ''}</li>`;
@@ -643,6 +654,7 @@ function draft() {
       ['picks', 'elegir', e.picks.slice(0, 3).map(p => campeon(p.campeon)).join(', '), panelPicks(mio, d?.rol ?? r)],
       ['baneos', 'banear', e.baneos.map(b => campeon(b.campeon)).join(', '), !d || d.banea ? panelBaneos(e.baneos, mio, !!d) : ''],
       ['mano', 'fuera', [mio && campeon(mio), rival && `contra ${campeon(rival)}`].filter(Boolean).join(' ') || 'Elígelos a mano', pliegueMano],
+      ['modos', 'preparar', e.build?.modos?.find(m => m.puesta)?.nombre ?? '', panelModos(e.build)],
       ['runas', 'preparar', e.enRunas || e.runas?.runas[0]?.nombre || '', panelRunas(e.runas, mio)],
       ['lecciones', 'fuera preparar partida', e.lecciones[0]?.texto ?? 'Cruce nuevo para ti', panelLecciones(e.lecciones, mio, rival)],
       ['plan', 'preparar partida', e.plan?.espera ? `Ojo con su ${e.plan.espera.tecla}` : e.plan?.tramos[0] ? TRAMO[e.plan.tramos[0].que] : '', panelPlan(e.plan)],
@@ -722,6 +734,7 @@ function campeones() {
   <p>${g.tier ? `<b class="inv">${g.tier.letra}</b> en la tier list de ${ROLES[g.rol]}: ${g.tier.puesto}.º de ${g.tier.de}. ` : ''}${g.media != null ? `Gana el ${decimal(g.media)}% de sus partidas en el parche ${esc(g.parche)}. ` : ''}${g.tuyas.n ? `Tú llevas ${g.tuyas.ganadas} de ${g.tuyas.n}.` : 'Aún no lo has jugado en este rol.'}</p>
   ${g.fuerza.length === 6 ? `<h3>Cuándo eres fuerte</h3><ol class="fuerza">${g.fuerza.map((f, i) => `<li class="${f === max ? 'tope' : ''}"><span>${CUANDO[i]}</span><i role="img" aria-label="${f} de 5">${Array.from({ length: 5 }, (_, k) => `<b class="${k < f ? 'si' : ''}"></b>`).join('')}</i></li>`).join('')}</ol>` : ''}
   <div class="columnas"><div>${punto('Cómo ganas', g.ganas)}</div><div>${punto('Tu primer momento', g.momento)}</div><div>${punto('Tu mejor momento', g.pico)}</div></div></section>
+  ${g.modos.length ? pliegue('g.modos', 'Sus builds', g.modos.map(m => m.nombre).join(', '), `<section class="panel"><p>En el draft te digo cuál va mejor contra los que salgan, con sus runas.</p>${tarjetas(g.modos, false)}</section>`, true) : ''}
   ${g.combos.length ? pliegue('g.combos', 'Combos y lo que no hay que hacer', g.combos.map(c => c[0]).join(', '), `<section class="panel lecciones"><div class="mitades"><div><h3>Combos</h3><ul>${g.combos.map(([a, b], i) => `<li><b>${i + 1}</b><div><b>${esc(a)}</b><span>${esc(b)}</span></div></li>`).join('')}</ul></div>
     <div><h3>No hagas esto</h3><ul>${g.evita.map(x => `<li><b>!</b><div>${esc(x)}</div></li>`).join('')}</ul></div></div></section>`, true) : ''}
   ${pliegue('g.cruces', 'Contra quién', g.peores[0] ? `Lo peor: ${g.peores.slice(0, 3).map(c => campeon(c.rival)).join(', ')}` : 'Elige un rival', `<section class="panel build"><p>Pulsa uno y te digo cómo jugarle.</p><div class="columnas">${tabla('Los peores', g.peores)}${tabla('Los mejores', g.mejores)}${tabla('Los que más te salen', g.vistos)}</div>
@@ -960,6 +973,7 @@ document.addEventListener('click', async ev => {
     }
     case 'ponObjeto': await ponObjeto(v); break;
     case 'aceptaConsejo': case 'descartaConsejo': case 'olvidarCostumbres': cambiando = 0; await hacer(b.dataset.a); await repintar(); break;
+    case 'modo': cambiando = 0; await hacer('modo', { id: v }); await repintar(); break;
     case 'recomendada': cambiando = 0; await hacer('recomendada'); await repintar(); break;
     case 'runas': { const r = await hacer('runas'); if (r.ok) avisar(e.enRunas || 'Puestas en el cliente.'); break; }
     case 'runasSolas': await hacer('runasSolas'); break;

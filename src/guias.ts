@@ -1,11 +1,12 @@
 import { mias } from './aprender';
 import { deBot, notaBot, RIVALES_BOT, SUPS } from './bot';
 import { tierDe } from './tier';
+import { datosDe, variantesDe } from './variantes';
 import { cifras, conSop, contraSop, duelo, mediaDe, RIVALES_DE } from './cruces';
 import { deDespues } from './despues';
 import { habilidadesDe } from './habilidades';
 import { deTop, notaTop, planDeLinea, RIVALES_TOP } from './linea';
-import type { Ficha, Guia, Partida, Rol } from './tipos';
+import type { Ficha, Guia, Objeto, Partida, Rol } from './tipos';
 
 // Todo lo que se sabe de un campeón tuyo, junto y sin partida delante. Los textos están contrastados con las habilidades del parche 26.24 y con las guías de RiftMind
 
@@ -82,7 +83,7 @@ const GUIAS: Record<number, Mia> = {
 };
 export const CON_GUIA = Object.keys(GUIAS).map(Number);
 
-export function guiaDe(x: { mio: number; rol: Rol; rival?: number; fichas: Record<number, Ficha>; partidas: Partida[]; puuid: string; nombre: (c: number) => string }): Guia {
+export function guiaDe(x: { mio: number; rol: Rol; rival?: number; fichas: Record<number, Ficha>; partidas: Partida[]; puuid: string; nombre: (c: number) => string; objetos?: Record<number, Objeto> }): Guia {
   const { mio, rol } = x, abajo = rol === 'BOTTOM', g = GUIAS[mio], linea = abajo ? deBot(mio) : deTop(mio), luego = deDespues(mio), hab = x.fichas[mio]?.habilidades ?? {}, l = mias(x);
   const nota = (r: number) => abajo ? notaBot(mio, r) : notaTop(mio, r);
   const cuenta = new Map<number, { n: number; ganadas: number }>();
@@ -96,7 +97,9 @@ export function guiaDe(x: { mio: number; rol: Rol; rival?: number; fichas: Recor
     campeon: mio, rol, propia: !!g, es: g?.es ?? '', ganas: g?.ganas ?? '', combos: g?.combos ?? [], evita: g?.evita ?? [],
     teclas: g ? (['P', 'Q', 'W', 'E', 'R'] as const).map(t => ({ tecla: t, nombre: hab[t]?.nombre ?? '', segundos: hab[t]?.segundos ?? 0, texto: g.teclas[t] })) : [],
     habilidades: habilidadesDe(mio, rol, x.partidas), fuerza: [...linea?.fuerza ?? [], ...luego?.fuerza ?? []], momento: linea?.momento ?? '', pico: luego?.pico ?? '',
-    delante: luego?.delante ?? '', detras: luego?.detras ?? '', pelea: luego?.pelea ?? '', media: mediaDe(mio), parche: cifras.parche, tier: tierDe(rol, mio),
+    delante: luego?.delante ?? '', detras: luego?.detras ?? '', pelea: luego?.pelea ?? '', media: mediaDe(mio), parche: cifras.parche,
+    modos: variantesDe(mio, rol).map(v => ({ id: v.id, nombre: v.nombre, para: v.para, motivo: '', mejor: false, puesta: false, ...datosDe(mio, v), tuyas: { n: 0, g: 0 }, objetos: v.base.filter(o => x.objetos?.[o]).map(o => ({ id: o, nombre: x.objetos![o].nombre })) })),
+    tier: tierDe(rol, mio),
     peores: con.slice(0, 6), mejores: con.slice(-6).reverse(), vistos: todos.filter(c => c.n >= 2).sort((a, b) => b.n - a.n).slice(0, 6),
     parejas: { bien: parejas.slice(0, 4), mal: parejas.slice(-4).reverse(), cuidado: enfrente.slice(-4).reverse().filter(s => s.puntos < 0) },
     tuyas: { n: l.length, ganadas: l.filter(p => p.gana).length },

@@ -61,6 +61,11 @@ for (const [c, id] of Object.entries({ ...TOP, ...BOT })) {
       if (m && p && num(p[1]) >= 300) for (const o of m[2].split(' + ')) { const i = objetos.get(llano(o)); if (i) moda[i] = Math.max(moda[i] ?? 0, num(p[2])); }
     }
     y.moda = moda;
+    // los cores completos, con cuánto se hacen y cuánto ganan
+    y.cores = listas(build, n => n.includes('item builds')).flat().flatMap(x => {
+      const ids = x.name?.match(/^Core items: (.*)$/)?.[1].split(' + ').map(o => objetos.get(llano(o))), p = x.description?.match(/in ([\d,]+) games with ([\d.]+)% win rate and ([\d.]+)% build pick rate/);
+      return ids?.length === 3 && ids.every(Boolean) && p && num(p[1]) >= 300 ? [[ids, num(p[3]), num(p[2])]] : [];
+    });
     if (abajo) {
       const d = x => x[4], todo = juntar(...['all-role counters', 'all-role champions'].map(q => listas(j, n => bajo(n) && n.includes(q)).flat()), 'Support', d);
       const cola = (q, i) => Math.abs(cruces(listas(j, n => bajo(n) && n.includes(q)).flat()).at(-1)?.[4] ?? 9) * i;

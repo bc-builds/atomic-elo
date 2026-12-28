@@ -16,6 +16,7 @@ import { buscarCliente } from '../src/lcu';
 import { formato, METAS } from '../src/metricas';
 import { leerPartida } from '../src/partida';
 import { META } from '../src/meta';
+import { datosDe, ponCores, sonCores, variantesDe } from '../src/variantes';
 import { ponMeta, tierDe } from '../src/tier';
 import { barra, traerMaestria, valeMaestria } from '../src/maestria';
 import { lectura, duelo, recomendar, situacion, type Mesa } from '../src/picks';
@@ -181,17 +182,17 @@ test('build: cambia según el daño, los tanques y las curas del rival', () => {
 });
 test('build: ni armadura contra un equipo mágico, ni se salta el orden de su base', () => {
   assert.ok(!lleva(build(122, 'TOP', [AP, AP, AP, AP, AP])).includes(3742)); assert.ok(lleva(build(122, 'TOP', [AD, AD, AD, AD, AD])).includes(3742));
-  assert.deepEqual(lleva(build(81, 'BOTTOM', [TANQUE, TANQUE, TANQUE, AP, TIRADOR])).slice(0, 3), [3078, 3004, 3161]); assert.ok(lleva(build(81, 'BOTTOM', [TANQUE, TANQUE, TANQUE, AP, TIRADOR])).includes(6694));
+  assert.deepEqual(lleva(build(81, 'BOTTOM', [TANQUE, TANQUE, TANQUE, AP, TIRADOR])).slice(0, 3), [3078, 3004, 6694]);
   assert.ok(!build(222, 'BOTTOM', [TANQUE, AD]).variables.some(v => v.otras.some(c => c.id === 3153)));
 });
 const ADCS = new Set([222, 202, 145, 81, 51, 22, 236, 21, 119, 18, 67, 96, 110, 429, 29, 15, 360, 498, 523, 895, 901, 804, 221, 42, 166, 235]);
 test('build: si se curan mucho no propone quitar el corte de curas', () => {
   const b = build(82, 'TOP', [], { rival: 0, rivales: [266, 16, 8], fichas: { 82: ficha('kMagic', ['fighter']), 266: AD, 16: AP, 8: AP } });
-  assert.deepEqual([...b.core, ...b.variables].filter(v => v.id === 3165).flatMap((v: any) => v.otras ?? []), []); assert.ok(lleva(b).includes(3165));
+  assert.deepEqual([...b.core, ...b.variables].filter(v => v.id === 3165).flatMap((v: any) => v.otras ?? []), []); assert.ok(lleva(b).some(i => [3165, 3075].includes(i)));
 });
 test('build: el core de tus seis campeones', () => {
   const core = (id: number, f: any[]) => build(id, 'TOP', f).core.map(c => c.id), nada: any[] = [];
-  assert.deepEqual(core(39, nada), [3153, 3181]); assert.deepEqual(core(164, nada), [3078, 3074]); assert.deepEqual(core(777, nada), [3153, 6673, 3031]);
+  assert.deepEqual(core(39, nada), [3153, 3181, 6333]); assert.deepEqual(core(164, nada), [3078, 3074, 6333]); assert.deepEqual(core(777, nada), [3153, 6673, 3031]);
   assert.deepEqual(core(10, nada), [3115, 2510, 3089]); assert.deepEqual(core(36, nada), [3083, 3084, 3748]); assert.deepEqual(core(82, nada), [4633, 3116, 6653]);
   assert.equal(build(10, 'TOP', nada).botas!.id, 3009); assert.equal(build(82, 'TOP', [AD, AD, AD, AD, AD]).botas!.id, 3047); assert.equal(build(36, 'TOP', nada).salida[0].id, 1054);
 });
@@ -259,7 +260,7 @@ test('compra: sigue la build aunque cambies cosas', () => {
   const b = build(164, 'TOP', [AD, AD, AD, AD, AD]), ids = (...l: number[]) => pendientes(b, con(...l), objetos).map(x => x.id), v = b.variables;
   assert.equal(ids(3078)[0], b.botas!.id); assert.equal(ids(3078, 3158)[0], 3074); // otras botas también valen
   assert.ok(!ids(3078, v[0].otras[0].id).includes(v[0].id)); assert.equal(ids(3089).length, ids().length - 1); assert.ok(!ids(3089).includes(v.at(-1)!.id));
-  assert.equal(comprar(b, con(3078, 3047, 3074, ...v.map(x => x.id)), 5000, 2000, objetos), null);
+  assert.equal(comprar(b, con(3078, 3047, 3074, ...b.core.map(x => x.id), ...v.map(x => x.id)), 5000, 2000, objetos), null);
   // con la Hidra casi hecha, no te manda a otra cosa
   assert.equal(comprar(b, con(3078, 3077, 1053), 0, 900, objetos)!.id, 3074);
 });
@@ -1108,9 +1109,9 @@ test('Yasuo abajo: Arco de Doran, Grebas pronto, su camino y sus parejas', () =>
 
 test('tus ADC: salida, botas, primeras piezas y parejas al día', () => {
   for (const mio of DE_BOT) assert.equal(build(mio, 'BOTTOM', [AD]).salida[0].id, mio === 202 ? 1120 : 1086, String(mio));
-  assert.deepEqual(build(804, 'BOTTOM', [AD]).core.map(p => p.id), [3032, 3085, 3031]); assert.equal(build(804, 'BOTTOM', [AD]).botas!.id, 3008); assert.equal(build(42, 'BOTTOM', [AD, AD, AD, AD, AD]).botas!.id, 3008);
+  assert.deepEqual(build(804, 'BOTTOM', [AD]).core.map(p => p.id), [6672, 3085, 3031]); assert.equal(build(804, 'BOTTOM', [AD]).botas!.id, 3008); assert.equal(build(42, 'BOTTOM', [AD, AD, AD, AD, AD]).botas!.id, 3008);
   const pide = (mio: number, oro: number) => { const c = comprar(build(mio, 'BOTTOM', [AD]), con(1086), oro, 300, objetos)!; return [...c.comprar, ...c.pasos].map(x => x.id); };
-  assert.equal(pide(81, 0)[0], 3070); assert.deepEqual(pide(67, 0).slice(0, 2), [1053, 1001]); assert.equal(pide(804, 0)[0], 1038); assert.equal(pide(42, 0)[0], 3057);
+  assert.equal(pide(81, 0)[0], 3070); assert.deepEqual(pide(67, 0).slice(0, 2), [1053, 1001]); assert.equal(pide(42, 0)[0], 3057);
   const x = (mio: number, s: number) => encaje(mio, s, 0, {}, String)[0].puntos;
   assert.ok(x(222, 201) > x(222, 117) && x(222, 432) < 0 && x(81, 432) > x(81, 412) && x(81, 350) < 0 && x(804, 201) > x(804, 235) && x(42, 37) > x(42, 350) && x(145, 53) > x(145, 117));
 });
@@ -1126,7 +1127,7 @@ test('los cuatro ADC nuevos: build, botas, runas, habilidades y parejas', () => 
 });
 
 test('compra: si lo que toca no llega, se adelanta lo que sí', () => {
-  const b = build(804, 'BOTTOM', [AD]), c = (oro: number) => comprar(b, con(1086), oro, 300, objetos)!;
+  const b = build(804, 'BOTTOM', [AD], { variante: 'yuntal' }), c = (oro: number) => comprar(b, con(1086), oro, 300, objetos)!;
   assert.deepEqual(c(900).comprar.map(x => x.id)[0], 1001); assert.equal(c(900).pasos[0].id, 1038); assert.ok(c(900).comprar.reduce((s, x) => s + x.precio, 0) <= 900); // botas mientras no llega el Espadón
   assert.equal(c(1300).comprar[0].id, 1038); assert.equal(c(200).comprar.length, 0);
 });
@@ -1621,4 +1622,44 @@ test('voz: natural si está; si no baja, se cae o tarda, la de Windows, y cada f
   const n = dicho.length; da({ que: 'dicho', id: pide.at(-1).id, muestras: new Float32Array(1), hz: 1 }); assert.equal(dicho.length, n); // llega tarde: ya se ha dicho
   assert.deepEqual(dicho, ['uno', 'dos', 'natural', 'cae', 'falla', 'tarda']); assert.equal(l.decir('harta'), 'windows'); // tres fallos seguidos
   elegida = -1; assert.equal(nuevo('abc').decir('x'), 'windows'); l.cerrar();
+});
+
+test('variantes: cada build existe entera y sus runas son válidas', async () => {
+  const D = await DR();
+  for (const [rol, l] of [['TOP', POOL], ['BOTTOM', DE_BOT]] as const) for (const c of l) {
+    const t = variantesDe(c, rol as any); assert.ok(t.length >= 2, String(c)); assert.equal(new Set(t.map(v => v.id)).size, t.length);
+    for (const v of t) {
+      for (const i of [...v.base, ...v.trio ?? [], ...(v.extra ?? []).map(e => e[0]), ...v.botas ? [v.botas] : []]) assert.ok(objetos[i]?.tienda, `${c} ${v.id} ${i}`);
+      if (v.runas) assert.ok(ordenar(D, v.runas[0], v.runas[2], [...v.runas[1], ...v.runas[3]], v.runas[4]), `${c} ${v.id}`);
+      const b = build(c, rol, [AD, AP], { variante: v.id }); assert.equal(b.variante, v.id); assert.deepEqual(b.core.map(x => x.id).sort(), v.base.slice(0, 3).sort(), `${c} ${v.id}`);
+    }
+  }
+});
+test('variantes: la recomendada cambia con la partida, y la que eliges tú se respeta con sus runas', async () => {
+  const va = (c: number, rol: string, r: any[], x: any = {}) => build(c, rol, r, x), SOP = ficha('kMagic', ['support']);
+  const tanques = [TANQUE, TANQUE, TANQUE, AP, TIRADOR], magia = [AP, AP, AP, AP, SOP];
+  assert.equal(va(110, 'BOTTOM', tanques).variante, 'impacto'); assert.match(va(110, 'BOTTOM', tanques).modos![0].motivo, /Aguantan mucho: 9001/);
+  assert.equal(va(39, 'TOP', magia).variante, 'magia'); assert.equal(va(39, 'TOP', [AD, AD, AD, TIRADOR, AD]).variante, 'torres'); assert.equal(va(82, 'TOP', tanques).variante, 'quemar');
+  assert.ok(!lleva(va(157, 'BOTTOM', magia)).slice(0, 3).includes(6333)); // Baile de la muerte contra todo magia, no
+  for (const c of POOL) { const b = va(c, 'TOP', []); assert.equal(b.variante, variantesDe(c, 'TOP')[0].id); assert.equal(b.modos![0].motivo, ''); }
+  const mia = va(110, 'BOTTOM', tanques, { variante: 'letal' }); assert.equal(mia.modos!.filter(m => m.puesta).length, 1); assert.equal(mia.modos!.find(m => m.puesta)!.id, 'letal'); assert.equal(mia.modos![0].id, 'impacto'); assert.ok(!lleva(mia).includes(3124)); assert.equal(mia.botas!.id, 3158);
+  const r = await runasDe(110, [AD], { rol: 'BOTTOM', variante: 'letal' }); assert.equal(idsDe(r)[0], 8229); assert.match(r.motivos[8229], /Flechazos/); assert.notEqual(idsDe(await runasDe(110, [AD], { rol: 'BOTTOM' }))[0], 8229);
+  assert.equal(va(266, 'TOP', tanques).modos, undefined); // de los que no tengo builds, como siempre
+});
+test('variantes: las tuyas cuentan, y las cifras nuevas entran solo si son buenas', () => {
+  const p1 = (ids: number[], gana: boolean, id: number) => ({ id, puuid: 'yo', campeon: 39, rol: 'TOP', gana, builds: [[39, 'TOP', gana, ids]] }) as any;
+  const x = { puuid: 'yo', partidas: Array.from({ length: 20 }, (_, i) => p1([3153, 3091, 6333], i % 4 > 0, i)) };
+  const b = build(39, 'TOP', [], x); assert.equal(b.variante, 'pelea'); assert.deepEqual(b.modos![0].tuyas, { n: 20, g: 15 });
+  assert.ok(sonCores([[[1, 2, 3], 20, 55]])); assert.ok(!sonCores([[[1, 2], 20, 55]])); assert.ok(!sonCores([[[1, 2, 3], 20, 99]])); assert.ok(!sonCores(null));
+  const v = variantesDe(39, 'TOP')[0]; ponCores({ 39: [[[6333, 3153, 3181], 31, 57]] }); assert.deepEqual(datosDe(39, v), { uso: 31, gana: 57 }); ponCores({}); assert.deepEqual(datosDe(39, v), { uso: v.uso, gana: v.gana });
+});
+
+test('variantes: elegir otra en el draft cambia build y runas, y volver a la recomendada la deja libre', async () => {
+  const { ent } = montar(fuenteDemo(Date.now(), 'ChampSelect')); await ent.paso(); await esperar(() => !!ent.estado().campeones[39] && !ent.estado().sincronizando);
+  await ent.accion('elegir', { mio: 39, rival: 122, rol: 'TOP' }); const b = ent.estado().build!; assert.equal(b.mio, 39); assert.equal(b.modos!.length, 3);
+  assert.equal(b.variante, 'pelea'); assert.match(ent.estado().runas!.motivos[8010], /De pelea/); // a su equipo le falta quien aguante
+  await ent.accion('modo', { id: 'magia' }); assert.equal(ent.estado().build!.variante, 'magia'); assert.equal(ent.estado().runas!.motivos[8010], undefined);
+  await ent.paso(); await ent.paso(); assert.equal((ent as any).modo.id, 'magia'); // no se pierde al refrescar
+  await ent.accion('modo', { id: b.modos![0].id }); assert.equal(ent.estado().build!.variante, b.modos![0].id); assert.equal((ent as any).modo, null);
+  await assert.rejects(async () => ent.accion('modo', { id: 'nada' }));
 });
