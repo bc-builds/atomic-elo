@@ -1,3 +1,4 @@
+import { counterea, countersDe } from './counters';
 import { mias } from './aprender';
 import { deBot, notaBot, RIVALES_BOT, SUPS } from './bot';
 import { tierDe } from './tier';
@@ -114,6 +115,7 @@ export function guiaDe(x: { mio: number; rol: Rol; rival?: number; fichas: Recor
     modos: variantesDe(mio, rol).map(v => ({ id: v.id, nombre: v.nombre, para: v.para, motivo: '', mejor: false, puesta: false, ...datosDe(mio, v), tuyas: { n: 0, g: 0 }, runas: runasDe(mio, rol, v), objetos: v.base.filter(o => x.objetos?.[o]).map(o => ({ id: o, nombre: x.objetos![o].nombre })) })),
     tier: tierDe(rol, mio),
     peores: con.slice(0, 6), mejores: con.slice(-6).reverse(), vistos: todos.filter(c => c.n >= 2).sort((a, b) => b.n - a.n).slice(0, 6),
+    counters: { malos: countersDe(mio, rol), buenos: counterea(mio, rol) },
     parejas: { bien: parejas.slice(0, 4), mal: parejas.slice(-4).reverse(), cuidado: enfrente.slice(-4).reverse().filter(s => s.puntos < 0) },
     tuyas: { n: l.length, ganadas: l.filter(p => p.gana).length },
     plan: x.rival ? planDeLinea({ mio, rival: x.rival, rol, partidas: x.partidas, puuid: x.puuid, fichas: x.fichas, nombre: x.nombre }) : null,

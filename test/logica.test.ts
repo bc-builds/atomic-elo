@@ -30,6 +30,7 @@ import { candidatos, crear, ganadas, influye, medibles, progreso as avance, revi
 import { comparar, puntuar, tendencia, varaDe } from '../src/nota';
 import { novedades, ponNovedades } from '../src/novedades';
 import { cambiosRiot } from '../cambios-riot.mjs';
+import { COUNTERS, countersDe, counterea } from '../src/counters';
 import { apuntar, limpiar } from '../src/registro';
 import { foco, repasar } from '../src/repaso';
 import { permitir, ponerLinea, verEn } from '../src/repeticion';
@@ -1733,4 +1734,14 @@ test('parche: lo que toca Riot, quién sube de verdad y qué builds cambian', ()
   ponNovedades({ ...d, riot: { ...d.riot, parche: '27.1', antes: '26.24' } }); n = novedades(pool)!; assert.deepEqual([n.parche, n.espera, n.compara, de(10).va, de(10).riot.length], ['27.1', true, '', null, 2]);
   // sin parche anterior guardado, y con basura dentro
   ponNovedades({ ...d, antes: null, riot: { ...d.riot, campeones: { 10: [['raro', 1, 2], 'x', ['hp', {}, 2]] }, objetos: { 1: null } } }); n = novedades(pool)!; assert.deepEqual([n.compara, de(10).va, de(10).riot.length, de(10).cambia], ['', null, 0, false]);
+});
+
+test('counters: la tabla completa los cruces sin cifras y no pisa los que las tienen', () => {
+  assert.equal(Object.keys(COUNTERS).length, 40); assert.ok(Object.entries(COUNTERS).every(([c, l]) => new Set(l).size === 3 && !l.includes(+c)));
+  assert.deepEqual(countersDe(122, 'TOP'), [133, 36, 17]); assert.deepEqual(countersDe(122, 'BOTTOM'), []); assert.ok(counterea(36, 'TOP').includes(122));
+  const x = (c: number, rival: number) => recomendar(mesa({ rivales: [riv(rival)] }, { rival, pool: [c, 39] })).find(y => y.campeon === c)!.partes.filter(y => y.clave === 'rival');
+  // Renekton contra Yasuo, y Renekton contra Quinn: ninguno tiene cifras
+  assert.deepEqual([duelo(58, 157), duelo(58, 133)], [null, null]); assert.ok(x(58, 157)[0].puntos === 4 && /Counter de 157, según/.test(x(58, 157)[0].texto)); assert.equal(x(58, 133)[0].puntos, -4);
+  assert.match(x(36, 122)[0].texto, /gana cerca del \d+%, y CherkessADC lo ve igual/); assert.ok(Math.abs(x(36, 122)[0].puntos - (duelo(36, 122)! - 50) * 1.6) < .06); // la tabla no suma encima
+  const b = recomendarBaneos({ rol: 'TOP', mio: 58, pool: [58], rivales: CON_PLAN.rivales, fuera: [], partidas: [], puuid: 'a', nombre: c => 'C' + c }); assert.ok(b.some(y => /Es counter de C58/.test(y.motivos[0]) && [133, 240, 98].includes(y.campeon)), JSON.stringify(b));
 });

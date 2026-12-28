@@ -244,7 +244,7 @@ export interface Guia {
   campeon: number; rol: Rol; /** si tiene textos propios */ propia: boolean; es: string; ganas: string; combos: [string, string][]; evita: string[];
   teclas: { tecla: string; nombre: string; segundos: number; texto: string }[]; habilidades: Habilidades | null;
   /** tres tramos de línea y tres de después, del 1 al 5 */ fuerza: number[]; momento: string; pico: string; delante: string; detras: string; pelea: string;
-  modos: Modo[]; media: number | null; parche: string; tier: Tier | null; peores: CruceGuia[]; mejores: CruceGuia[]; vistos: CruceGuia[];
+  modos: Modo[]; media: number | null; parche: string; tier: Tier | null; peores: CruceGuia[]; mejores: CruceGuia[]; vistos: CruceGuia[]; /** los de la tabla: quién le hace daño y a quién se lo hace él */ counters: { malos: number[]; buenos: number[] };
   parejas: Record<'bien' | 'mal' | 'cuidado', { campeon: number; puntos: number }[]>; tuyas: { n: number; ganadas: number }; plan: Plan | null;
 }
 export interface Hechizo { id: number; nombre: string; motivo: string }

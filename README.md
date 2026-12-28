@@ -28,6 +28,7 @@ salvo que actives el coach.
 - **Baneos:** a quién banear según el campeón que marques, cómo te va contra cada rival y cuánto te sale.
 - **Aprende de ti:** corrige el matchup, el plan de línea y las runas con tus partidas de ese cruce, y te dice qué se te repite. Las viejas pesan menos.
 - **Maneja el cliente:** busca partida, acéptala, banea y bloquea desde la app, que se pone delante cuando te toca. Nunca acepta ni bloquea sola: siempre lo pulsas tú.
+- **Counters de top:** los tres de cada campeón salen de la tabla «Toplane counterpick» de CherkessADC. Donde hay cifras del parche mandan las cifras.
 - **Cifras al día:** los cruces, los supports, las parejas y dónde se juega cada campeón se actualizan solos con los datos públicos de [RiftMind](https://riftmind.gg), sin instalar nada. Las builds y las runas de cada campeón están contrastadas con [MetaBot](https://metabot.gg/en/league/builds): cada una lleva el enlace a su página.
 - **Overlays a tu gusto:** en Ajustes eliges qué sale en cada uno, su tamaño y su opacidad, o los quitas.
 - **Repaso de bot:** compara tu línea de ADC con el plan, tramo a tramo, y separa las muertes del 2 contra 2 de las del jungla.

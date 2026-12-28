@@ -2,6 +2,7 @@ import { miTipo } from './aprender';
 import { tipoRival } from './linea';
 import { claseDe, necesidades, type Clase } from './build';
 import { encaje } from './bot';
+import { countersDe, DE_QUIEN, esCounter } from './counters';
 import { duelo, RIVALES_DE } from './cruces';
 import { ganasDe } from './guias';
 import { barra, valeMaestria } from './maestria';
@@ -86,7 +87,10 @@ export function recomendar(m: Mesa): Pick[] {
     // contra tu rival, y cuánto arriesgas si aún no se sabe
     if (m.rival && visto > 0) {
       const w = duelo(c, m.rival), R = nombre(m.rival);
-      if (w != null) pon('rival', acotar((w - 50) * 1.6, 10) * visto, `${w >= 51.5 ? 'Buen matchup' : w <= 48.5 ? 'Mal matchup' : 'Matchup igualado'} contra ${R}: gana cerca del ${Math.round(w)}%`);
+      if (w != null) pon('rival', acotar((w - 50) * 1.6, 10) * visto, `${w >= 51.5 ? 'Buen matchup' : w <= 48.5 ? 'Mal matchup' : 'Matchup igualado'} contra ${R}: gana cerca del ${Math.round(w)}%${w >= 50 && esCounter(c, m.rival, m.rol) || w <= 50 && esCounter(m.rival, c, m.rol) ? `, y ${DE_QUIEN} lo ve igual` : ''}`);
+      // sin cifras del cruce vale la tabla de counters, con menos peso
+      else if (esCounter(c, m.rival, m.rol)) pon('rival', 4 * visto, `Counter de ${R}, según ${DE_QUIEN}`);
+      else if (esCounter(m.rival, c, m.rol)) pon('rival', -4 * visto, `${R} es de sus counters, según ${DE_QUIEN}`);
       let g = 0, t = 0;
       for (const p of m.partidas) {
         const yo = p.builds?.find(b => b[0] === c && b[1] === m.rol), el = p.builds?.find(b => b[0] === m.rival && b[1] === m.rol);
@@ -127,8 +131,9 @@ export function recomendar(m: Mesa): Pick[] {
     for (const [k, w] of Object.entries(r.sufre) as [Enemigo, number][]) pon('contra', -w * Math.min(1, rivalTiene[k].cuanto), `${SUFRE[k]}: ${quien(rivalTiene[k].quien)}`);
     for (const [k, w] of Object.entries(r.castiga) as [Enemigo, number][]) pon('contra', w * Math.min(1, rivalTiene[k].cuanto), `${CASTIGA[k]}: ${quien(rivalTiene[k].quien)}`);
     // aún puede salir lo que peor le viene: solo los que se ven de verdad en el rol
-    const malos = visto >= .6 || d.turno && !d.turno.despues && !d.turno.antes ? [] : RIVALES_DE(c).filter(x => x !== c && !d.fuera.includes(x) && !d.aliados.includes(x) && !rivales.includes(x) && (tierDe(m.rol, x)?.sale ?? 0) >= 1 && duelo(c, x)! <= 48).sort((a, b) => duelo(c, a)! - duelo(c, b)!).slice(0, 2);
-    const ojo = malos.length ? `Lo pasa mal si te sacan a ${malos.map(x => `${nombre(x)} (gana el ${String(duelo(c, x)).replace('.', ',')}%)`).join(' o a ')}` : '';
+    const cerrado = visto >= .6 || d.turno && !d.turno.despues && !d.turno.antes, puede = (x: number) => !cerrado && x !== c && !d.fuera.includes(x) && !d.aliados.includes(x) && !rivales.includes(x) && (tierDe(m.rol, x)?.sale ?? 0) >= 1;
+    const malos = RIVALES_DE(c).filter(x => puede(x) && duelo(c, x)! <= 48).sort((a, b) => duelo(c, a)! - duelo(c, b)!).slice(0, 2);
+    const ojo = malos.length ? `Lo pasa mal si te sacan a ${malos.map(x => `${nombre(x)} (gana el ${String(duelo(c, x)).replace('.', ',')}%)`).join(' o a ')}` : (l => l.length ? `Lo pasa mal si te sacan a ${l.map(nombre).join(' o a ')}, según ${DE_QUIEN}` : '')(countersDe(c, m.rol).filter(x => puede(x) && duelo(c, x) == null));
     return { campeon: c, porque: '', ganas: ganasDe(c), ...(ojo ? { ojo } : {}), puntos: Math.round(partes.reduce((s, p) => s + p.puntos, 0)), partes: partes.sort((a, b) => Math.abs(b.puntos) - Math.abs(a.puntos)),
       ...(m.maestrias ? { maestria: { nivel: M?.nivel ?? 0, puntos: M?.puntos ?? 0, barra: barra(M?.puntos ?? 0) } } : {}), ...(T ? { tier: T } : {}) };
   }).sort((a, b) => b.puntos - a.puntos);

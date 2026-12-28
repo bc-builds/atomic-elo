@@ -415,3 +415,5 @@ h2.aparte { width: fit-content; margin: 34px 0 12px -10px; }
 .modos .caras { display: flex; gap: 6px; }
 .modos .datos { margin-top: auto; font-size: 12px; }
 .modos .puesta { outline: 3px solid var(--b); outline-offset: -3px; }
+.counters { font-size: 14px; line-height: 2; }
+.counters .enlace { display: inline; margin-right: 12px; }

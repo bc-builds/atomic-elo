@@ -21,6 +21,7 @@ import { contraMiElo, BASTAN } from '../src/elo';
 import { AVISOS, VOCES } from '../src/voz';
 import { conQuien, cuantas, enSesion, resumirSesion, type Con } from '../src/sesion';
 import { loQueGana, type Clave } from '../src/ganar';
+import { countersDe, DE_QUIEN } from '../src/counters';
 import { comparar, enNota, PARTES, POCAS, puntuar, queMide, tendencia, varaDe, type ClaveParte } from '../src/nota';
 import { Carrete, type Toma } from './carrete';
 import { peores, Visor, type Momento } from './visor';
@@ -655,7 +656,9 @@ function panelPicks(mio: number, r: Rol) {
     const suyas = p.partes.filter(x => k.includes(x.clave));
     return `<td data-globo="${esc(suyas.map(x => x.texto).join('. ') || 'Sin datos o ni suma ni resta')}">${suyas.length ? signo(Math.round(suyas.reduce((s, x) => s + x.puntos, 0))) : '–'}</td>`;
   }).join('')}<td><b>${signo(p.puntos)}</b></td></tr>${abierto ? `<tr class="detalle"><td colspan="${COLUMNAS.length + 4}"><div>${porque(p)}${razones(p)}</div>${marcar(p.campeon)}</td></tr>` : ''}`; };
+  const rival = rivalDe(e.draft, r, dRival), suyos = rival ? countersDe(rival, r) : [];
   return `<section class="panel picks"><h2>Qué pickear</h2><p>${esc(e.situacion)}</p>
+  ${suyos.length ? `<p>Counters de ${esc(campeon(rival))}: ${suyos.map(c => { const mia = e.picks.some(p => p.campeon === c), n = esc(campeon(c)); return mia ? `<span class="inv">${n}</span>` : e.draft!.fuera.includes(c) ? `${n} (fuera)` : n; }).join(', ')}. <small>Tabla de ${DE_QUIEN}. En blanco, los tuyos.</small></p>` : ''}
   <ol class="tres">${tres.map(carta).join('')}</ol>
   ${resto.length ? `<div class="resto"><h3>Los demás tuyos</h3><p>Pulsa uno y te digo por qué sí y por qué no.</p><table class="pool"><thead><tr><th>${ROLES[r]}</th><th>Tier</th><th>Maestría</th>${COLUMNAS.map(c => `<th>${c[1]}</th>`).join('')}<th>Total</th></tr></thead><tbody>${resto.map(fila).join('')}</tbody></table></div>` : ''}
   <p class="pie">${e.picks[0].maestria ? 'La maestría es la de tu cliente y cuenta en el total.' : 'El cliente no ha dado tu maestría, así que no cuenta.'} La tier list la calculo con lo que gana y lo que se juega cada uno en el parche, según RiftMind; con tu rival a la vista manda el matchup. Son puntos para comparar, no un porcentaje de victoria.</p></section>`;
@@ -805,6 +808,7 @@ function campeones() {
   ${g.combos.length ? pliegue('g.combos', 'Combos y lo que no hay que hacer', g.combos.map(c => c[0]).join(', '), `<section class="panel lecciones"><div class="mitades"><div><h3>Combos</h3><ul>${g.combos.map(([a, b], i) => `<li><b>${i + 1}</b><div><b>${esc(a)}</b><span>${esc(b)}</span></div></li>`).join('')}</ul></div>
     <div><h3>No hagas esto</h3><ul>${g.evita.map(x => `<li><b>!</b><div>${esc(x)}</div></li>`).join('')}</ul></div></div></section>`, true) : ''}
   ${pliegue('g.cruces', 'Contra quién', g.peores[0] ? `Lo peor: ${g.peores.slice(0, 3).map(c => campeon(c.rival)).join(', ')}` : 'Elige un rival', `<section class="panel build"><p>Pulsa uno y te digo cómo jugarle.</p><div class="columnas">${tabla('Los peores', g.peores)}${tabla('Los mejores', g.mejores)}${tabla('Los que más te salen', g.vistos)}</div>
+    ${g.counters.malos.length || g.counters.buenos.length ? `<p class="counters">${([['Lo counterean', g.counters.malos], ['Counterea a', g.counters.buenos]] as [string, number[]][]).filter(x => x[1].length).map(([t, l]) => `<b>${t}:</b> ${l.map(c => boton('gRival', c, esc(campeon(c)), 'enlace', `aria-pressed="${c === gRival}"`)).join(' ')}`).join('<br>')}<br><small>Según la tabla de ${DE_QUIEN}. Es su opinión; los porcentajes de arriba son de partidas.</small></p>` : ''}
     <label>Otro rival<select data-c="gRival">${opciones([['0', 'Elige'], ...nombres], String(gRival))}</select></label></section>
     <div id="contra">${gRival ? `${p ? panelPlan(p) : `<section class="panel"><p>Contra ${esc(campeon(gRival))} no tengo plan.</p></section>`}<section class="panel"><h2>Tus notas contra ${esc(campeon(gRival))}</h2>${notaMatchup(g.campeon, gRival)}</section>` : ''}</div>`, true)}
   ${g.teclas.length ? pliegue('g.teclas', 'Habilidad a habilidad', 'Para qué sirve cada una', `<section class="panel lecciones teclado"><ul>${g.teclas.map(t => `<li><b class="inv">${t.tecla}</b><div>${t.nombre ? `<b>${esc(t.nombre)}</b>${t.segundos ? `, ${decimal(t.segundos)} s al nivel 1` : ''}` : ''}<span>${esc(t.texto)}</span></div></li>`).join('')}</ul></section>`) : ''}
