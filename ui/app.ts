@@ -602,21 +602,28 @@ function panelLecciones(l: Leccion[], mio: number, rival: number) {
 const enTier = (t?: Tier | null) => t ? `Gana el ${decimal(t.gana)}% y sale en el ${decimal(t.sale)}% de las partidas` : 'Se juega tan poco en este rol que no entra en la lista';
 function panelPicks(mio: number, r: Rol) {
   if (!e.draft?.turno || e.draft.turno.hecho) return '';
-  const marco = e.picks.findIndex(p => p.campeon === mio), l = marco > 7 ? [...e.picks.slice(0, 7), e.picks[marco]] : e.picks.slice(0, 8), m = l.find(p => p.campeon === mio) ?? l[0]; // los motivos, del que pulses
-  if (!m) return `<section class="panel"><h2>Qué pickear</h2>${vacio('No tengo campeones tuyos de este rol. Añádelos en Ajustes, en «Mis campeones».')}</section>`;
-  const razon = (p: ParteNota) => `<li><b>${signo(Math.round(p.puntos))}</b><span>${esc(p.texto)}</span></li>`, entre = (x: ParteNota) => Math.abs(Math.round(x.puntos)) >= 1;
-  const si = m.partes.filter(x => x.puntos > 0 && entre(x)).slice(0, 5), no = m.partes.filter(x => x.puntos < 0 && entre(x)).slice(0, 3);
-  const puesto = e.picks.indexOf(m) + 1, puede = ['elegir', 'marcar'].includes(e.mando.que) && libre(m.campeon), marcado = e.mando.marcado === m.campeon;
+  if (!e.picks.length) return `<section class="panel"><h2>Qué pickear</h2>${vacio('No tengo campeones tuyos de este rol. Añádelos en Ajustes, en «Mis campeones».')}</section>`;
+  const tres = e.picks.slice(0, 3), resto = e.picks.slice(3), entre = (x: ParteNota) => Math.abs(Math.round(x.puntos)) >= 1;
+  const razon = (p: ParteNota) => `<li><b>${signo(Math.round(p.puntos))}</b><span>${esc(p.texto)}</span></li>`;
+  const marcar = (c: number) => { const ya = e.mando.marcado === c; return ['elegir', 'marcar'].includes(e.mando.que) && libre(c) ? boton('mandoMarca', c, ya ? 'Marcado en el cliente' : 'Marcarlo en el cliente', 'accion', ya ? 'disabled' : '') : ''; };
+  const razones = (p: Pick) => {
+    const si = p.partes.filter(x => x.puntos > 0 && entre(x)).slice(0, 4), no = p.partes.filter(x => x.puntos < 0 && entre(x)).slice(0, 3);
+    return `<div><h4>A favor</h4>${si.length ? `<ul class="razones">${si.map(razon).join('')}</ul>` : '<p>Nada que destaque ahora mismo.</p>'}</div>
+    <div><h4>En contra</h4>${no.length || p.ojo ? `<ul class="razones">${no.map(razon).join('')}${p.ojo ? `<li><b>!</b><span>${esc(p.ojo)}</span></li>` : ''}</ul>` : '<p>Nada claro con lo que se ve.</p>'}</div>`;
+  };
+  const porque = (p: Pick) => `<div><h4>Por qué</h4><p>${esc(p.porque)}${p.ganas ? ` <b>Cómo ganas:</b> ${esc(p.ganas)}` : ''}</p></div>`;
   const maestria = (p: Pick) => !p.maestria ? '–' : `<div class="maestria"><span>${p.maestria.nivel ? `<b>${p.maestria.nivel}</b> ${decimal(Math.round(p.maestria.puntos / 1000))} mil` : 'Nunca'}</span><div class="avance" style="--p:${p.maestria.barra}%"><i></i></div></div>`;
-  return `<section class="panel picks"><h2>Qué pickear</h2><p>${esc(e.situacion)}</p>
-  <div class="columnas"><div><h3><span class="inv">${esc(campeon(m.campeon))}</span></h3><p>${puesto === 1 ? 'Tu mejor opción ahora mismo.' : `Tu opción ${puesto} de ${e.picks.length}. La mejor es ${esc(campeon(l[0].campeon))}.`}</p>
-  ${puede ? `<div class="grupo">${boton('mandoMarca', m.campeon, marcado ? 'Marcado en el cliente' : 'Marcarlo en el cliente', 'accion', marcado ? 'disabled' : '')}</div>` : ''}
-  ${si.length ? `<h3>A favor</h3><ul class="razones">${si.map(razon).join('')}</ul>` : ''}${no.length ? `<h3>Ojo con esto</h3><ul class="razones">${no.map(razon).join('')}</ul>` : ''}</div>
-  <div><table class="pool"><thead><tr><th>${ROLES[r]}</th><th>Tier</th><th>Maestría</th>${COLUMNAS.map(c => `<th>${c[1]}</th>`).join('')}<th>Total</th></tr></thead><tbody>${l.map(p => `<tr class="${p === m ? 'visto' : ''}"><td>${boton('mio', p.campeon, `${cara(p.campeon)}<span>${esc(campeon(p.campeon))}</span>`, 'enlace', `aria-pressed="${p === m}"`)}</td><td class="tier" data-globo="${esc(enTier(p.tier))}">${p.tier ? `<b class="${p.tier.letra[0] === 'S' ? 'inv' : ''}">${p.tier.letra}</b><span>${p.tier.puesto}.º de ${p.tier.de}</span>` : '–'}</td><td data-globo="${esc(p.partes.find(x => x.clave === 'maestria')?.texto ?? (p.maestria ? 'Ni suma ni resta' : 'El cliente no ha dado tu maestría'))}">${maestria(p)}</td>${COLUMNAS.map(([k]) => {
+  const tier = (p: Pick) => p.tier ? `<b class="${p.tier.letra[0] === 'S' ? 'inv' : ''}">${p.tier.letra}</b><span>${p.tier.puesto}.º de ${p.tier.de}</span>` : '–';
+  const carta = (p: Pick, i: number) => `<li class="${i ? '' : 'primera'}"><div class="cab"><b class="num">${i + 1}</b>${boton('mio', p.campeon, `${cara(p.campeon)}<span>${esc(campeon(p.campeon))}</span>`, 'enlace', `aria-pressed="${p.campeon === mio}" aria-label="${esc(campeon(p.campeon))}. Ver su plan, sus runas y su build"`)}<b class="total">${signo(p.puntos)}</b></div>
+    <div class="cuerpo"><div class="ficha"><div class="tier" data-globo="${esc(enTier(p.tier))}">${tier(p)}</div>${p.maestria ? maestria(p) : ''}</div>${porque(p)}${razones(p)}${marcar(p.campeon)}</div></li>`;
+  const fila = (p: Pick) => { const abierto = p.campeon === mio; return `<tr class="${abierto ? 'visto' : ''}"><td>${boton('mio', p.campeon, `${cara(p.campeon)}<span>${esc(campeon(p.campeon))}</span>`, 'enlace', `aria-pressed="${abierto}"`)}</td><td class="tier" data-globo="${esc(enTier(p.tier))}">${tier(p)}</td><td data-globo="${esc(p.partes.find(x => x.clave === 'maestria')?.texto ?? (p.maestria ? 'Ni suma ni resta' : 'El cliente no ha dado tu maestría'))}">${maestria(p)}</td>${COLUMNAS.map(([k]) => {
     const suyas = p.partes.filter(x => k.includes(x.clave));
     return `<td data-globo="${esc(suyas.map(x => x.texto).join('. ') || 'Sin datos o ni suma ni resta')}">${suyas.length ? signo(Math.round(suyas.reduce((s, x) => s + x.puntos, 0))) : '–'}</td>`;
-  }).join('')}<td><b>${signo(p.puntos)}</b></td></tr>`).join('')}</tbody></table>
-  <p class="pie">${m.maestria ? 'La maestría es la de tu cliente y cuenta en el total.' : 'El cliente no ha dado tu maestría, así que no cuenta.'} La tier list la calculo con lo que gana y lo que se juega cada uno en el parche, según RiftMind; con tu rival a la vista manda el matchup. Son puntos para comparar, no un porcentaje de victoria. Pulsa un campeón y te digo por qué.</p></div></div></section>`;
+  }).join('')}<td><b>${signo(p.puntos)}</b></td></tr>${abierto ? `<tr class="detalle"><td colspan="${COLUMNAS.length + 4}"><div>${porque(p)}${razones(p)}</div>${marcar(p.campeon)}</td></tr>` : ''}`; };
+  return `<section class="panel picks"><h2>Qué pickear</h2><p>${esc(e.situacion)}</p>
+  <ol class="tres">${tres.map(carta).join('')}</ol>
+  ${resto.length ? `<div class="resto"><h3>Los demás tuyos</h3><p>Pulsa uno y te digo por qué sí y por qué no.</p><table class="pool"><thead><tr><th>${ROLES[r]}</th><th>Tier</th><th>Maestría</th>${COLUMNAS.map(c => `<th>${c[1]}</th>`).join('')}<th>Total</th></tr></thead><tbody>${resto.map(fila).join('')}</tbody></table></div>` : ''}
+  <p class="pie">${e.picks[0].maestria ? 'La maestría es la de tu cliente y cuenta en el total.' : 'El cliente no ha dado tu maestría, así que no cuenta.'} La tier list la calculo con lo que gana y lo que se juega cada uno en el parche, según RiftMind; con tu rival a la vista manda el matchup. Son puntos para comparar, no un porcentaje de victoria.</p></section>`;
 }
 /** Los dos equipos en directo, rol a rol */
 function panelMesa(d: Draft, rival: number) {

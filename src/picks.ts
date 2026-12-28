@@ -2,7 +2,8 @@ import { miTipo } from './aprender';
 import { tipoRival } from './linea';
 import { claseDe, necesidades, type Clase } from './build';
 import { encaje } from './bot';
-import { duelo } from './cruces';
+import { duelo, RIVALES_DE } from './cruces';
+import { ganasDe } from './guias';
 import { barra, valeMaestria } from './maestria';
 import { tierDe, valeTier } from './tier';
 import type { Draft, Ficha, Maestria, Partida, ParteNota, Pick, Rol } from './tipos';
@@ -66,7 +67,7 @@ export function recomendar(m: Mesa): Pick[] {
   const dano = (c: number) => { const k = claseDe(c, F[c]); return k === 'mago' || k === 'magoLuchador' ? 'magico' : F[c]?.dano ?? 'fisico'; };
   const pegan = d.aliados.filter(c => F[c] && !ofrece.proteccion.includes(c)), deAlgo = (t: string) => pegan.filter(c => F[c].dano === t).length;
 
-  return candidatos(d, m.rol, m.pool, m.partidas, m.puuid).map(c => {
+  const l = candidatos(d, m.rol, m.pool, m.partidas, m.puuid).map(c => {
     const partes: ParteNota[] = [], pon = (clave: keyof typeof NOMBRES, puntos: number, texto: string) => {
       if (Math.abs(puntos) >= .5) partes.push({ clave, puntos: Math.round(puntos * 10) / 10, texto });
     };
@@ -113,7 +114,8 @@ export function recomendar(m: Mesa): Pick[] {
       else if (ofrece.frente.length >= 2 && aguanta === 1) pon('equipo', -3, `Ya aguantan ${quien(ofrece.frente)}`);
       if (!ofrece.cc.length && (F[c]?.cc ?? 0) >= 2) pon('equipo', 3, 'Trae el control que os falta');
     }
-    for (const [k, w] of Object.entries(r.pide) as [Aliado, number][]) if (ofrece[k].length) pon('equipo', w * Math.min(1, ofrece[k].length / 2 + (k === 'cc' ? 0 : .3)), `${PIDE[k]} ${quien(ofrece[k])}`);
+    // abajo, lo de tu support lo dice la pareja, con cifras
+    for (const [k, w] of Object.entries(r.pide) as [Aliado, number][]) if (ofrece[k].length && !(k === 'proteccion' && m.rol === 'BOTTOM' && m.socio)) pon('equipo', w * Math.min(1, ofrece[k].length / 2 + (k === 'cc' ? 0 : .3)), `${PIDE[k]} ${quien(ofrece[k])}`);
     if (m.rol === 'BOTTOM') for (const y of encaje(c, m.socio ?? 0, m.sop ?? 0, F, nombre)) pon(y.clave, y.puntos, y.texto);
     for (const a of d.aliados) {
       const js = m.partidas.flatMap(p => { const x = p.builds?.find(b => b[0] === c && b[1] === m.rol), y = p.builds?.find(b => b[0] === a && b !== x); return x && y && x[2] === y[2] ? [x[2]] : []; });
@@ -124,9 +126,27 @@ export function recomendar(m: Mesa): Pick[] {
     // contra su equipo entero
     for (const [k, w] of Object.entries(r.sufre) as [Enemigo, number][]) pon('contra', -w * Math.min(1, rivalTiene[k].cuanto), `${SUFRE[k]}: ${quien(rivalTiene[k].quien)}`);
     for (const [k, w] of Object.entries(r.castiga) as [Enemigo, number][]) pon('contra', w * Math.min(1, rivalTiene[k].cuanto), `${CASTIGA[k]}: ${quien(rivalTiene[k].quien)}`);
-    return { campeon: c, puntos: Math.round(partes.reduce((s, p) => s + p.puntos, 0)), partes: partes.sort((a, b) => Math.abs(b.puntos) - Math.abs(a.puntos)),
+    // aún puede salir lo que peor le viene: solo los que se ven de verdad en el rol
+    const malos = visto >= .6 || d.turno && !d.turno.despues && !d.turno.antes ? [] : RIVALES_DE(c).filter(x => x !== c && !d.fuera.includes(x) && !d.aliados.includes(x) && !rivales.includes(x) && (tierDe(m.rol, x)?.sale ?? 0) >= 1 && duelo(c, x)! <= 48).sort((a, b) => duelo(c, a)! - duelo(c, b)!).slice(0, 2);
+    const ojo = malos.length ? `Lo pasa mal si te sacan a ${malos.map(x => `${nombre(x)} (gana el ${String(duelo(c, x)).replace('.', ',')}%)`).join(' o a ')}` : '';
+    return { campeon: c, porque: '', ganas: ganasDe(c), ...(ojo ? { ojo } : {}), puntos: Math.round(partes.reduce((s, p) => s + p.puntos, 0)), partes: partes.sort((a, b) => Math.abs(b.puntos) - Math.abs(a.puntos)),
       ...(m.maestrias ? { maestria: { nivel: M?.nivel ?? 0, puntos: M?.puntos ?? 0, barra: barra(M?.puntos ?? 0) } } : {}), ...(T ? { tier: T } : {}) };
   }).sort((a, b) => b.puntos - a.puntos);
+  for (const p of l) p.porque = porque(p, l, m.rival && visto > 0 ? nombre(m.rival) : '');
+  return l;
+}
+
+const suma = (p: Pick, k: ParteNota['clave']) => p.partes.filter(x => x.clave === k).reduce((s, x) => s + x.puntos, 0);
+/** En qué gana a los demás tuyos. Si en nada, se dice */
+function porque(p: Pick, l: Pick[], rival: string): string {
+  const LEMA: Partial<Record<ParteNota['clave'], [lema: string, en: string]>> = { rival: [rival ? `el que mejor lleva a ${rival}` : 'el que mejor lleva su línea', 'el matchup'], ciego: ['el más seguro sin saber tu rival', 'lo seguro que es a ciegas'], equipo: ['el que mejor encaja con tu equipo', 'lo que le da a tu equipo'],
+    contra: ['el que mejor responde a su equipo', 'cómo responde a su equipo'], maestria: ['el que más tienes por la mano', 'la mano que tienes con él'], tier: ['el más fuerte del parche', 'lo fuerte que está en el parche'], linea: ['el que más oro te saca en línea', 'el oro que sacas en línea'] };
+  const mio = (Object.keys(LEMA) as ParteNota['clave'][]).map(k => ({ k, v: suma(p, k), saca: suma(p, k) - Math.max(0, ...l.filter(x => x !== p).map(x => suma(x, k))) })).filter(x => x.v >= 1).sort((a, b) => b.v - a.v);
+  const primero = !l.some(x => x !== p && x.tier && x.tier.puesto < (p.tier?.puesto ?? 99)); // la nota de la tier baja al ver al rival: aquí cuenta el puesto
+  const gana = mio.filter(x => l.length > 1 && (x.k === 'tier' ? primero : x.saca >= .5)).slice(0, 2);
+  if (gana.length) return `De los tuyos, es ${gana.map(x => LEMA[x.k]![0]).join(' y ')}.`;
+  if (mio.length > 1) return `Suma por varios lados. Sobre todo, ${LEMA[mio[0].k]![1]} y ${LEMA[mio[1].k]![1]}.`;
+  return mio.length ? `A su favor, ${LEMA[mio[0].k]![1]}.` : l[0] === p ? 'Con lo que se ve no destaca ninguno: es el que menos pierde.' : 'Aquí no destaca en nada.';
 }
 
 /** Qué le falta a tu equipo y qué trae el suyo, en dos palabras. Con menos de dos campeones no se dice nada */

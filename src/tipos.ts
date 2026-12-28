@@ -164,7 +164,8 @@ export interface Draft { rol: Rol | null; mio: number; /** el support de tu equi
 /** Rivales que aún eligen antes y después de ti, y si ya has bloqueado */
 export interface Turno { antes: number; despues: number; hecho: boolean }
 export interface ParteNota { clave: 'maestria' | 'tier' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
-export interface Pick { campeon: number; puntos: number; partes: ParteNota[]; /** tu maestría y cuánto llena su barra. Sin ella es que el cliente no la ha dado */ maestria?: { nivel: number; puntos: number; barra: number }; tier?: Tier }
+export interface Pick { campeon: number; puntos: number; partes: ParteNota[]; /** tu maestría y cuánto llena su barra. Sin ella es que el cliente no la ha dado */ maestria?: { nivel: number; puntos: number; barra: number }; tier?: Tier;
+  /** por qué este y no otro de los tuyos */ porque: string; /** cómo se gana con él */ ganas: string; /** a ciegas, los rivales que peor le vienen y aún pueden salir */ ojo?: string }
 /** Dónde está en la tier list de su rol, cuánto gana y en qué % de partidas sale */
 export interface Tier { letra: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D'; puesto: number; de: number; gana: number; sale: number }
 /** «fecha» es la última vez que lo jugaste */

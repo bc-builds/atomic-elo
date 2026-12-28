@@ -93,6 +93,7 @@ const GUIAS: Record<number, Mia> = {
     combos: [['Cambio corto', 'E, golpe doble, Q, golpe doble y fuera.'], ['A matar', 'E, golpe, W, golpe, Q, golpe, y otra E, que ya habrá vuelto.'], ['Con tu support', 'Cuando sujete a alguien, E a su lado y golpes: van cargados.']],
     evita: ['Tirar dos habilidades seguidas sin golpe en medio.', 'Entrar con la E si aún tienen su agarre.', 'Empezar la pelea grande con la R: te quedas quieto en una línea.'] },
 };
+export const ganasDe = (c: number): string => GUIAS[c]?.ganas ?? '';
 export const CON_GUIA = Object.keys(GUIAS).map(Number);
 
 export function guiaDe(x: { mio: number; rol: Rol; rival?: number; fichas: Record<number, Ficha>; partidas: Partida[]; puuid: string; nombre: (c: number) => string; objetos?: Record<number, Objeto> }): Guia {

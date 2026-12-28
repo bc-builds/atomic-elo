@@ -329,6 +329,12 @@ test('picks: mira el daño y el aguante que faltan, y a su equipo', () => {
   const magicos = recomendar(mesa({ aliados: [4, 7, 9] })); assert.ok(de(magicos, 39, 'equipo') > de(magicos, 82, 'equipo'));
   const lejos = recomendar(mesa({ rivales: [riv(7, 90, 'MIDDLE'), riv(8, 90, 'BOTTOM'), riv(9, 90, 'UTILITY'), riv(4, 90, 'JUNGLE')] })); assert.ok(de(lejos, 82, 'contra') < 0 && de(lejos, 39, 'contra') > 0);
 });
+test('picks: cada uno dice por qué, y a ciegas quién lo puede castigar', () => {
+  const l = recomendar(mesa()); assert.ok(l.every(x => x.porque && x.ganas)); assert.ok(l.some(x => /seguro sin saber/.test(x.porque)));
+  assert.ok(l.some(x => /te sacan a \d+ \(gana el [\d,]+%\)/.test(x.ojo ?? '')));
+  const y = recomendar(mesa({ rivales: [riv(238)] }, { rival: 238 })); assert.ok(y.every(x => !x.ojo)); assert.equal(y.filter(x => /mejor lleva a 238/.test(x.porque)).length, 1); // con el rival a la vista ya no hace falta
+  const solo = recomendar(mesa({}, { pool: [39] })); assert.equal(solo.length, 1); assert.ok(!/De los tuyos/.test(solo[0].porque));
+});
 test('maestría: se lee del cliente, puntúa y sin ella no se inventa nada', async () => {
   const hoy = Date.now(), M = (puntos: number, dias = 1) => ({ nivel: 9, puntos, fecha: hoy - dias * 86_400_000 });
   const v = (x: any) => valeMaestria(x, hoy).puntos;
