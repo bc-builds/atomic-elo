@@ -27,6 +27,7 @@ import { aconsejar, Consejero, seguir, verRivales } from '../src/viva';
 import { costumbres, enPalabras, hecha } from '../src/costumbre';
 import { conSop, cifras, modaDe, ponCifras } from '../src/cruces';
 import { candidatos, crear, ganadas, influye, medibles, progreso as avance, revisar } from '../src/objetivo';
+import { comparar, puntuar, tendencia, varaDe } from '../src/nota';
 import { apuntar, limpiar } from '../src/registro';
 import { foco, repasar } from '../src/repaso';
 import { permitir, ponerLinea, verEn } from '../src/repeticion';
@@ -1691,4 +1692,23 @@ test('variantes: elegir otra en el draft cambia build y runas, y volver a la rec
   await ent.paso(); await ent.paso(); assert.equal((ent as any).modo.id, 'magia'); // no se pierde al refrescar
   await ent.accion('modo', { id: b.modos![0].id }); assert.equal(ent.estado().build!.variante, b.modos![0].id); assert.equal((ent as any).modo, null);
   await assert.rejects(async () => ent.accion('modo', { id: 'nada' }));
+});
+
+test('nota: clavar las metas es un 7, ganar no cuenta y practicar sí', () => {
+  const M = METAS.TOP, x = (i: number, y: any = {}, veces = 0): any => p({ id: 8000 + i, fecha: 1e12 + i * 1e8, metricas: { ...M, ...y.metricas }, repaso: { v: 1, hay: true, mal: [], bien: [], total: veces ? { gank: { n: veces, peso: 1 } } : {} }, ...(y.x ?? {}) });
+  const v: any = { rol: 'TOP', metas: M, practica: null }, g = { ...v, practica: 'gank' };
+  assert.ok(Math.abs(puntuar(x(1), v)!.nota - 7) < 1e-9);
+  assert.equal(puntuar(x(1, { x: { gana: false } }), g)!.nota, puntuar(x(1), g)!.nota);
+  assert.ok(puntuar(x(1), g)!.nota > puntuar(x(1, {}, 1), g)!.nota && puntuar(x(1, {}, 1), g)!.nota > puntuar(x(1, {}, 5), g)!.nota);
+  const mal = puntuar(x(1, { metricas: { csMin: 0, cs10: 0, oro15: -9000, muertes: 30, muertesLinea: 20, muertesSolo: 20, kp: 0, dano: 0, vision: 0 } }, 9), g)!.nota; assert.ok(mal >= 0 && mal < 2);
+  // sin rival de línea el resto pesa más, y suma uno
+  const sin = puntuar(x(1, { metricas: { cs10: null, oro15: null, muertesLinea: null } }), v)!; assert.equal(sin.partes.length, 3); assert.ok(Math.abs(sin.partes.reduce((s, y) => s + y.peso, 0) - 1) < 1e-9);
+  for (const y of [{ dur: 800 }, { rol: 'MIDDLE' }, { repaso: undefined }]) assert.equal(puntuar(x(1, { x: y }), v), null);
+  const l = Array.from({ length: 8 }, (_, i) => x(i)), c = comparar(x(20, { metricas: { csMin: M.csMin + 1, muertes: M.muertes + 4, muertesSolo: M.muertesSolo + 1 } }), l, v)!;
+  assert.deepEqual([c.normal!.de, c.normal!.sube, c.normal!.baja], [8, 'minions', 'muertes']); assert.equal(comparar(l[3], l, v)!.normal, null);
+  // la que cierra un objetivo se mide con ese, no con el que viene detrás
+  const o: any = { clave: 'duelo', desde: l[7].fecha, meta: 4, antes: { falla: 0, de: 0 } }, logros: any = [{ rol: 'TOP', clave: 'gank', fecha: l[7].fecha }];
+  assert.equal(varaDe('TOP', M, o, logros, l).practica, 'gank'); assert.equal(varaDe('TOP', M, o, logros, [...l, x(20)]).practica, 'duelo'); assert.equal(varaDe('TOP', M, o, [], l).practica, 'duelo'); assert.equal(varaDe('TOP', M, undefined, [], l).practica, null);
+  const baila = (m: number) => Array.from({ length: 10 }, (_, i) => m + (i % 2 ? 1 : -1));
+  assert.equal(tendencia([...baila(5), ...baila(7)])!.va, 'mas'); assert.equal(tendencia([...baila(7), ...baila(5)])!.va, 'menos'); assert.equal(tendencia([...baila(6), ...baila(6.5)])!.va, 'igual'); assert.equal(tendencia(baila(6)), null);
 });

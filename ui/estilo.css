@@ -177,7 +177,7 @@ table { font-size: 13px; }
 .cara .trama { position: absolute; inset: 0; }
 .cara .trama::after { background-size: 2px 2px; }
 .lista { border: 1px solid var(--b); }
-.filaPartida { display: grid; grid-template-columns: 34px 96px minmax(180px, 1fr) 70px 80px 104px 64px 70px; gap: 14px; align-items: center; width: 100%; border: 0; padding: 10px 14px; font-weight: 400; letter-spacing: 0; text-align: left; }
+.filaPartida { display: grid; grid-template-columns: 34px 96px minmax(170px, 1fr) 50px 70px 80px 104px 64px 70px; gap: 14px; align-items: center; width: 100%; border: 0; padding: 10px 14px; font-weight: 400; letter-spacing: 0; text-align: left; }
 .lista li + li { border-top: 1px solid var(--b); }
 .filaPartida:hover .inv { background: var(--n); color: var(--b); }
 .filaPartida:focus-visible { outline-offset: -4px; }
@@ -221,6 +221,10 @@ p.consejo { margin-top: 18px; }
 .metas li + li { margin-top: -1px; }
 .errores li { display: grid; grid-template-columns: 1fr auto; gap: 4px; margin-top: 14px; font-size: 14px; }
 .errores .avance { grid-column: 1 / -1; }
+.nota { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: start; }
+.nota .avance { height: 12px; padding: 2px; }
+.nota .errores li { margin-top: 10px; }
+.suNota { white-space: nowrap; }
 
 /* gráficas: relleno o hueco, línea continua, de trazos o de puntos */
 .grafica { min-height: 230px; }
@@ -253,7 +257,7 @@ details table { margin-top: 8px; }
   .dos, .mitades, .tramos, .build .columnas, .picks .tres, .picks .detalle td > div { grid-template-columns: 1fr; }
   .dos > .panel + .panel { margin: -1px 0 0; }
   .casillas { grid-template-columns: repeat(3, 1fr); }
-  .filaPartida { grid-template-columns: 34px 90px minmax(150px, 1fr) 64px 70px 96px 56px; }
+  .filaPartida { grid-template-columns: 34px 90px minmax(130px, 1fr) 44px 66px 70px 96px 56px; }
   .filaPartida > :last-child { display: none; }
 }
 

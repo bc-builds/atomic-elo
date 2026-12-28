@@ -21,6 +21,7 @@ import { contraMiElo, BASTAN } from '../src/elo';
 import { AVISOS, VOCES } from '../src/voz';
 import { conQuien, cuantas, enSesion, resumirSesion, type Con } from '../src/sesion';
 import { loQueGana, type Clave } from '../src/ganar';
+import { comparar, enNota, PARTES, POCAS, puntuar, queMide, tendencia, varaDe, type ClaveParte } from '../src/nota';
 import { Carrete, type Toma } from './carrete';
 import { peores, Visor, type Momento } from './visor';
 
@@ -141,6 +142,7 @@ function inicio() {
   ${panelClaves(claves, r_)}
   ${listo}${avisoChequeo()}
   <h2 class="banda aparte">Tus números</h2>
+  ${panelNotasSeguidas(todas, r_)}
   ${pliegue('medias', 'Tus medias', fallan ? `Te faltan ${fallan} de ${notas.length}. La que más, ${METRICAS[foco.metrica].corto}` : 'Cumples todas tus metas', `<section><p>De peor a mejor. Pulsa una y la ves partida a partida.</p><ul class="casillas">${notas.map(n => casilla(n, true)).join('')}</ul></section>
   <section class="panel"><div class="cab"><h2>Partida a partida</h2><select data-c="metrica" aria-label="Métrica">${opciones(CLAVES.map(m => [m, METRICAS[m].nombre]), metrica)}</select></div>
     ${serie.length ? `<p class="leyenda"><i></i>Victoria <i class="hueco"></i>Derrota</p>` + grafica(`${M.nombre}, partida a partida`, el => linea(el, { bolas: true, cero: M.signo, fmt: n => formato(metrica, n), ref: { y: metas[metrica], nombre: `Meta ${formato(metrica, metas[metrica])}` },
@@ -167,6 +169,7 @@ function inicio() {
 function panelUltima(p: Partida) {
   const o = objetivoEn(p), n = o ? veces(p, o.clave) : 0, x = !o && p.repaso?.hay ? foco(p.repaso, []) : null, peor = o && p.repaso?.mal.filter(j => j.clave === o.clave).sort((a, b) => b.peso - a.peso)[0];
   return `<section class="panel"><div class="cab"><div><h2>Tu última partida: <span class="${p.gana ? 'inv' : ''}">${p.gana ? 'Victoria' : 'Derrota'}</span></h2><p>${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}, ${p.k}/${p.d}/${p.a}, ${fecha(p.fecha)}.</p>
+  ${(x => x ? `<p><b>Tu nota: ${enNota(x.nota)}.</b> ${alLado(x)}</p>` : '')(laNota(p))}
   ${o ? `<p>${n ? `<b>El objetivo no salió.</b> ${peor ? `Minuto ${reloj(peor.t)}: ${esc(peor.texto)}` : ''}` : '<b>Objetivo cumplido.</b> No te pasó ni una vez.'}</p>` : x ? `<p><b>Lo que más te costó.</b> Minuto ${reloj(x.jugada.t)}: ${esc(x.jugada.texto)}</p>` : ''}</div><div class="grupo">${botonExpres(p)}${boton('abrir', p.id, 'Ver el repaso')}</div></div></section>`;
 }
 /** Qué separa tus ganadas de tus perdidas */
@@ -270,8 +273,9 @@ function partidas() {
   const l = recientes(e.partidas.filter(enCola)).slice(0, 100);
   if (suelto && e.videos[suelto]) return detalleSuelto(suelto);
   if (abierta != null) { const p = e.partidas.find(x => x.id === abierta); if (p) return detalle(p); abierta = null; }
+  const notas = new Map((['TOP', 'BOTTOM'] as MiRol[]).flatMap(r => notasDe(l, r)).map(x => [x.p.id, enNota(x.nota)]));
   return titulo('Partidas') + filtros().replace(/<div class="grupo" role="group" aria-label="Rol">.*?<\/div>/s, '') + ((b => b && `<p class="expres">${b}</p>`)(botonMuertes({}, 'Ver tus últimas muertes seguidas'))) + (l.length ? `<ul class="lista">${l.map(p => `<li>${boton('abrir', p.id,
-    `${cara(p.campeon)}<span class="res ${p.gana ? 'inv' : ''}">${p.gana ? 'Victoria' : 'Derrota'}</span><span><b>${esc(campeon(p.campeon))}</b> contra ${esc(campeon(p.rival))}</span><span>${p.rol ? ROLES[p.rol] : '–'}</span><span>${p.k}/${p.d}/${p.a}</span><span>${formato('csMin', p.metricas.csMin)} CS/min</span><span>${fecha(p.fecha)}</span><span>${[e.videos[p.id] && 'Vídeo', e.diario[p.id] && 'Anotada'].filter(Boolean).join(', ')}</span>`, 'filaPartida')}</li>`).join('')}</ul>` : sinPartidas()) + sueltos();
+    `${cara(p.campeon)}<span class="res ${p.gana ? 'inv' : ''}">${p.gana ? 'Victoria' : 'Derrota'}</span><span><b>${esc(campeon(p.campeon))}</b> contra ${esc(campeon(p.rival))}</span><span>${p.rol ? ROLES[p.rol] : '–'}</span><span class="suNota">${notas.has(p.id) ? `Nota <b>${notas.get(p.id)}</b>` : '<span aria-label="Sin nota">–</span>'}</span><span>${p.k}/${p.d}/${p.a}</span><span>${formato('csMin', p.metricas.csMin)} CS/min</span><span>${fecha(p.fecha)}</span><span>${[e.videos[p.id] && 'Vídeo', e.diario[p.id] && 'Anotada'].filter(Boolean).join(', ')}</span>`, 'filaPartida')}</li>`).join('')}</ul>` : sinPartidas()) + sueltos();
 }
 
 const tamano = (v: Video) => v.clips.reduce((s, c) => s + c.tam, 0), gigas = (n: number) => (n / 1024 ** 3).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' GB';
@@ -348,6 +352,35 @@ function panelMinions(l: Partida[], r: MiRol) {
   <section class="panel"><h2>Contra quién te cuesta más</h2>${x.rivales.length ? `<table><thead><tr><th>Rival</th><th>Partidas</th><th>Hasta el 14</th></tr></thead><tbody>${x.rivales.slice(0, 8).map(v => `<tr><td>${esc(campeon(v.rival))}</td><td>${v.n}</td><td><b>${seVan(v.linea)}</b></td></tr>`).join('')}</tbody></table><p class="pie">Minions contra tu meta por partida. Con dos o tres partidas es solo una pista.</p>` : vacio('Sale cuando juegas dos veces contra el mismo campeón.')}</section></div>`;
 }
 /** Tu objetivo. En el draft va corto; en Inicio, con de dónde sale y para cambiarlo */
+const esMio = (r: Rol | null): r is MiRol => r === 'TOP' || r === 'BOTTOM';
+const vara = (r: MiRol) => varaDe(r, e.ajustes.metas[r], e.objetivos[r], e.logros, e.partidas);
+const laNota = (p: Partida) => { const r = p.rol; return esMio(r) ? comparar(p, e.partidas.filter(q => q.puuid === p.puuid), vara(r)) : null; };
+const notasDe = (l: Partida[], r: MiRol) => { const v = vara(r); return medibles(l, r).flatMap(p => { const n = puntuar(p, v); return n ? [{ p, nota: n.nota }] : []; }); };
+const alLado = (x: { nota: number; normal: { nota: number } | null }) => {
+  if (!x.normal) return `Cuando tengas ${POCAS} anteriores la comparo con lo normal en ti.`;
+  const d = x.nota - x.normal.nota;
+  return `${Math.abs(d) < .5 ? 'En tu línea' : d > 0 ? '<span class="inv">Mejor de lo normal</span>' : 'Peor de lo normal'}: sueles sacar un ${enNota(x.normal.nota)}.`;
+};
+/** La nota de una partida, por partes */
+function panelNota(p: Partida) {
+  const x = laNota(p);
+  if (!x) return esMio(p.rol) && p.repaso?.hay ? `<section class="panel"><p>Sin nota: ${p.dur < 900 ? 'acabó antes del minuto 15' : 'faltan datos de la partida'}.</p></section>` : '';
+  const v = vara(p.rol as MiRol), n = x.normal, parte = (c: ClaveParte) => PARTES[c].nombre.toLowerCase();
+  const mueve = n ? [n.sube && `Lo que más te la sube: <b>${parte(n.sube)}</b>.`, n.baja && `Lo que más te la baja: <b>${parte(n.baja)}</b>.`].filter(Boolean).join(' ') : '';
+  return `<section class="panel nota"><div><p class="actual"><span class="pct">${enNota(x.nota)}</span>sobre 10</p></div><div><h2>Tu nota</h2><p>${alLado(x)} ${mueve}</p>
+  <ul class="errores">${x.partes.map(y => { const q = queMide(y.clave, v.practica); return `<li><span>${PARTES[y.clave].nombre}${q ? `: ${q.toLowerCase()}` : ''}</span><b>${enNota(y.valor)}</b><div class="avance" style="--p:${y.valor * 10}%"><i></i></div></li>`; }).join('')}</ul>
+  <p class="pie">Clavar tus metas es un 7. Ganar o perder no cuenta. Si cambias de objetivo o de metas, se vuelven a puntuar todas igual.</p></div></section>`;
+}
+const VA = { mas: 'Vas a más', menos: 'Vas a menos', igual: 'Vas igual' };
+/** Tus notas seguidas, para ver si mejoras aunque pierdas */
+function panelNotasSeguidas(l: Partida[], r: MiRol) {
+  const x = notasDe(l, r), t = tendencia(x.map(y => y.nota)), ver = x.slice(-30);
+  const asoma = !x.length ? 'Faltan partidas' : t ? `${VA[t.va]}: ${enNota(t.antes)} → ${enNota(t.ahora)}` : `La última, un ${enNota(x.at(-1)!.nota)}`;
+  return pliegue('nota', 'Tus notas', asoma, `<section class="panel">${x.length ? `<h2>Partida a partida</h2><p>${t ? `Tus últimas diez dan un ${enNota(t.ahora)}; las diez de antes, un ${enNota(t.antes)}. ${{ mas: '<b>Estás mejorando.</b>', menos: '<b>Has bajado.</b> Mira en las últimas qué te la baja.', igual: 'La diferencia es tan pequeña que puede ser casualidad.' }[t.va]}` : `Con 20 partidas te digo si vas a más. Llevas ${x.length}.`}</p>
+    <p class="leyenda"><i></i>Victoria <i class="hueco"></i>Derrota</p>${grafica('Tus notas, partida a partida', el => linea(el, { bolas: true, fmt: enNota, ref: { y: 7, nombre: 'Tus metas' }, puntos: ver.map(({ p, nota }) => ({ y: nota, hueco: !p.gana, eje: fecha(p.fecha), globo: `${fecha(p.fecha)}, ${campeon(p.campeon)}: ${enNota(nota)}, ${p.gana ? 'victoria' : 'derrota'}` })) }),
+    ver.map(({ p, nota }) => [`${fecha(p.fecha)}, ${campeon(p.campeon)}, ${p.gana ? 'victoria' : 'derrota'}`, enNota(nota)]), ['Partida', 'Nota'])}` : vacio('Puntúo las que pasan del minuto 15 y tienen repaso.')}</section>`);
+}
+
 function panelObjetivo(r: MiRol, corto = false) {
   const o = e.objetivos[r];
   if (!o || !esFallo(o.clave)) return '';
@@ -406,6 +439,7 @@ function detalle(p: Partida) {
   const hay = !!p.repaso?.hay, solas = p.muertes.filter(m => m.solo).length;
   return `${boton('volver', '', '← Partidas')}${titulo(p.gana ? 'Victoria' : 'Derrota')}
   <p class="sub"><span class="banda">${esc(campeon(p.campeon))} contra ${esc(campeon(p.rival))}. ${p.k}/${p.d}/${p.a}, ${p.cs} CS, ${reloj(p.dur)}. ${COLAS[p.cola]}, ${fecha(p.fecha)} a las ${hora(p.fecha)}</span></p>
+  ${panelNota(p)}
   ${panelFoco(p)}
   <p class="expres">${boton('hablar', p.id, e.charlas[p.id] ? 'Seguir con el coach' : 'Repasarla con el coach')}${botonExpres(p)}</p>
   ${panelVideo(String(p.id))}${panelNotas(String(p.id))}

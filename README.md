@@ -15,6 +15,7 @@ salvo que actives el coach.
   Si tu campeón tiene varias builds que funcionan, salen todas con sus runas, y te recomienda la que mejor va contra ese equipo, diciéndote por qué. Si prefieres otra, la pulsas.
   Al acabar cada partida la repasa sola con los datos del cliente: qué has hecho bien, qué mejorar y en qué minuto, con la repetición a un clic.
   Te pone un objetivo a partir del fallo que más te cuesta, te lo recuerda antes de jugar y no lo cambia hasta que lo tienes.
+  Le pone una nota sobre 10 a cada partida según lo que practicas y tus metas, sin mirar si ganas, y te dice si vas a más.
   Te dice cómo jugar la línea en top: cuándo pelear, qué habilidad esperar y qué hacer con la oleada.
   Abajo, el plan es de dos contra dos: qué hacer con tu support, qué esperar del suyo y quién manda en cada tramo.
   Y qué hacer después de la línea: lateral o equipo, a quién le conviene que dure, cómo entrar en las peleas y dónde mueres tú.
