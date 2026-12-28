@@ -10,7 +10,7 @@ import { armar, BASES, conjuntos, gruposDe, ordenDe, leerFicha, leerObjetos } fr
 import { OBJETOS } from '../src/demo-objetos';
 import { botasGratis, comprar, pendientes } from '../src/compra';
 import { buscarCampeon, evaluar, ganarPerder, listaCampeones, lpTotal, lunes, nombreTotal, ordenarPool, porCampeon, progreso, sesiones } from '../src/analisis';
-import { fuenteDemo, vivoDemo, vivoLleno } from '../src/demo';
+import { fuenteDemo, parcheDemo, vivoDemo, vivoLleno } from '../src/demo';
 import { Entrenador, leerDraft, leerTurno } from '../src/entrenador';
 import { buscarCliente } from '../src/lcu';
 import { formato, METAS } from '../src/metricas';
@@ -28,6 +28,8 @@ import { costumbres, enPalabras, hecha } from '../src/costumbre';
 import { conSop, cifras, modaDe, ponCifras } from '../src/cruces';
 import { candidatos, crear, ganadas, influye, medibles, progreso as avance, revisar } from '../src/objetivo';
 import { comparar, puntuar, tendencia, varaDe } from '../src/nota';
+import { novedades, ponNovedades } from '../src/novedades';
+import { cambiosRiot } from '../cambios-riot.mjs';
 import { apuntar, limpiar } from '../src/registro';
 import { foco, repasar } from '../src/repaso';
 import { permitir, ponerLinea, verEn } from '../src/repeticion';
@@ -1711,4 +1713,24 @@ test('nota: clavar las metas es un 7, ganar no cuenta y practicar sí', () => {
   assert.equal(varaDe('TOP', M, o, logros, l).practica, 'gank'); assert.equal(varaDe('TOP', M, o, logros, [...l, x(20)]).practica, 'duelo'); assert.equal(varaDe('TOP', M, o, [], l).practica, 'duelo'); assert.equal(varaDe('TOP', M, undefined, [], l).practica, null);
   const baila = (m: number) => Array.from({ length: 10 }, (_, i) => m + (i % 2 ? 1 : -1));
   assert.equal(tendencia([...baila(5), ...baila(7)])!.va, 'mas'); assert.equal(tendencia([...baila(7), ...baila(5)])!.va, 'menos'); assert.equal(tendencia([...baila(6), ...baila(6.5)])!.va, 'igual'); assert.equal(tendencia(baila(6)), null);
+});
+
+test('parche: lo que toca Riot, quién sube de verdad y qué builds cambian', () => {
+  const c = (x: any = {}, cd = '10/9/8') => ({ X: { key: '222', stats: { hp: 630, armor: 26, ...x }, spells: [{ cooldownBurn: cd, costBurn: '0', rangeBurn: '25000' }] } });
+  const o = (precio: number, vida: number, pasiva: string, mapa = true) => ({ maps: { 11: mapa }, name: 'Cosa', gold: { total: precio, purchasable: true }, description: `<mainText><stats><attention>${vida}</attention> de vida<br><attention>20%</attention> de velocidad de ataque</stats><br>${pasiva}</mainText>` });
+  assert.deepEqual(cambiosRiot(c(), c({ hp: 610 }, '9/8/7'), { 1: o(3000, 300, 'a'), 2: o(1, 1, 'a'), 3: o(1, 1, 'a', false), 4: o(5, 5, 'a') }, { 1: o(2900, 350, 'b'), 2: o(1, 1, 'a', false), 3: o(1, 1, 'a'), 4: o(5, 5, 'a') }),
+    { campeones: { 222: [['hp', 630, 610], ['Q.cd', '10/9/8', '9/8/7']] }, objetos: { 1: { nombre: 'Cosa', cambios: [['precio', 3000, 2900], ['vida', 300, 350], ['texto', 0, 0]] }, 2: { nombre: 'Cosa', cambios: [['fuera', 0, 0]] }, 3: { nombre: 'Cosa', cambios: [['nuevo', 0, 0]] } } });
+  const pool: any = { TOP: [10, 82], BOTTOM: [222, 67, 145] }, d = parcheDemo() as any;
+  assert.equal(ponNovedades({ v: 1, parche: 'x' }), false); assert.equal(ponNovedades(d), true); assert.equal(ponNovedades(d), false);
+  let n = novedades(pool)!; const de = (k: number) => [...n.TOP, ...n.BOTTOM].find(x => x.campeon === k)!;
+  assert.deepEqual([n.compara, de(10).va, de(82).va, de(82).cambia, de(67).va], ['26.23', 'sube', 'igual', false, 'sube']);
+  assert.deepEqual(de(10).riot.map(x => x.mejor), [true, true]); assert.deepEqual(de(222).riot, [{ texto: 'Vida: de 630 a 610', mejor: false }]);
+  assert.match(de(222).build, /^Ahora lo más normal es Óptica hextech C44, Filo infinito, Huracán de Runaan, en el 36%\. Antes, Filo/); assert.equal(de(222).runas, ''); assert.equal(de(222).objetos[0].mejor, false);
+  assert.match(de(10).runas, /^Ahora lo más normal es Ataque intensificado con Brujería/);
+  // con pocas partidas no se dice quién sube
+  ponNovedades({ ...d, juegan: { ...d.juegan, TOP: { 10: 1200, 82: 1200 } } }); n = novedades(pool)!; assert.equal(de(10).va, 'pronto');
+  // Riot ya ha sacado el siguiente y aún no hay partidas
+  ponNovedades({ ...d, riot: { ...d.riot, parche: '27.1', antes: '26.24' } }); n = novedades(pool)!; assert.deepEqual([n.parche, n.espera, n.compara, de(10).va, de(10).riot.length], ['27.1', true, '', null, 2]);
+  // sin parche anterior guardado, y con basura dentro
+  ponNovedades({ ...d, antes: null, riot: { ...d.riot, campeones: { 10: [['raro', 1, 2], 'x', ['hp', {}, 2]] }, objetos: { 1: null } } }); n = novedades(pool)!; assert.deepEqual([n.compara, de(10).va, de(10).riot.length, de(10).cambia], ['', null, 0, false]);
 });

@@ -13,7 +13,7 @@ import { mediaBot, repasarBot } from '../src/repasobot';
 import { chequear, resumen } from '../src/chequeo';
 import { rivalDe } from '../src/roles';
 import { BASTANTES, cambio, otroLunes, PASA, resumir, TEMAS } from '../src/semana';
-import type { Baneo, Build, CruceGuia, Despues, Draft, Estado, Guia, Habilidades, Jugada, Leccion, Modo, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, Pick, PiezaBuild, Plan, Rol, Runas, Tier, Video } from '../src/tipos';
+import type { Baneo, Build, CruceGuia, Despues, Draft, Estado, Guia, Habilidades, Jugada, Leccion, Modo, Novedad, Opcion, ParteNota, Metrica, MiRol, Marca, Partida, Pick, PiezaBuild, Plan, Rol, Runas, Tier, Video } from '../src/tipos';
 import { columnas, esc, linea } from './graficas';
 import { POOL } from '../src/pool';
 import { reloj } from '../src/texto';
@@ -140,7 +140,7 @@ function inicio() {
     <p class="actual"><span class="pct">${formato(foco.metrica, foco.valor)}</span>Meta: ${formato(foco.metrica, foco.meta)}</p>` : '<div><h2>Cumples todas tus metas</h2><p>Súbelas un poco en Ajustes para seguir apretando.</p></div>'}</section>`}
   ${panelUltima(todas[0])}
   ${panelClaves(claves, r_)}
-  ${listo}${avisoChequeo()}
+  ${listo}${avisoParche(r_)}${avisoChequeo()}
   <h2 class="banda aparte">Tus números</h2>
   ${panelNotasSeguidas(todas, r_)}
   ${pliegue('medias', 'Tus medias', fallan ? `Te faltan ${fallan} de ${notas.length}. La que más, ${METRICAS[foco.metrica].corto}` : 'Cumples todas tus metas', `<section><p>De peor a mejor. Pulsa una y la ves partida a partida.</p><ul class="casillas">${notas.map(n => casilla(n, true)).join('')}</ul></section>
@@ -164,6 +164,7 @@ function inicio() {
   </div>`)}`;
 }
 
+const avisoParche = (r: MiRol) => { const n = e.novedades; return n && e.parcheVisto !== n.parche && tocados(r).length ? `<section class="panel"><div class="cab"><div><h2>Qué te cambia el ${esc(n.parche)}</h2><p>${esc(enCorto(r))}</p></div>${boton('verParche', '', 'Ver los cambios')}</div></section>` : ''; };
 /** Tus muertes con vídeo, de la partida más nueva a la más vieja */
 /** La última, en dos líneas */
 function panelUltima(p: Partida) {
@@ -761,11 +762,32 @@ function semana() {
 const CUANDO = ['Nivel 1 y 2', 'Nivel 3 a 5', 'Desde el 6', 'Min 14 a 20', 'Min 20 a 30', 'Desde el 30'];
 const decimal = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 /** Todo lo de un campeón tuyo, para estudiarlo sin partida */
+const VAN = { sube: 'Sube', baja: 'Baja', igual: 'Igual', pronto: 'Pronto para saberlo', poco: 'Se juega poco' };
+const tocados = (r: MiRol) => (e.novedades?.[r] ?? []).filter(x => x.cambia);
+function enCorto(r: MiRol) {
+  const l = tocados(r), de = (va: string) => l.filter(x => x.va === va).map(x => campeon(x.campeon)), sube = de('sube'), baja = de('baja'), otros = l.filter(x => x.va !== 'sube' && x.va !== 'baja').map(x => campeon(x.campeon));
+  const di = (t: string, n: string[]) => n.length ? `${t} ${n.slice(0, 4).join(', ')}${n.length > 4 ? ` y ${n.length - 4} más` : ''}. ` : '';
+  return (di(sube.length > 1 ? 'Suben' : 'Sube', sube) + di(baja.length > 1 ? 'Bajan' : 'Baja', baja) + di(sube.length + baja.length ? 'También cambia algo de' : 'Cambia algo de', otros)).trim() || 'Nada que te afecte';
+}
+/** Lo que les cambia el último parche a los tuyos */
+function panelParche(r: MiRol) {
+  const n = e.novedades;
+  if (!n) return '';
+  const l = tocados(r), quietos = n[r].filter(x => !x.cambia), marca = (m: boolean | null) => m == null ? '·' : m ? '+' : '−', letra = (t: Tier | null) => t ? `${t.letra} (${t.puesto}.º)` : 'fuera';
+  const cambios = (x: Novedad) => [...x.riot, ...x.objetos].map(c => `<li><b>${marca(c.mejor)}</b><div>${esc(c.texto)}</div></li>`).join('') + [x.build && ['Build', x.build], x.runas && ['Runas', x.runas + (x.repasar ? ' Las que te pongo yo siguen siendo las de antes hasta que las repase.' : '')]].flatMap(y => y ? [`<li><b>·</b><div><b>${y[0]}.</b> ${esc(y[1])}</div></li>`] : []).join('');
+  return pliegue('g.parche', `Qué te cambia el ${esc(n.parche)}`, enCorto(r), `<section class="panel lecciones parche"><p>${n.espera ? `El ${esc(n.parche)} acaba de salir: ya sé qué ha tocado Riot, pero aún no hay partidas para decirte quién sube y quién baja.` : n.compara ? `Tus campeones en el ${esc(n.parche)} al lado del ${esc(n.compara)}.` : `Aquí va lo que tocó Riot del ${esc(n.de)} al ${esc(n.parche)}. En el siguiente parche te diré también quién sube, quién baja y si cambian sus builds o sus runas: hasta ahora no guardaba el anterior.`}</p>
+  ${l.map(x => `<article><h3>${cara(x.campeon)}${boton('gMio', x.campeon, esc(campeon(x.campeon)), 'enlace')}${x.va && x.va !== 'igual' ? `<span class="${x.va === 'sube' ? 'inv' : ''}">${VAN[x.va]}</span>` : ''}</h3>
+    ${x.va === 'igual' && x.ahora ? `<p>Tier: ${letra(x.ahora)}, gana el ${decimal(x.ahora.gana)}%. Más o menos como antes.</p>` : x.antes || x.ahora ? `<p>Tier: ${letra(x.antes)} → <b>${letra(x.ahora)}</b>${x.antes && x.ahora ? `. Gana el ${decimal(x.ahora.gana)}%, antes el ${decimal(x.antes.gana)}%` : ''}.</p>` : ''}${(c => c && `<ul>${c}</ul>`)(cambios(x))}</article>`).join('') || vacio('Riot no ha tocado ni a tus campeones ni sus objetos, y nada se ha movido lo bastante.')}
+  ${l.length && quietos.length ? `<p>Sin cambios: ${quietos.map(x => esc(campeon(x.campeon))).join(', ')}.</p>` : ''}
+  <p class="pie">Lo que toca Riot sale de sus datos: vida, daño de ataque, enfriamientos, costes, alcances y objetos. El daño de cada habilidad no viene ahí, así que míralo en las notas del parche.${n.compara ? ' Lo demás es de las clasificatorias de RiftMind; solo digo que alguien sube o baja si no parece casualidad.' : ''}</p></section>`);
+}
+
 function campeones() {
   const r = rolActual(), l = e.ajustes.pool[r], g = guia?.campeon === gMio && guia.rol === r ? guia : null;
-  const arriba = titulo('Campeones') + `<p class="sub"><span class="banda">Todo lo de los tuyos en un sitio, sin tener que estar en partida</span></p>
+  let arriba = titulo('Campeones') + `<p class="sub"><span class="banda">Todo lo de los tuyos en un sitio, sin tener que estar en partida</span></p>
   <div class="filtros"><div class="grupo" role="group" aria-label="Rol">${(['TOP', 'BOTTOM'] as MiRol[]).map(x => boton('rol', x, ROLES[x], 'accion', `aria-pressed="${x === r}"`)).join('')}</div></div>
   <div class="chapas mios">${l.map(c => boton('gMio', c, `${cara(c)}<span>${esc(campeon(c))}</span>`, 'accion', `aria-pressed="${c === gMio}"`)).join('')}</div>`;
+  if (l.length) arriba += panelParche(r);
   if (!l.length) return arriba + `<section class="panel">${vacio('No tienes campeones en este rol. Añádelos en Ajustes, en «Mis campeones».')}</section>`;
   if (!g) return arriba + `<section class="panel">${vacio('Leyendo…')}</section>`;
   const n = esc(campeon(g.campeon)), punto = (t: string, x: string) => x ? `<h3>${t}</h3><p>${esc(x)}</p>` : '';
@@ -1000,6 +1022,7 @@ document.addEventListener('click', async ev => {
     case 'coachSinClave': await alCoach('sinClave'); await traer(true); break;
     case 'expres': muertes = null; vista = 'partidas'; suelto = ''; abierta = Number(v); pintar(); visor.expres(); visor.el.scrollIntoView({ block: 'center' }); break;
     case 'atras': atras = Math.max(0, Number(v)); pintar(); break;
+    case 'verParche': pliegues.set('g.parche', true); vista = 'campeones'; pintar(); scrollTo(0, 0); void hacer('parcheVisto', { parche: e.novedades?.parche }); await traerGuia(); break;
     case 'verSemana': vista = 'semana'; atras = 1; pintar(); scrollTo(0, 0); void hacer('semanaVista'); break;
     case 'ponObjetivo': await hacer('objetivo', { rol: rolActual(), clave: v }); await repintar(); break;
     case 'marcaFuera': { const i = v.indexOf(':'); await hacer('marcaFuera', { clave: v.slice(0, i), id: v.slice(i + 1) }); await repintar(); break; }

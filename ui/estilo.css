@@ -225,6 +225,9 @@ p.consejo { margin-top: 18px; }
 .nota .avance { height: 12px; padding: 2px; }
 .nota .errores li { margin-top: 10px; }
 .suNota { white-space: nowrap; }
+.parche article { border-top: 1px solid var(--b); padding: 14px 0; margin-top: 14px; }
+.parche h3 { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
+.parche article > p { margin: 0; }
 
 /* gráficas: relleno o hueco, línea continua, de trazos o de puntos */
 .grafica { min-height: 230px; }

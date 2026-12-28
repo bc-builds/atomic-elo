@@ -22,6 +22,7 @@ import { habilidadesDe, subirAhora } from './habilidades';
 import { AVISOS, Voz } from './voz';
 import { aconsejar, Consejero, seguir, verRivales } from './viva';
 import { cifras, cruceDe } from './cruces';
+import { novedades } from './novedades';
 import type { Fuentes } from './coach';
 import { guiaDe } from './guias';
 import { traerMaestria } from './maestria';
@@ -176,7 +177,7 @@ export class Entrenador {
     const { pistas, rolesRiot, ...d } = this.d;
     return { ...d, partidas: d.partidas.filter(p => p.puuid === d.puuid).map(({ roles, builds, subidas, ...p }) => p), demo: this.o.demo, conectado: !!this.fuente, nombre: this.nombre,
       fase: this.fase, sincronizando: this.sincronizando, aviso: this.aviso, draft: this.draft, build: this.build, picks: this.picks,
-      situacion: this.picks.length ? situacion(this.mesa()) : '', lectura: this.lectura, maestrias: this.maestrias, enTienda: this.enTienda, plan: this.plan, despues: this.despues, lecciones: this.lecciones, baneos: this.baneos, runas: this.runas, enRunas: this.enRunas, mando: this.mando, colas: this.colas, ficha: this.ficha, jugadores: this.jugadores, habilidades: this.habilidades, consejo: this.dePartida && this.build?.mio === this.dePartida.mio && this.build.rol === this.dePartida.rol ? this.consejero.consejo : null, teclas: this.teclas(), repasada: this.repasada, viendo: this.viendo, cifras };
+      situacion: this.picks.length ? situacion(this.mesa()) : '', lectura: this.lectura, maestrias: this.maestrias, enTienda: this.enTienda, plan: this.plan, despues: this.despues, lecciones: this.lecciones, baneos: this.baneos, runas: this.runas, enRunas: this.enRunas, mando: this.mando, colas: this.colas, ficha: this.ficha, jugadores: this.jugadores, habilidades: this.habilidades, consejo: this.dePartida && this.build?.mio === this.dePartida.mio && this.build.rol === this.dePartida.rol ? this.consejero.consejo : null, teclas: this.teclas(), repasada: this.repasada, viendo: this.viendo, cifras, novedades: novedades(d.ajustes.pool) };
   }
 
   /** Un paso del bucle. No lanza nunca: sin cliente, simplemente se queda desconectado */
@@ -868,6 +869,7 @@ export class Entrenador {
       }
       case 'sesion': d.sesion = { ...d.sesion, tope: Math.round(num(x.tope, 1, 12)), puesta: Date.now() }; break;
       case 'sesionFuera': d.sesion = { tope: 0, puesta: 0, cerrada: Date.now() }; break;
+      case 'parcheVisto': d.parcheVisto = texto(x.parche, 10); break;
       case 'semanaVista': d.semanaVista = lunes(Date.now()); break;
       case 'metaNueva': {
         const m: Meta = { id: crypto.randomUUID(), rol: rol(x.rol), metrica: metrica(x.metrica), valor: num(x.valor, -20000, 20000), veces: Math.round(num(x.veces, 1, 100)) };

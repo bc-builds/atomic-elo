@@ -2,6 +2,7 @@ import { ROLES } from './roles';
 import { BASES } from './build';
 import { OBJETOS } from './demo-objetos';
 import { FRAGMENTOS, RUNAS } from './demo-runas';
+import { META } from './meta';
 import type { Apunte, Aviso, Compra, Fuente } from './tipos';
 
 // Datos inventados con la misma forma que los del cliente: así la demo pasa por el mismo código que lo real
@@ -180,3 +181,13 @@ export const CHEQUEO_DEMO: Apunte = { fecha: Date.now() - 3_600_000, version: '0
   draft: { mio: 266, rol: 'TOP', rival: 122, socio: 0, sop: 0, rivales: [[122, 'TOP'], [134, 'MIDDLE'], [111, 'UTILITY']], maestrias: 32 }, vivo: { mio: 266, rol: 'TOP', real: true, rival: 122, socio: 0, sop: 0, rivales: [[122, 'TOP', true], [134, 'MIDDLE', true], [111, 'UTILITY', true]], build: true, plan: true },
   runas: { ok: true, texto: '', ids: [8010, 9111], hechizos: ['Teleportar', 'Destello'] }, llevas: { runas: [8010, 9111], hechizos: ['Destello', 'Teleportar'] }, tienda: 'Metida en la tienda del juego.', carga: { vista: true, seg: 41 }, general: { toca: 900, vista: 890, oculto: 0 }, objetos: { toca: 900, vista: 0, oculto: 0 }, tocaba14: true, recuerda: true,
   cs: { n: 160, t: 1498, leidos: 2700, muestras: 2900 }, video: 'El juego no se deja capturar.' };
+
+/** Un parche inventado, para ver qué cambia de uno a otro */
+export function parcheDemo() {
+  const mueve: Record<string, number> = { 10: -2.4, 39: 1.8, 67: -1.9, 81: 2.2, 222: -1.2 }, roles = Object.entries(META);
+  const juegan = Object.fromEntries(roles.map(([r, l]) => [r, Object.fromEntries(Object.keys(l).map(k => [k, 60_000]))]));
+  const nombres = { 2523: 'Óptica hextech C44', 3031: 'Filo infinito', 3032: 'Flechas de los Yun Tal', 3036: 'Recuerdos de lord Dominik', 3085: 'Huracán de Runaan', 8000: 'Precisión', 8005: 'Ataque intensificado', 8008: 'Compás letal', 8200: 'Brujería', 8300: 'Inspiración' };
+  return { parche: '26.24', meta: META, juegan, nombres, campeones: { 222: { cores: [[[2523, 3031, 3085], 36, 58], [[3031, 3032, 3085], 14, 57]], runas: [[8008, 8300, 38, 51], [8008, 8200, 36, 51]] }, 10: { cores: [], runas: [[8005, 8200, 45, 52], [8008, 8200, 28, 51]] } },
+    antes: { parche: '26.23', nombres, juegan, meta: Object.fromEntries(roles.map(([r, l]) => [r, Object.fromEntries(Object.entries(l).map(([k, [g, s]]) => [k, [g + (mueve[k] ?? 0), s]]))])), campeones: { 222: { cores: [[[3031, 3032, 3085], 33, 57], [[2523, 3031, 3085], 12, 58]], runas: [[8008, 8300, 40, 51], [8008, 8200, 34, 51]] }, 10: { cores: [], runas: [[8008, 8200, 41, 50], [8005, 8200, 25, 51]] } } },
+    riot: { parche: '26.24', antes: '26.23', campeones: { 10: [['Q.cd', '12/11/10/9/8', '10/9.5/9/8.5/8'], ['R.cd', '160/120/80', '140/110/80']], 222: [['hp', 630, 610]] }, objetos: { 3032: { nombre: 'Flechas de los Yun Tal', cambios: [['precio', 3000, 3100]] } } } };
+}

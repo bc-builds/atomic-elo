@@ -146,6 +146,8 @@ export interface Datos {
   sesion: { tope: number; puesta: number; cerrada: number };
   /** el lunes de la última semana cuyo resumen ya has visto */
   semanaVista: number;
+  /** el último parche cuyos cambios ya has visto */
+  parcheVisto: string;
   hechas: Hecha[];
   /** lo hablado con el coach: por partida, o «general» */
   charlas: Record<string, Charla>;
@@ -166,6 +168,12 @@ export interface Turno { antes: number; despues: number; hecho: boolean }
 export interface ParteNota { clave: 'maestria' | 'tier' | 'linea' | 'rival' | 'ciego' | 'equipo' | 'contra'; puntos: number; texto: string }
 export interface Pick { campeon: number; puntos: number; partes: ParteNota[]; /** tu maestría y cuánto llena su barra. Sin ella es que el cliente no la ha dado */ maestria?: { nivel: number; puntos: number; barra: number }; tier?: Tier;
   /** por qué este y no otro de los tuyos */ porque: string; /** cómo se gana con él */ ganas: string; /** a ciegas, los rivales que peor le vienen y aún pueden salir */ ojo?: string }
+/** Lo que le cambia a un campeón tuyo el parche. «pronto» es que aún hay pocas partidas; «poco», que casi no se juega; null, que no hay con qué comparar */
+export interface Novedad { campeon: number; va: 'sube' | 'baja' | 'igual' | 'pronto' | 'poco' | null; antes: Tier | null; ahora: Tier | null;
+  /** «mejor» es null si no se sabe */ riot: { texto: string; mejor: boolean | null }[]; objetos: { texto: string; mejor: boolean | null }[]; build: string; runas: string;
+  /** las que pone la app ya no son las más usadas */ repasar: boolean; cambia: boolean }
+/** «espera» es que Riot ya ha sacado el parche y aún no hay partidas; «compara», con cuál se compara */
+export interface Novedades { parche: string; de: string; espera: boolean; compara: string; TOP: Novedad[]; BOTTOM: Novedad[] }
 /** Dónde está en la tier list de su rol, cuánto gana y en qué % de partidas sale */
 export interface Tier { letra: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D'; puesto: number; de: number; gana: number; sale: number }
 /** «fecha» es la última vez que lo jugaste */
@@ -249,7 +257,7 @@ export interface Runas {
 }
 export interface Estado extends Omit<Datos, 'pistas' | 'rolesRiot'> {
   demo: boolean; conectado: boolean; nombre: string; fase: string;
-  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; situacion: string; /** qué os falta y qué trae el rival */ lectura: { falta: string[]; suyo: string[] } | null; maestrias: Record<number, Maestria> | null; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** tu rival de línea, solo en partida */ ficha?: FichaRival | null; /** los diez, solo en partida */ jugadores?: Jugador[]; habilidades?: Habilidades | null; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
+  sincronizando: boolean; aviso: string; draft: Draft | null; build: Build | null; picks: Pick[]; novedades: Novedades | null; situacion: string; /** qué os falta y qué trae el rival */ lectura: { falta: string[]; suyo: string[] } | null; maestrias: Record<number, Maestria> | null; plan: Plan | null; despues: Despues | null; lecciones: Leccion[]; baneos: Baneo[]; runas: Runas | null; enRunas: string; mando: Mando; colas: number[]; /** tu rival de línea, solo en partida */ ficha?: FichaRival | null; /** los diez, solo en partida */ jugadores?: Jugador[]; habilidades?: Habilidades | null; /** solo en partida */ consejo?: Consejo | null; /** de qué parche son las cifras de los cruces */ cifras?: { parche: string; fecha: string }; /** hechizo de la D y de la F */ teclas: [number, number] | null; enTienda: string;
   /** la última partida repasada nada más acabar, y cómo va la repetición que has pedido */
   repasada: number; viendo: string; grabando?: boolean; moviendo?: boolean; /** Está Atomic Player */ player?: boolean; coach?: EstadoCoach; /** la voz natural: si está, y por dónde va la descarga */ locutor?: { que: 'no' | 'bajando' | 'abriendo' | 'lista' | 'falla'; pct: number }; version?: string; novedad?: string;
 }

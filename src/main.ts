@@ -10,7 +10,8 @@ import { pathToFileURL } from 'node:url';
 import { Actualizador } from './actualizar';
 import { Almacen } from './almacen';
 import { seguirParche } from './parche';
-import { AVISO_DEMO, COMPRA_DEMO, fuenteDemo, rangosDemo, CHEQUEO_DEMO, vivoDemo, vivoLleno } from './demo';
+import { AVISO_DEMO, COMPRA_DEMO, fuenteDemo, rangosDemo, CHEQUEO_DEMO, parcheDemo, vivoDemo, vivoLleno } from './demo';
+import { ponNovedades } from './novedades';
 import { Coach, deMentira } from './coach';
 import { Entrenador } from './entrenador';
 import { llavero } from './llavero';
@@ -47,7 +48,7 @@ const cerrar = (v: BrowserWindow) => {
 app.whenReady().then(() => {
   if (!unica) return; // al abrirla dos veces, la segunda no toca nada: podría cerrar el vídeo que está grabando la primera
   const almacen = new Almacen(demo ? null : app.getPath('userData'));
-  if (demo) { almacen.datos.rangos = rangosDemo(); almacen.datos.chequeos = { 5047: CHEQUEO_DEMO }; }
+  if (demo) { ponNovedades(parcheDemo()); almacen.datos.rangos = rangosDemo(); almacen.datos.chequeos = { 5047: CHEQUEO_DEMO }; }
   const fuente = demo ? fuenteDemo(Date.now(), process.argv.includes('--partida') ? 'InProgress' : process.argv.includes('--sala') ? 'None' : 'ChampSelect') : null;
   const aj = () => almacen.datos.ajustes, arranque = Date.now();
 

@@ -16,20 +16,20 @@ const VALE: Record<Tier['letra'], number> = { 'S+': 4, S: 2.5, A: 1, B: -.5, C: 
 /** Ganar mucho cuenta más que salir mucho. Pero ganar lo mismo saliendo en una de cada diez tiene más mérito que en una de cada cien, que solo lo llevan los suyos */
 const nota = ([gana, sale]: [number, number]) => gana - 50 + Math.max(-1, Math.min(1.5, Math.log2(sale / 2) * .5));
 
-let lista = new Map<string, Map<number, Tier>>();
-function montar(m: Meta) {
-  lista = new Map(ROLES.map(r => {
+/** Cada rol ordenado, con su letra */
+export function listaTier(m: Meta): Map<string, Map<number, Tier>> {
+  return new Map(ROLES.map(r => {
     const l = Object.entries(m[r] ?? {}).filter(([, x]) => x[1] >= MINIMO).sort((a, b) => nota(b[1]) - nota(a[1]) || b[1][1] - a[1][1]);
     return [r, new Map(l.map(([c, [gana, sale]], i) => [+c, { letra: CORTES.find(k => (i + 1) / l.length <= k[1] || i === 0)![0], puesto: i + 1, de: l.length, gana, sale }]))];
   }));
 }
-montar(META);
+let lista = listaTier(META);
 
 /** Las del último parche. No valen si falta algún rol o las cifras no pueden ser */
+export const sonMeta = (x: any): x is Meta => !!x && typeof x === 'object' && ROLES.every(r => { const l = Object.entries(x[r] ?? {}); return l.length >= 20 && l.every(([c, v]) => Number(c) > 0 && Array.isArray(v) && v.length === 2 && v[0] >= 30 && v[0] <= 70 && v[1] > 0 && v[1] <= 100); });
 export function ponMeta(x: any): boolean {
-  if (!x || typeof x !== 'object') return false;
-  if (!ROLES.every(r => { const l = Object.entries(x[r] ?? {}); return l.length >= 20 && l.every(([c, v]) => Number(c) > 0 && Array.isArray(v) && v.length === 2 && v[0] >= 30 && v[0] <= 70 && v[1] > 0 && v[1] <= 100); })) return false;
-  montar(x);
+  if (!sonMeta(x)) return false;
+  lista = listaTier(x);
   return true;
 }
 export const tierDe = (rol: Rol, c: number): Tier | null => lista.get(rol)?.get(c) ?? null;

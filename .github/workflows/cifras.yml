@@ -16,7 +16,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with: { node-version: 22 }
-      - run: node cifras-parche.mjs "$RUNNER_TEMP/cifras.json"
+      # con las de la última vez, para saber qué ha cambiado de un parche a otro
+      - run: |
+          git fetch origin cifras && git show FETCH_HEAD:cifras.json > "$RUNNER_TEMP/antes.json" || rm -f "$RUNNER_TEMP/antes.json"
+          node cifras-parche.mjs "$RUNNER_TEMP/cifras.json" "$RUNNER_TEMP/antes.json"
       # van en su propia rama: así no se monta un instalador cada vez
       - name: Guardarlas
         run: |
